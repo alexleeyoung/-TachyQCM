@@ -7,7 +7,7 @@ TachyQCM is a web and mobile app for Algerian medical students to practice past 
 Read the following to get the full context of the project
 
 - @context/medecine-overview.md
-- @context/conding-standards.md
+- @context/coding-standards.md
 - @context/ai-interaction.md
 - @context/current-feature.md
 
