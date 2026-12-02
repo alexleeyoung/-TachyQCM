@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useSelectedYear } from "@/hooks/use-selected-year";
 import { MAIN_NAV, isActivePath } from "@/lib/navigation";
+import { SidebarNavSubmenu } from "./SidebarNavSubmenu";
 
 export function SidebarNav() {
   const pathname = usePathname();
@@ -23,6 +24,17 @@ export function SidebarNav() {
       <SidebarGroupContent>
         <SidebarMenu className="gap-1">
           {MAIN_NAV.map((item) => {
+            if (item.children) {
+              return (
+                <SidebarNavSubmenu
+                  key={item.href}
+                  item={item}
+                  items={item.children}
+                  pathname={pathname}
+                  withYear={withYear}
+                />
+              );
+            }
             const active = isActivePath(pathname, item.href);
             return (
               <SidebarMenuItem key={item.href}>

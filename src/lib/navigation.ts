@@ -2,8 +2,10 @@ import {
   BookOpen,
   ChartColumn,
   CreditCard,
+  FileText,
   House,
   LayoutDashboard,
+  ListChecks,
   Star,
   UserRound,
   type LucideIcon,
@@ -14,11 +16,24 @@ export interface NavItem {
   href: string;
   icon: LucideIcon;
   iconClass?: string;
+  // When set, the item opens a sub-menu instead of navigating to `href`.
+  children?: NavItem[];
 }
+
+export const NEW_SESSION_NAV: NavItem[] = [
+  { label: "Session par QCM", href: "/sessions/new/qcm", icon: ListChecks, iconClass: "text-qcm" },
+  { label: "Session par examen", href: "/sessions/new/exam", icon: FileText, iconClass: "text-qcs" },
+];
 
 export const MAIN_NAV: NavItem[] = [
   { label: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard, iconClass: "text-qcm" },
-  { label: "Mes sessions", href: "/sessions", icon: BookOpen, iconClass: "text-qcs" },
+  {
+    label: "Mes sessions",
+    href: "/sessions",
+    icon: BookOpen,
+    iconClass: "text-qcs",
+    children: NEW_SESSION_NAV,
+  },
   { label: "Favoris", href: "/favorites", icon: Star, iconClass: "text-qroc" },
   { label: "Statistiques", href: "/statistics", icon: ChartColumn, iconClass: "text-correct" },
   { label: "Abonnement", href: "/subscription", icon: CreditCard, iconClass: "text-cas-clinique" },

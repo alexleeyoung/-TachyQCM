@@ -1,18 +1,27 @@
-# current feature
+# Current Feature: Sidebar "Mes sessions" Dropdown
 
-<!-- Feature name and a short description -->
+Clicking "Mes sessions" in the sidebar opens a dropdown with the two ways to start a session: "Session par QCM" and "Session par examen".
 
 ## status
 
-<!--Not Started | in progress | completed -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Clicking "Mes sessions" in the sidebar main nav opens a dropdown instead of going straight to `/sessions`.
+- The dropdown has two entries: "Session par QCM" (`/sessions/new/qcm`) and "Session par examen" (`/sessions/new/exam`), each with the same icon as its new-session card on the dashboard.
+- Expanded sidebar: the entries open as a sub-menu under "Mes sessions", with a chevron that rotates, like the modules list.
+- Sidebar collapsed to icons: clicking the icon opens a dropdown menu next to it with the same two entries.
+- "Mes sessions" stays highlighted when the current page is under `/sessions`.
+- Works in the mobile/tablet sheet drawer (the drawer closes after picking an entry) and in light/dark mode.
+- Keyboard accessible (Enter/Space opens, arrows move, Escape closes).
 
 ## Notes
 
-<!-- any extra notes-->
+- Assumed the sidebar item is "Mes sessions" (the only session entry in the sidebar); confirm before `start`.
+- Only the sidebar changes. The mobile bottom nav "Sessions" item and the dashboard new-session cards stay as they are.
+- `/sessions`, `/sessions/new/qcm` and `/sessions/new/exam` don't exist yet, so the links 404 until the session-creation feature.
+- Nav items live in `src/lib/navigation.ts` (`MAIN_NAV`); reuse the existing shadcn `collapsible`, `sidebar` (`SidebarMenuSub`) and `dropdown-menu` components and the labels/icons from `NewSessionCards.tsx`. No new dependencies.
 
 ## History
 
