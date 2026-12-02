@@ -4,15 +4,9 @@ import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useSelectedYear } from "@/hooks/use-selected-year";
+import { formatDate } from "@/lib/format";
 
 const WARNING_DAYS = 30;
-
-const DATE_FORMAT = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  timeZone: "Africa/Algiers",
-});
 
 export function SubscriptionStatus() {
   const { year, subscription, daysLeft, withYear } = useSelectedYear();
@@ -24,7 +18,7 @@ export function SubscriptionStatus() {
   return (
     <div className="rounded-lg border bg-background p-3 text-xs group-data-[collapsible=icon]:hidden">
       <p className="font-medium text-foreground">
-        {year.name} · expire le {DATE_FORMAT.format(new Date(subscription.expiresAt))}
+        {year.name} · expire le {formatDate(subscription.expiresAt)}
       </p>
       {expiresSoon && (
         <div className="mt-2 flex items-center justify-between gap-2">

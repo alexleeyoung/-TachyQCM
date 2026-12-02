@@ -1,3 +1,83 @@
-export default function DashboardPage() {
-  return <h2 className="text-sm font-medium text-muted-foreground">Main</h2>;
+import { Suspense, type ReactNode } from "react";
+import { ContinueSessions, ContinueSessionsSkeleton } from "@/components/dashboard/ContinueSessions";
+import { Greeting, GreetingSkeleton } from "@/components/dashboard/Greeting";
+import { NewSessionCards } from "@/components/dashboard/NewSessionCards";
+import { QuickStats, QuickStatsSkeleton } from "@/components/dashboard/QuickStats";
+import { SubscriptionsCard, SubscriptionsCardSkeleton } from "@/components/dashboard/SubscriptionsCard";
+import { WeakestCourses, WeakestCoursesSkeleton } from "@/components/dashboard/WeakestCourses";
+import { getDashboardData } from "@/lib/mock-dashboard";
+
+type SearchParams = PageProps<"/dashboard">["searchParams"];
+
+export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-6">
+      <Suspense fallback={<GreetingSkeleton />}>
+        <DashboardGreeting searchParams={searchParams} />
+      </Suspense>
+      <NewSessionCards />
+      <Suspense fallback={<DashboardBodySkeleton />}>
+        <DashboardBody searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function readYear(searchParams: SearchParams) {
+  const { year } = await searchParams;
+  return typeof year === "string" ? year : undefined;
+}
+
+async function DashboardGreeting({ searchParams }: { searchParams: SearchParams }) {
+  const data = getDashboardData(await readYear(searchParams));
+  return <Greeting firstName={data.firstName} yearName={data.yearName} />;
+}
+
+async function DashboardBody({ searchParams }: { searchParams: SearchParams }) {
+  const data = getDashboardData(await readYear(searchParams));
+  return (
+    <BodyColumns
+      main={
+        <>
+          <ContinueSessions sessions={data.continueSessions} now={data.now} />
+          <WeakestCourses courses={data.weakestCourses} />
+        </>
+      }
+      side={
+        <>
+          <QuickStats stats={data.stats} />
+          <SubscriptionsCard subscriptions={data.subscriptions} />
+        </>
+      }
+    />
+  );
+}
+
+function DashboardBodySkeleton() {
+  return (
+    <BodyColumns
+      main={
+        <>
+          <ContinueSessionsSkeleton />
+          <WeakestCoursesSkeleton />
+        </>
+      }
+      side={
+        <>
+          <QuickStatsSkeleton />
+          <SubscriptionsCardSkeleton />
+        </>
+      }
+    />
+  );
+}
+
+// Two columns from 1280px (main + narrower right column), one column below.
+function BodyColumns({ main, side }: { main: ReactNode; side: ReactNode }) {
+  return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="min-w-0 space-y-6">{main}</div>
+      <div className="space-y-6">{side}</div>
+    </div>
+  );
 }

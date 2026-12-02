@@ -1,20 +1,12 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { studyYears, subscriptions } from "@/lib/mock-data";
+import { ACTIVE_SUBSCRIPTIONS, ACTIVE_YEARS, resolveYear } from "@/lib/mock-dashboard";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Mock data only: evaluated once when the module loads.
 const NOW = Date.now();
-
-const ACTIVE_SUBSCRIPTIONS = subscriptions.filter(
-  (s) => new Date(s.expiresAt).getTime() > NOW,
-);
-
-const ACTIVE_YEARS = studyYears.filter((y) =>
-  ACTIVE_SUBSCRIPTIONS.some((s) => s.studyYearId === y.id),
-);
 
 // The selected study year lives in the URL (?year=3a) so it survives refresh.
 export function useSelectedYear() {
@@ -22,8 +14,7 @@ export function useSelectedYear() {
   const pathname = usePathname();
   const router = useRouter();
 
-  const slug = searchParams.get("year");
-  const year = ACTIVE_YEARS.find((y) => y.slug === slug) ?? ACTIVE_YEARS[0];
+  const year = resolveYear(searchParams.get("year"));
   const subscription = ACTIVE_SUBSCRIPTIONS.find((s) => s.studyYearId === year?.id);
   const daysLeft = subscription
     ? Math.ceil((new Date(subscription.expiresAt).getTime() - NOW) / DAY_MS)

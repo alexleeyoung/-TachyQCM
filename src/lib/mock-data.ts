@@ -80,12 +80,14 @@ export interface MockCourseStat {
   correctCount: number;
 }
 
+// Totals are computed per year from courseStats and studySessions.
+// The streak has no Prisma field yet, so it is mocked here.
 export interface MockDashboardStats {
-  totalAnswered: number;
-  totalCorrect: number;
-  sessionsCount: number;
-  favoritesCount: number;
+  streakDays: number;
 }
+
+// Set to true to test the dashboard empty states (no sessions, no stats).
+export const MOCK_EMPTY_STATE = false;
 
 export const currentUser: MockUser = {
   id: "user_1",
@@ -96,13 +98,13 @@ export const currentUser: MockUser = {
 };
 
 export const studyYears: MockStudyYear[] = [
-  { id: "year_1a", name: "1ère année", slug: "1a", sortOrder: 1, unlocksAllYears: false },
-  { id: "year_2a", name: "2ème année", slug: "2a", sortOrder: 2, unlocksAllYears: false },
-  { id: "year_3a", name: "3ème année", slug: "3a", sortOrder: 3, unlocksAllYears: false },
-  { id: "year_4a", name: "4ème année", slug: "4a", sortOrder: 4, unlocksAllYears: false },
-  { id: "year_5a", name: "5ème année", slug: "5a", sortOrder: 5, unlocksAllYears: false },
-  { id: "year_6a", name: "6ème année", slug: "6a", sortOrder: 6, unlocksAllYears: false },
-  { id: "year_res", name: "Résidanat", slug: "residanat", sortOrder: 7, unlocksAllYears: true },
+  { id: "year_1a", name: "1Ã¨re annÃ©e", slug: "1a", sortOrder: 1, unlocksAllYears: false },
+  { id: "year_2a", name: "2Ã¨me annÃ©e", slug: "2a", sortOrder: 2, unlocksAllYears: false },
+  { id: "year_3a", name: "3Ã¨me annÃ©e", slug: "3a", sortOrder: 3, unlocksAllYears: false },
+  { id: "year_4a", name: "4Ã¨me annÃ©e", slug: "4a", sortOrder: 4, unlocksAllYears: false },
+  { id: "year_5a", name: "5Ã¨me annÃ©e", slug: "5a", sortOrder: 5, unlocksAllYears: false },
+  { id: "year_6a", name: "6Ã¨me annÃ©e", slug: "6a", sortOrder: 6, unlocksAllYears: false },
+  { id: "year_res", name: "RÃ©sidanat", slug: "residanat", sortOrder: 7, unlocksAllYears: true },
 ];
 
 export const subscriptions: MockSubscription[] = [
@@ -120,6 +122,14 @@ export const subscriptions: MockSubscription[] = [
     // Expires soon on purpose, to show the renewal warning in the sidebar.
     startsAt: "2025-12-20T00:00:00.000Z",
     expiresAt: "2026-12-20T00:00:00.000Z",
+  },
+  {
+    id: "sub_3",
+    studyYearId: "year_2a",
+    source: "CODE",
+    // Expired: its sessions show as locked on the dashboard.
+    startsAt: "2025-10-01T00:00:00.000Z",
+    expiresAt: "2026-10-01T00:00:00.000Z",
   },
 ];
 
@@ -147,10 +157,10 @@ export const modules: MockModule[] = [
   {
     id: "mod_pedia",
     studyYearId: "year_3a",
-    name: "Pédiatrie",
+    name: "PÃ©diatrie",
     courses: [
       { id: "course_bronchiolite", name: "Bronchiolite", questionsCount: 35 },
-      { id: "course_diarrhee", name: "Diarrhée aiguë", questionsCount: 42 },
+      { id: "course_diarrhee", name: "DiarrhÃ©e aiguÃ«", questionsCount: 42 },
     ],
   },
   {
@@ -159,16 +169,16 @@ export const modules: MockModule[] = [
     name: "Neurologie",
     courses: [
       { id: "course_avc", name: "AVC", questionsCount: 66 },
-      { id: "course_epilepsie", name: "Épilepsie", questionsCount: 44 },
+      { id: "course_epilepsie", name: "Ã‰pilepsie", questionsCount: 44 },
     ],
   },
   {
     id: "mod_gastro",
     studyYearId: "year_4a",
-    name: "Gastro-entérologie",
+    name: "Gastro-entÃ©rologie",
     courses: [
       { id: "course_cirrhose", name: "Cirrhose", questionsCount: 53 },
-      { id: "course_ulcere", name: "Ulcère gastroduodénal", questionsCount: 38 },
+      { id: "course_ulcere", name: "UlcÃ¨re gastroduodÃ©nal", questionsCount: 38 },
     ],
   },
 ];
@@ -191,7 +201,7 @@ export const studySessions: MockStudySession[] = [
   {
     id: "session_1",
     studyYearId: "year_3a",
-    name: "Cardio – révision P2",
+    name: "Cardio â€“ rÃ©vision P2",
     mode: "BY_QCM",
     timing: "PRACTICE",
     questionsCount: 80,
@@ -203,7 +213,7 @@ export const studySessions: MockStudySession[] = [
   {
     id: "session_2",
     studyYearId: "year_3a",
-    name: "Pédiatrie 2024 P1",
+    name: "PÃ©diatrie 2024 P1",
     mode: "BY_EXAM",
     timing: "EXAM",
     questionsCount: 45,
@@ -215,7 +225,7 @@ export const studySessions: MockStudySession[] = [
   {
     id: "session_3",
     studyYearId: "year_3a",
-    name: "Pneumo – Asthme & BPCO",
+    name: "Pneumo â€“ Asthme & BPCO",
     mode: "BY_QCM",
     timing: "PRACTICE",
     questionsCount: 40,
@@ -236,20 +246,34 @@ export const studySessions: MockStudySession[] = [
     completedAt: null,
     updatedAt: "2026-11-26T10:00:00.000Z",
   },
+  {
+    id: "session_5",
+    studyYearId: "year_2a",
+    name: "Anatomie â€“ membres",
+    mode: "BY_QCM",
+    timing: "PRACTICE",
+    questionsCount: 60,
+    lastPosition: 22,
+    correctCount: 15,
+    completedAt: null,
+    updatedAt: "2026-09-20T10:00:00.000Z",
+  },
 ];
 
 export const courseStats: MockCourseStat[] = [
-  { courseId: "course_bronchiolite", courseName: "Bronchiolite", moduleName: "Pédiatrie", answeredCount: 34, correctCount: 14 },
+  { courseId: "course_bronchiolite", courseName: "Bronchiolite", moduleName: "PÃ©diatrie", answeredCount: 34, correctCount: 14 },
   { courseId: "course_hta", courseName: "HTA", moduleName: "Cardiologie", answeredCount: 50, correctCount: 24 },
   { courseId: "course_asthme", courseName: "Asthme", moduleName: "Pneumologie", answeredCount: 25, correctCount: 13 },
   { courseId: "course_ic", courseName: "Insuffisance cardiaque", moduleName: "Cardiologie", answeredCount: 40, correctCount: 29 },
   { courseId: "course_bpco", courseName: "BPCO", moduleName: "Pneumologie", answeredCount: 15, correctCount: 12 },
   { courseId: "course_avc", courseName: "AVC", moduleName: "Neurologie", answeredCount: 22, correctCount: 15 },
+  // Fewer than 10 answers: excluded from "weakest courses".
+  { courseId: "course_diarrhee", courseName: "DiarrhÃ©e aiguÃ«", moduleName: "PÃ©diatrie", answeredCount: 6, correctCount: 1 },
+  { courseId: "course_epilepsie", courseName: "Ã‰pilepsie", moduleName: "Neurologie", answeredCount: 8, correctCount: 2 },
+  { courseId: "course_cirrhose", courseName: "Cirrhose", moduleName: "Gastro-entÃ©rologie", answeredCount: 30, correctCount: 12 },
+  { courseId: "course_ulcere", courseName: "UlcÃ¨re gastroduodÃ©nal", moduleName: "Gastro-entÃ©rologie", answeredCount: 18, correctCount: 11 },
 ];
 
 export const dashboardStats: MockDashboardStats = {
-  totalAnswered: 186,
-  totalCorrect: 107,
-  sessionsCount: 4,
-  favoritesCount: 18,
+  streakDays: 12,
 };
