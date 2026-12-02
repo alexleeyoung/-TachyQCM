@@ -9,7 +9,7 @@ import { SOURCES, STUDY_YEARS, seedReference } from "./seed-data/reference";
 import type { YearSlug } from "./seed-data/types";
 import { cleanupDemoData } from "./seed-demo/cleanup";
 import { buildContent } from "./seed-demo/content";
-import { DEMO_PASSWORD, type SeedContext } from "./seed-demo/context";
+import { DEMO_PASSWORD, DEMO_SOURCES, type SeedContext } from "./seed-demo/context";
 import { buildExtras } from "./seed-demo/extras";
 import { assertDemoSeedAllowed } from "./seed-demo/guard";
 import { insertAll } from "./seed-demo/insert";
@@ -27,8 +27,12 @@ async function loadContext(prisma: PrismaClient): Promise<SeedContext> {
   for (const y of STUDY_YEARS) {
     await prisma.studyYear.update({ where: { slug: y.slug }, data: { priceDzd: y.priceDzd } });
   }
+  for (const s of DEMO_SOURCES) {
+    await prisma.source.upsert({ where: { name: s.name }, update: { kind: s.kind }, create: s });
+  }
   const years = await prisma.studyYear.findMany({ select: { id: true, slug: true, priceDzd: true } });
-  const sources = await prisma.source.findMany({ where: { name: { in: SOURCES } }, select: { id: true, name: true } });
+  const sourceNames = [...SOURCES, ...DEMO_SOURCES.map((s) => s.name)];
+  const sources = await prisma.source.findMany({ where: { name: { in: sourceNames } }, select: { id: true, name: true } });
 
   return {
     now: new Date(),

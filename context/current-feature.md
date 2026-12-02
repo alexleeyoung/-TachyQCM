@@ -1,18 +1,37 @@
-# Current Feature
+# Current Feature: Session by QCM
 
-<!-- Feature name and a short description -->
+Build `/sessions/new/qcm` ("Session par QCM"): the student builds a practice session from modules, courses and filters, sees live how many questions match, and starts it. Spec: @context/features/session-by-qcm-spec.md
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Optional session name field; empty → generated name (`buildSessionName`, shown live as placeholder; duplicates get ` (2)`).
+- Modules of the selected year (`?year=`), multi-select, with question counts; unselecting a module drops its courses; switching year resets the form.
+- Courses grouped under selected modules, all unselected at first; "Tout / Aucun" per module; search when > 15 courses; per-course live match count, mastery dot, 🔥 "Souvent tombé" badge; "Sélectionner mes cours faibles".
+- "Ma sélection" tray: picked courses appear at once as removable chips; "Effacer tous les cours" with 5 s "Annuler" toast.
+- Filters (none selected = no restriction, several = OR): pool (Toutes / Jamais vues / Mes erreurs / Favoris, with counts), type (QCM, QCS, QROC, Cas clinique), exam year range ≥ / ≤ with histogram, source kind (Externat / Internat / Résidanat).
+- `SourceKind` enum + `Source.kind` (default `EXTERNAT`) in one migration; demo seed adds Internat and Résidanat sources with exams.
+- Live counter (debounced 250 ms, latest request wins, clinical cases counted whole), composition bar by type, smart empty state with one-tap relax suggestions.
+- Slider for the number of questions, default = all matches, quick stops 10 / 20 / 40 / Tout, estimated time; random draw by units (cases whole) when limited.
+- Mode Entraînement / Examen (time limit pre-filled), shuffle toggle.
+- Quick starts: Révision express, Mes erreurs, Dernière configuration.
+- Filters kept in the URL; dashboard "S'entraîner" deep-links with the course pre-selected.
+- `createQcmSession`: Zod, accessible year, courses belong to that year, shared `buildQuestionWhere`, count first (0 → error), one transaction (session, filters, `SessionQuestion` rows), redirect to `/sessions/[id]` (temporary placeholder page); rate limit 30/hour.
+- Mobile: sticky bottom bar with count + Commencer, collapsible selection tray; desktop: builder left, summary right.
+- Lint, Vitest and build pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner decisions D1–D6 are recorded in the spec. D6: no wilaya / faculty filter, because each wilaya will get its own space later; keep the builder faculty-agnostic.
+- Preview runs in one Server Action round trip with grouped `$queryRaw` (never one query per course); preview and creation share the same filter builder so they can't disagree.
+- Pure logic in `src/lib/sessions/` with Vitest tests; validation in `src/lib/validations/session.ts`; UI in `src/components/sessions/new/`.
+- Cached structure data uses `STRUCTURE_CACHE_TAG`; per-user data (mastery, pools) is not cached.
+- Update the overview: sessions are "all matching questions by default, or a random subset", and `Source.kind`.
+- Check the latest docs (Next 16 Server Actions, `"use cache"`, Prisma 7 raw SQL, shadcn slider / toggle-group / chart) before coding.
+- Out of scope: session player, results, `/sessions` list, session by exam, free samples, admin source-kind editing, the "Later" ideas.
 
 ## History
 

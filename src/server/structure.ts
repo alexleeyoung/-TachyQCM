@@ -3,6 +3,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
+import type { CourseExamCount } from "@/lib/sessions/insights";
 import type { ShellModule } from "@/types/dashboard";
 
 /**
@@ -49,4 +50,23 @@ export async function getYearModules(yearId: string): Promise<ShellModule[]> {
   cacheTag(STRUCTURE_CACHE_TAG);
   cacheLife("hours");
   return loadYearModules(yearId);
+}
+
+/** Number of distinct exams each course of the year appears in (published questions only, no cache). */
+export async function loadYearCourseExamCounts(yearId: string): Promise<CourseExamCount[]> {
+  return prisma.$queryRaw<CourseExamCount[]>`
+    SELECT q.course_id AS "courseId", COUNT(DISTINCT q.exam_id)::int AS "examCount"
+    FROM questions q
+    JOIN courses c ON c.id = q.course_id
+    JOIN modules m ON m.id = c.module_id
+    WHERE m.study_year_id = ${yearId} AND q.status = 'PUBLISHED' AND q.deleted_at IS NULL
+    GROUP BY q.course_id`;
+}
+
+/** Cached version (same tag as the structure: it changes with questions). */
+export async function getYearCourseExamCounts(yearId: string): Promise<CourseExamCount[]> {
+  "use cache";
+  cacheTag(STRUCTURE_CACHE_TAG);
+  cacheLife("hours");
+  return loadYearCourseExamCounts(yearId);
 }

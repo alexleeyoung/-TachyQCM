@@ -11,6 +11,7 @@
     "seed:demo": "tsx prisma/seed-demo.ts",
     "seed:check": "tsx script/check-seed.ts",
     "dashboard:check": "tsx --conditions=react-server script/check-dashboard.ts",
+    "sessions:check": "tsx --conditions=react-server script/check-sessions.ts",
     "db:reset:demo": "prisma migrate reset --force && npm run seed:demo",
     "test": "vitest run",
     "test:watch": "vitest"

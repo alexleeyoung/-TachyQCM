@@ -91,15 +91,17 @@ From the dashboard the student sees two entry points.
 
 #### Session by QCM
 
-1. Type a **session name** (the only free-text input).
+1. Type a **session name** (the only free-text input, optional: left empty, a name is generated from the modules, courses and filters).
 2. Pick one of their **active years**.
-3. Pick **one or more courses** of that year (grouped by module).
-4. Optional filters, all chosen from predefined options:
-   - **Exam year range**: from 2015 … to 2026
+3. Pick **one or more modules**, then **one or more courses** of those modules (none selected at first; the chosen ones show in a "Ma sélection" tray).
+4. Optional filters, all chosen from predefined options (nothing chosen = no restriction, several = OR):
+   - **Questions**: Toutes, Jamais vues, Mes erreurs (latest answer wrong), Favoris
+   - **Exam year range**: from (≥) … to (≤)
    - **Question type**: QCM, QCS, QROC, Cas clinique
-   - **Source**: Externat Alger, Externat Oran, …
+   - **Source kind**: Externat, Internat, Résidanat (never by wilaya: each wilaya will get its own space later)
 5. A **live counter** shows how many questions match ("142 questions"). The **Create** button is disabled when the count is 0.
-6. Create → the session opens with exactly the matching questions.
+6. A slider chooses **how many** to keep: all of them by default, or a random subset (clinical cases stay whole).
+7. Create → the session opens with those questions (spec: `context/features/session-by-qcm-spec.md`).
 
 #### Session by exam
 
@@ -371,6 +373,13 @@ enum PaymentStatus {
   PAID
   FAILED
   CANCELED
+}
+
+// Kind of exam a source holds: the session filter works on kinds, never on wilayas
+enum SourceKind {
+  EXTERNAT
+  INTERNAT
+  RESIDANAT
 }
 
 enum ExamPeriod {
@@ -693,9 +702,10 @@ model Course {
 }
 
 model Source {
-  id        String @id @default(cuid())
-  name      String @unique // "Externat Alger", "Externat Oran", …
-  sortOrder Int    @default(0) @map("sort_order")
+  id        String     @id @default(cuid())
+  name      String     @unique // "Externat Alger", "Externat Oran", …
+  kind      SourceKind @default(EXTERNAT) // what the student filters on (no filter by wilaya)
+  sortOrder Int        @default(0) @map("sort_order")
 
   exams          Exam[]
   sessionSources SessionSource[]
@@ -1248,13 +1258,14 @@ export async function redeemCode(userId: string, rawCode: string) {
 1. Validate input with Zod. Check on the server that every chosen course, module and exam belongs to the chosen year **and** that the year is accessible. Never trust IDs from the client.
 2. Build the question filter:
    - Always: `status = PUBLISHED`, `deletedAt = null`.
-   - **BY_QCM**: `courseId IN (…)`, optional `exam.examYear BETWEEN from AND to`, optional `exam.sourceId IN (…)`.
+   - **BY_QCM**: `courseId IN (…)`, optional `exam.examYear BETWEEN from AND to`, optional `exam.source.kind IN (…)` (stored as the `SessionSource` rows of those kinds), optional pool (never answered / latest answer wrong / favorite).
    - **Type filters**: `QCM` / `QCS` / `QROC` match **standalone** questions of that type. `CAS_CLINIQUE` matches every question that has a `clinicalCaseId`.
    - **BY_EXAM**: `examId IN (…)`.
 3. When a matched question belongs to a clinical case, include the **whole case**, in order.
 4. **Count first.** If 0 questions match, return a clear error ("No questions match these filters. Try widening the year range or selecting more courses.") and create nothing.
 5. Create the session, its filter rows and all `SessionQuestion` rows in **one transaction**, so there are no half-created or empty sessions.
-6. Expose `countMatchingQuestions(filters)` for the live counter in the UI.
+6. Expose the count for the live counter in the UI. It uses the **same SQL** as creation (`src/server/session-questions.ts`), so the counter and the session never disagree.
+7. Optional limit: a random subset of the matching questions, drawn by units (a standalone question or a whole clinical case), never over the limit.
 
 ### 5. Answering
 

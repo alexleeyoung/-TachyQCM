@@ -60,7 +60,7 @@ async function DashboardBody({ searchParams }: { searchParams: SearchParams }) {
       main={
         <>
           <ContinueSessions sessions={sessions} now={now} />
-          {weakestCourses ? <WeakestCourses courses={weakestCourses} /> : <NoActiveYearCard />}
+          {weakestCourses && year ? <WeakestCourses courses={weakestCourses} yearSlug={year.slug} /> : <NoActiveYearCard />}
         </>
       }
       side={

@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  EMPTY_FILTERS,
+  computeFacets,
+  effectiveLimit,
+  estimateMinutes,
+  formatDuration,
+  groupMatches,
+  relaxSuggestions,
+  type QuestionFilters,
+  type QuestionGroup,
+} from "@/lib/sessions/filters";
+
+const g = (over: Partial<QuestionGroup>): QuestionGroup => ({
+  courseId: "hta",
+  kind: "QCM",
+  examYear: 2024,
+  sourceKind: "EXTERNAT",
+  seen: false,
+  wrong: false,
+  favorite: false,
+  count: 1,
+  ...over,
+});
+
+const GROUPS: QuestionGroup[] = [
+  g({ courseId: "hta", kind: "QCM", examYear: 2022, count: 10 }),
+  g({ courseId: "hta", kind: "QCS", examYear: 2024, sourceKind: "INTERNAT", count: 4, seen: true, wrong: true }),
+  g({ courseId: "ic", kind: "CAS_CLINIQUE", examYear: 2024, count: 6, seen: true, favorite: true }),
+  g({ courseId: "asthme", kind: "QROC", examYear: 2023, sourceKind: "RESIDANAT", count: 3 }),
+];
+
+const f = (over: Partial<QuestionFilters>): QuestionFilters => ({ ...EMPTY_FILTERS, ...over });
+
+describe("groupMatches", () => {
+  it("needs a selected course", () => {
+    expect(groupMatches(GROUPS[0], f({}))).toBe(false);
+    expect(groupMatches(GROUPS[0], f({ courseIds: ["hta"] }))).toBe(true);
+  });
+
+  it("treats empty type and source lists as no restriction, and several as OR", () => {
+    const filters = f({ courseIds: ["hta"], types: ["QCM", "QCS"] });
+    expect(groupMatches(GROUPS[0], filters)).toBe(true);
+    expect(groupMatches(GROUPS[1], filters)).toBe(true);
+    expect(groupMatches(GROUPS[1], f({ courseIds: ["hta"], sourceKinds: ["EXTERNAT"] }))).toBe(false);
+  });
+
+  it("applies the year range inclusively (≥ from, ≤ to)", () => {
+    const filters = f({ courseIds: ["hta"], yearFrom: 2022, yearTo: 2023 });
+    expect(groupMatches(GROUPS[0], filters)).toBe(true);
+    expect(groupMatches(GROUPS[1], filters)).toBe(false);
+  });
+
+  it("applies the question pools", () => {
+    const base = { courseIds: ["hta", "ic"] };
+    expect(groupMatches(GROUPS[0], f({ ...base, pool: "UNSEEN" }))).toBe(true);
+    expect(groupMatches(GROUPS[1], f({ ...base, pool: "UNSEEN" }))).toBe(false);
+    expect(groupMatches(GROUPS[1], f({ ...base, pool: "MISTAKES" }))).toBe(true);
+    expect(groupMatches(GROUPS[2], f({ ...base, pool: "FAVORITES" }))).toBe(true);
+  });
+});
+
+describe("computeFacets", () => {
+  it("counts each facet without its own filter", () => {
+    const facets = computeFacets(GROUPS, f({ courseIds: ["hta"], types: ["QCM"] }));
+    expect(facets.total).toBe(10);
+    // Course counts ignore the course filter but keep the type filter
+    expect(facets.byCourse.get("hta")).toBe(10);
+    expect(facets.byCourse.get("ic")).toBeUndefined();
+    // Type counts ignore the type filter
+    expect(facets.byType.get("QCS")).toBe(4);
+    expect(facets.byPool.get("MISTAKES")).toBe(0);
+  });
+
+  it("describes the whole year when no course is chosen", () => {
+    const facets = computeFacets(GROUPS, f({}));
+    expect(facets.total).toBe(0);
+    expect(facets.byPool.get("ALL")).toBe(23);
+    expect(facets.bySource.get("RESIDANAT")).toBe(3);
+    expect(facets.byYear.get(2024)).toBe(10);
+  });
+});
+
+describe("relaxSuggestions", () => {
+  it("offers the active filters whose removal gives questions, best first", () => {
+    const filters = f({ courseIds: ["hta"], sourceKinds: ["RESIDANAT"], yearFrom: 2030 });
+    const suggestions = relaxSuggestions(GROUPS, filters);
+    expect(suggestions).toEqual([]); // removing only one of the two blocking filters is not enough
+
+    const one = relaxSuggestions(GROUPS, f({ courseIds: ["hta"], yearFrom: 2030, pool: "MISTAKES" }));
+    expect(one).toEqual([{ key: "year", label: "Toutes les années", count: 4 }]);
+  });
+
+  it("suggests nothing without a course", () => {
+    expect(relaxSuggestions(GROUPS, f({ yearFrom: 2030 }))).toEqual([]);
+  });
+});
+
+describe("time and limit", () => {
+  it("estimates 1.5 min per question and 3 min per clinical-case question", () => {
+    expect(estimateMinutes(20, 0)).toBe(30);
+    expect(estimateMinutes(20, 1)).toBe(60);
+    expect(estimateMinutes(10, 0.5)).toBe(23);
+  });
+
+  it("formats durations", () => {
+    expect(formatDuration(45)).toBe("45 min");
+    expect(formatDuration(60)).toBe("1 h");
+    expect(formatDuration(220)).toBe("3 h 40");
+    expect(formatDuration(65)).toBe("1 h 05");
+  });
+
+  it("uses every question by default and clamps a chosen number", () => {
+    expect(effectiveLimit(null, 142)).toBe(142);
+    expect(effectiveLimit(40, 142)).toBe(40);
+    expect(effectiveLimit(40, 12)).toBe(12);
+    expect(effectiveLimit(0, 12)).toBe(1);
+    expect(effectiveLimit(null, 0)).toBe(0);
+  });
+});

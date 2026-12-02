@@ -45,6 +45,13 @@ enum PaymentStatus {
   CANCELED
 }
 
+// Kind of exam a source holds: the session filter works on kinds, never on wilayas
+enum SourceKind {
+  EXTERNAT
+  INTERNAT
+  RESIDANAT
+}
+
 enum ExamPeriod {
   P1
   P2
@@ -365,9 +372,10 @@ model Course {
 }
 
 model Source {
-  id        String @id @default(cuid())
-  name      String @unique // "Externat Alger", "Externat Oran", …
-  sortOrder Int    @default(0) @map("sort_order")
+  id        String     @id @default(cuid())
+  name      String     @unique // "Externat Alger", "Externat Oran", …
+  kind      SourceKind @default(EXTERNAT) // what the student filters on (no filter by wilaya)
+  sortOrder Int        @default(0) @map("sort_order")
 
   exams          Exam[]
   sessionSources SessionSource[]

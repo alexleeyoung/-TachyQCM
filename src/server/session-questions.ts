@@ -1,0 +1,126 @@
+import "server-only";
+
+import { Prisma } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
+import type { QuestionKind } from "@/lib/question-types";
+import type { QuestionFilters } from "@/lib/sessions/filters";
+import type { DrawQuestion } from "@/lib/sessions/draw";
+
+// One SQL definition of "the questions of these filters", used by the live
+// preview AND by session creation, so the counter and the created session can
+// never disagree (overview, Business Rule 4).
+
+const PUBLISHED = Prisma.sql`q.status = 'PUBLISHED' AND q.deleted_at IS NULL`;
+
+/** The student's latest answer to q (correct or not). */
+const latestAnswer = (userId: string) => Prisma.sql`(
+  SELECT sq.is_correct FROM session_questions sq
+  JOIN study_sessions s ON s.id = sq.session_id
+  WHERE s.user_id = ${userId} AND sq.question_id = q.id AND sq.answered_at IS NOT NULL
+  ORDER BY sq.answered_at DESC LIMIT 1)`;
+
+function poolCondition(userId: string, pool: QuestionFilters["pool"]): Prisma.Sql {
+  if (pool === "UNSEEN") {
+    return Prisma.sql`NOT EXISTS (
+      SELECT 1 FROM session_questions sq JOIN study_sessions s ON s.id = sq.session_id
+      WHERE s.user_id = ${userId} AND sq.question_id = q.id AND sq.answered_at IS NOT NULL)`;
+  }
+  if (pool === "MISTAKES") return Prisma.sql`${latestAnswer(userId)} = false`;
+  if (pool === "FAVORITES") {
+    return Prisma.sql`EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = ${userId} AND f.question_id = q.id)`;
+  }
+  return Prisma.sql`TRUE`;
+}
+
+/** QCM / QCS / QROC match standalone questions; CAS_CLINIQUE matches every question of a case. */
+function typeCondition(types: QuestionKind[]): Prisma.Sql {
+  if (types.length === 0) return Prisma.sql`TRUE`;
+  const standalone = types.filter((t): t is "QCM" | "QCS" | "QROC" => t !== "CAS_CLINIQUE");
+  const parts: Prisma.Sql[] = [];
+  if (standalone.length > 0) {
+    parts.push(Prisma.sql`(q.clinical_case_id IS NULL AND q.question_type::text IN (${Prisma.join(standalone)}))`);
+  }
+  if (types.includes("CAS_CLINIQUE")) parts.push(Prisma.sql`q.clinical_case_id IS NOT NULL`);
+  return Prisma.sql`(${Prisma.join(parts, " OR ")})`;
+}
+
+/** WHERE clause of the questions that match the filters (before completing cases). */
+function matchCondition(userId: string, f: QuestionFilters): Prisma.Sql {
+  const parts = [
+    PUBLISHED,
+    Prisma.sql`q.course_id IN (${Prisma.join(f.courseIds)})`,
+    typeCondition(f.types),
+    poolCondition(userId, f.pool),
+  ];
+  if (f.yearFrom !== null) parts.push(Prisma.sql`e.exam_year >= ${f.yearFrom}`);
+  if (f.yearTo !== null) parts.push(Prisma.sql`e.exam_year <= ${f.yearTo}`);
+  if (f.sourceKinds.length > 0) parts.push(Prisma.sql`src.kind::text IN (${Prisma.join(f.sourceKinds)})`);
+  return Prisma.join(parts, " AND ");
+}
+
+/**
+ * CTE `selected`: matching questions, plus every published question of a
+ * clinical case that has at least one match (a case is always served whole).
+ * `courseIds` must already be checked against the year.
+ */
+function selectedCte(userId: string, f: QuestionFilters): Prisma.Sql {
+  return Prisma.sql`
+    WITH matched AS (
+      SELECT q.id, q.clinical_case_id
+      FROM questions q
+      JOIN exams e ON e.id = q.exam_id
+      JOIN sources src ON src.id = e.source_id
+      WHERE ${matchCondition(userId, f)}
+    ),
+    selected AS (
+      SELECT id FROM matched WHERE clinical_case_id IS NULL
+      UNION
+      SELECT q.id FROM questions q
+      WHERE ${PUBLISHED}
+        AND q.clinical_case_id IN (SELECT clinical_case_id FROM matched WHERE clinical_case_id IS NOT NULL)
+    )`;
+}
+
+export interface SelectionCount {
+  total: number;
+  byType: Partial<Record<QuestionKind, number>>;
+}
+
+/** Number of questions a session with these filters would contain, by kind. */
+export async function countSelectedQuestions(userId: string, f: QuestionFilters): Promise<SelectionCount> {
+  if (f.courseIds.length === 0) return { total: 0, byType: {} };
+  const rows = await prisma.$queryRaw<{ kind: QuestionKind; count: number }[]>`
+    ${selectedCte(userId, f)}
+    SELECT CASE WHEN q.clinical_case_id IS NOT NULL THEN 'CAS_CLINIQUE' ELSE q.question_type::text END AS "kind",
+           COUNT(*)::int AS "count"
+    FROM selected JOIN questions q ON q.id = selected.id
+    GROUP BY 1`;
+  const byType: SelectionCount["byType"] = {};
+  let total = 0;
+  for (const r of rows) {
+    byType[r.kind] = r.count;
+    total += r.count;
+  }
+  return { total, byType };
+}
+
+/** The selected questions with what the draw needs to order them. */
+export async function listSelectedQuestions(
+  client: Prisma.TransactionClient | typeof prisma,
+  userId: string,
+  f: QuestionFilters,
+): Promise<DrawQuestion[]> {
+  if (f.courseIds.length === 0) return [];
+  return client.$queryRaw<DrawQuestion[]>`
+    ${selectedCte(userId, f)}
+    SELECT q.id,
+           q.clinical_case_id AS "clinicalCaseId",
+           q.exam_id AS "examId",
+           e.exam_year AS "examYear",
+           COALESCE(cc.position, q.position) AS "unitPosition",
+           CASE WHEN q.clinical_case_id IS NULL THEN 0 ELSE q.position END AS "casePosition"
+    FROM selected
+    JOIN questions q ON q.id = selected.id
+    JOIN exams e ON e.id = q.exam_id
+    LEFT JOIN clinical_cases cc ON cc.id = q.clinical_case_id`;
+}

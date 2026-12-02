@@ -14,7 +14,7 @@ function rateColors(rate: number) {
   return { text: "text-correct", dot: "bg-correct", bar: "[&>[data-slot=progress-indicator]]:bg-correct" };
 }
 
-export function WeakestCourses({ courses }: { courses: WeakCourse[] }) {
+export function WeakestCourses({ courses, yearSlug }: { courses: WeakCourse[]; yearSlug: string }) {
   return (
     <Card>
       <CardHeader>
@@ -29,7 +29,7 @@ export function WeakestCourses({ courses }: { courses: WeakCourse[] }) {
         ) : (
           <ul className="space-y-1">
             {courses.map((course) => (
-              <WeakCourseRow key={course.courseId} course={course} />
+              <WeakCourseRow key={course.courseId} course={course} yearSlug={yearSlug} />
             ))}
           </ul>
         )}
@@ -38,7 +38,7 @@ export function WeakestCourses({ courses }: { courses: WeakCourse[] }) {
   );
 }
 
-function WeakCourseRow({ course }: { course: WeakCourse }) {
+function WeakCourseRow({ course, yearSlug }: { course: WeakCourse; yearSlug: string }) {
   const colors = rateColors(course.successRate);
   return (
     <li className="-mx-2 flex items-center gap-4 rounded-xl p-2 transition-colors duration-150 hover:bg-muted/60">
@@ -60,7 +60,7 @@ function WeakCourseRow({ course }: { course: WeakCourse }) {
         />
       </div>
       <Button variant="outline" size="sm" asChild className="rounded-xl">
-        <Link href={`/sessions/new/qcm?course=${course.courseId}`}>
+        <Link href={`/sessions/new/qcm?year=${yearSlug}&course=${course.courseId}`}>
           <LinkPendingLabel>S&apos;entraîner</LinkPendingLabel>
         </Link>
       </Button>

@@ -47,7 +47,7 @@ export const STRUCTURE: SeedModule[] = [
       { source: "Externat Alger", year: 2023, period: "P2", freeSample: true },
       { source: "Externat Alger", year: 2024, period: "P2" },
       { source: "Externat Oran", year: 2023, period: "P2" },
-      { source: "Externat Oran", year: 2025, period: "P1" },
+      { source: "Internat Alger", year: 2025, period: "P1" },
     ],
   },
   {
@@ -58,7 +58,7 @@ export const STRUCTURE: SeedModule[] = [
       { source: "Externat Alger", year: 2022, period: "P3" },
       { source: "Externat Alger", year: 2024, period: "P3" },
       { source: "Externat Annaba", year: 2022, period: "P3" },
-      { source: "Externat Annaba", year: 2024, period: "RATTRAPAGE" },
+      { source: "Résidanat Alger", year: 2024, period: "SYNTHESE" },
     ],
   },
   {
@@ -81,7 +81,7 @@ export const STRUCTURE: SeedModule[] = [
       { source: "Externat Alger", year: 2024, period: "P5", freeSample: true },
       { source: "Externat Alger", year: 2022, period: "P5" },
       { source: "Externat Tizi Ouzou", year: 2022, period: "P5" },
-      { source: "Externat Tizi Ouzou", year: 2024, period: "P6" },
+      { source: "Internat Oran", year: 2024, period: "P6" },
     ],
   },
   {
@@ -104,7 +104,7 @@ export const STRUCTURE: SeedModule[] = [
       { source: "Externat Alger", year: 2023, period: "SYNTHESE", freeSample: true },
       { source: "Externat Alger", year: 2025, period: "SYNTHESE" },
       { source: "Externat Tlemcen", year: 2023, period: "SYNTHESE" },
-      { source: "Externat Tlemcen", year: 2025, period: "SYNTHESE" },
+      { source: "Résidanat Alger", year: 2025, period: "SYNTHESE" },
     ],
   },
   // ---------------- Empty years (modules + courses, no exams) ----------------

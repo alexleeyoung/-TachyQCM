@@ -9,10 +9,16 @@ export type RateLimitBucket =
   | "forgot-password"
   | "resend-verification"
   | "redeem-code"
-  | "payment-proof";
+  | "payment-proof"
+  | "create-session";
 
-const LIMIT = 5;
-const WINDOW = "15 m";
+type Window = Parameters<typeof Ratelimit.slidingWindow>[1];
+
+const DEFAULT_LIMIT: { limit: number; window: Window } = { limit: 5, window: "15 m" };
+// Buckets that are normal to use often (not a guessing guard)
+const LIMITS: Partial<Record<RateLimitBucket, { limit: number; window: Window }>> = {
+  "create-session": { limit: 30, window: "1 h" },
+};
 
 const configured = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
 
@@ -22,9 +28,10 @@ let warned = false;
 function limiterFor(bucket: RateLimitBucket): Ratelimit {
   let limiter = limiters.get(bucket);
   if (!limiter) {
+    const { limit, window } = LIMITS[bucket] ?? DEFAULT_LIMIT;
     limiter = new Ratelimit({
       redis: Redis.fromEnv(),
-      limiter: Ratelimit.slidingWindow(LIMIT, WINDOW),
+      limiter: Ratelimit.slidingWindow(limit, window),
       prefix: `tq:rl:${bucket}`,
     });
     limiters.set(bucket, limiter);
@@ -33,7 +40,7 @@ function limiterFor(bucket: RateLimitBucket): Ratelimit {
 }
 
 /**
- * 5 attempts per 15 minutes per key (IP + email). Returns true when allowed.
+ * 5 attempts per 15 minutes per key by default (see LIMITS for the exceptions). Returns true when allowed.
  * Without Upstash configured it allows everything and warns once.
  */
 export async function rateLimit(bucket: RateLimitBucket, key: string): Promise<boolean> {
