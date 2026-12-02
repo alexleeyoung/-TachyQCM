@@ -449,6 +449,7 @@ model StudySession {
   questions SessionQuestion[]
 
   @@index([userId, updatedAt])
+  @@index([userId, completedAt]) // dashboard: unfinished / completed sessions
   @@index([studyYearId])
   @@map("study_sessions")
 }
@@ -505,6 +506,7 @@ model SessionQuestion {
 
   @@id([sessionId, questionId])
   @@index([sessionId, position])
+  @@index([sessionId, answeredAt]) // dashboard: answered counts and streak days
   @@index([questionId])
   @@map("session_questions")
 }

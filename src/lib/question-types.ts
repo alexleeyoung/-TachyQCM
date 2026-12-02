@@ -6,21 +6,23 @@ export type TypeCounts = Partial<Record<QuestionKind, number>>;
 /** Tie-break order for the dominant type. */
 export const TYPE_PRIORITY: QuestionKind[] = ["CAS_CLINIQUE", "QCM", "QCS", "QROC"];
 
-interface TypedQuestion {
+/** Questions of one type, counted by the database (GROUP BY type, in a clinical case or not). */
+export interface TypeGroup {
   questionType: "QCM" | "QCS" | "QROC";
-  clinicalCaseId: string | null;
+  inClinicalCase: boolean;
+  count: number;
 }
 
 /** A question inside a clinical case counts as CAS_CLINIQUE, whatever its own type. */
-export function questionKind(q: TypedQuestion): QuestionKind {
-  return q.clinicalCaseId ? "CAS_CLINIQUE" : q.questionType;
+export function questionKind(group: Pick<TypeGroup, "questionType" | "inClinicalCase">): QuestionKind {
+  return group.inClinicalCase ? "CAS_CLINIQUE" : group.questionType;
 }
 
-export function countTypes(questions: TypedQuestion[]): TypeCounts {
+export function countTypes(groups: TypeGroup[]): TypeCounts {
   const counts: TypeCounts = {};
-  for (const q of questions) {
-    const kind = questionKind(q);
-    counts[kind] = (counts[kind] ?? 0) + 1;
+  for (const g of groups) {
+    const kind = questionKind(g);
+    counts[kind] = (counts[kind] ?? 0) + g.count;
   }
   return counts;
 }

@@ -2,10 +2,12 @@ import "server-only";
 
 import { cache } from "react";
 
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { countTypes } from "@/lib/question-types";
-import { computeStreak } from "@/lib/streak";
+import { countTypes, type TypeGroup } from "@/lib/question-types";
+import { computeStreakFromDays } from "@/lib/streak";
 import { getAccessibleStudyYearIds } from "@/server/access";
+import { getYearModules } from "@/server/structure";
 import type {
   ContinueSession,
   DashboardStats,
@@ -54,32 +56,19 @@ async function getActiveSubscriptions(userId: string, now: Date): Promise<ShellS
     .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt));
 }
 
-async function getModules(yearIds: string[]): Promise<ShellModule[]> {
-  const modules = await prisma.module.findMany({
-    where: { studyYearId: { in: yearIds } },
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    select: {
-      id: true,
-      studyYearId: true,
-      name: true,
-      courses: {
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        select: {
-          id: true,
-          name: true,
-          _count: { select: { questions: { where: { status: "PUBLISHED", deletedAt: null } } } },
-        },
-      },
-    },
-  });
-  return modules.map((m) => ({
-    ...m,
-    courses: m.courses.map((c) => ({ id: c.id, name: c.name, questionsCount: c._count.questions })),
-  }));
+type LoadYearModules = (yearId: string) => Promise<ShellModule[]>;
+
+async function getModules(yearIds: string[], loadModules: LoadYearModules): Promise<ShellModule[]> {
+  const perYear = await Promise.all(yearIds.map((id) => loadModules(id)));
+  return perYear.flat();
 }
 
-/** Everything the sidebar, top bar and user menu need (cached per request). */
-export const getShellData = cache(async (userId: string): Promise<ShellData> => {
+/**
+ * Everything the sidebar, top bar and user menu need (cached per request).
+ * The year structure comes from the shared `use cache` entry; scripts running
+ * outside Next pass `loadYearModules` instead.
+ */
+export const getShellData = cache(async (userId: string, loadModules: LoadYearModules = getYearModules): Promise<ShellData> => {
   const now = new Date();
   const [user, yearIds] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, email: true, image: true } }),
@@ -92,7 +81,7 @@ export const getShellData = cache(async (userId: string): Promise<ShellData> => 
       select: { id: true, slug: true, name: true },
     }),
     getActiveSubscriptions(userId, now),
-    getModules(yearIds),
+    getModules(yearIds, loadModules),
   ]);
 
   const name = user.name ?? user.email.split("@")[0];
@@ -108,9 +97,33 @@ export const getShellData = cache(async (userId: string): Promise<ShellData> => 
 // Dashboard sections
 // ------------------------------------------------------------
 
+interface SessionTypeGroup extends TypeGroup {
+  sessionId: string;
+}
+
+/** Question-type counts of the given sessions, grouped in the database. */
+async function getSessionTypeGroups(sessionIds: string[]): Promise<Map<string, TypeGroup[]>> {
+  const groups = new Map<string, TypeGroup[]>();
+  if (sessionIds.length === 0) return groups;
+
+  const rows = await prisma.$queryRaw<SessionTypeGroup[]>`
+    SELECT sq.session_id AS "sessionId",
+           q.question_type::text AS "questionType",
+           (q.clinical_case_id IS NOT NULL) AS "inClinicalCase",
+           COUNT(*)::int AS "count"
+    FROM session_questions sq
+    JOIN questions q ON q.id = sq.question_id
+    WHERE sq.session_id IN (${Prisma.join(sessionIds)})
+    GROUP BY 1, 2, 3`;
+  for (const { sessionId, ...group } of rows) {
+    groups.set(sessionId, [...(groups.get(sessionId) ?? []), group]);
+  }
+  return groups;
+}
+
 /**
  * Unfinished sessions of the selected year, plus locked unfinished sessions of
- * years that are no longer accessible. One query, whatever the session count.
+ * years that are no longer accessible. Two queries, whatever the session size.
  */
 export async function getContinueSessions(
   userId: string,
@@ -130,9 +143,9 @@ export async function getContinueSessions(
       questionsCount: true,
       updatedAt: true,
       _count: { select: { questions: { where: { answeredAt: { not: null } } } } },
-      questions: { select: { question: { select: { questionType: true, clinicalCaseId: true } } } },
     },
   });
+  const typeGroups = await getSessionTypeGroups(sessions.map((s) => s.id));
 
   return sessions.map((s) => ({
     id: s.id,
@@ -142,23 +155,31 @@ export async function getContinueSessions(
     answeredCount: s._count.questions,
     updatedAt: s.updatedAt.toISOString(),
     isLocked: !accessibleYearIds.includes(s.studyYearId),
-    typeCounts: countTypes(s.questions.map((q) => q.question)),
+    typeCounts: countTypes(typeGroups.get(s.id) ?? []),
   }));
+}
+
+/** Algiers calendar days ("YYYY-MM-DD") with at least one answer since `since`: at most one row per day. */
+async function getAnswerDays(userId: string, since: Date): Promise<string[]> {
+  // answered_at is stored as UTC without a time zone
+  const rows = await prisma.$queryRaw<{ day: string }[]>`
+    SELECT DISTINCT to_char(sq.answered_at AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD') AS "day"
+    FROM session_questions sq
+    JOIN study_sessions s ON s.id = sq.session_id
+    WHERE s.user_id = ${userId} AND sq.answered_at >= ${since}`;
+  return rows.map((r) => r.day);
 }
 
 /** Stats of the selected year; the streak covers every year. */
 export async function getDashboardStats(userId: string, yearId: string): Promise<DashboardStats> {
   const now = new Date();
-  const [totals, completedSessions, answers] = await Promise.all([
+  const [totals, completedSessions, answerDays] = await Promise.all([
     prisma.userCourseStat.aggregate({
       where: { userId, course: { module: { studyYearId: yearId } } },
       _sum: { answeredCount: true, correctCount: true },
     }),
     prisma.studySession.count({ where: { userId, studyYearId: yearId, completedAt: { not: null } } }),
-    prisma.sessionQuestion.findMany({
-      where: { session: { userId }, answeredAt: { gte: new Date(now.getTime() - STREAK_WINDOW_DAYS * DAY_MS) } },
-      select: { answeredAt: true },
-    }),
+    getAnswerDays(userId, new Date(now.getTime() - STREAK_WINDOW_DAYS * DAY_MS)),
   ]);
 
   const answered = totals._sum.answeredCount ?? 0;
@@ -167,7 +188,7 @@ export async function getDashboardStats(userId: string, yearId: string): Promise
     answeredCount: answered,
     successRate: answered > 0 ? Math.round((correct / answered) * 100) : null,
     completedSessions,
-    streakDays: computeStreak(answers.flatMap((a) => (a.answeredAt ? [a.answeredAt] : [])), now),
+    streakDays: computeStreakFromDays(answerDays, now),
   };
 }
 

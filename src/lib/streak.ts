@@ -24,7 +24,12 @@ function previousDay(day: string): string {
  * answer yet today, the streak still counts from yesterday.
  */
 export function computeStreak(answerDates: Date[], today: Date): number {
-  const days = new Set(answerDates.map(algiersDay));
+  return computeStreakFromDays(answerDates.map(algiersDay), today);
+}
+
+/** Same as computeStreak, from the Algiers days ("YYYY-MM-DD") that have at least one answer. */
+export function computeStreakFromDays(answerDays: string[], today: Date): number {
+  const days = new Set(answerDays);
   let day = algiersDay(today);
   if (!days.has(day)) day = previousDay(day);
 

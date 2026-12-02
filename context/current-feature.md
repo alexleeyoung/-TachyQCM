@@ -1,18 +1,28 @@
-# current feature
+# Current Feature: Fix Dashboard Query Performance
 
-<!-- Feature name and a short description -->
+Fix the 4 MEDIUM findings from the code-scanner report: the dashboard and its shell load far more rows than they show. Each query's cost should depend on what's displayed, not on how much the student has answered. What the dashboard shows does not change.
 
 ## status
 
-<!--Not Started | in progress | completed -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **1. Session type counts aggregated in the database** (`getContinueSessions`, `src/server/dashboard.ts`): stop loading every `SessionQuestion` + question of the 4 shown sessions just to count types. One grouped query (per session × question type × in a clinical case or not) returns the counts; the rules stay the same (clinical-case questions count as `CAS_CLINIQUE`, same dominant-type tie order).
+- **2. Streak from distinct days, not every answer** (`getDashboardStats`): replace the `findMany` of every `answeredAt` in the last 365 days with a query that returns only the distinct days (Africa/Algiers time) with at least one answer, so at most 365 rows. `computeStreak` gives the same result.
+- **3. Shell structure cached** (`getModules` / `getShellData`): modules, courses and published-question counts are the same for every user, so cache them with `"use cache"` + `cacheTag` / `cacheLife` per year instead of querying on every page load. The per-user parts (user, subscriptions, accessible years) stay per request.
+- **4. Indexes for the dashboard filters**: a new migration (`prisma migrate dev`, never `db push`) adding `StudySession(userId, completedAt)` and `SessionQuestion(sessionId, answeredAt)`.
+- Dashboard output identical before and after for the seeded accounts (`demo@`, Résidanat, no-year, empty accounts): same sessions, type icons and border colors, stats, streak, weakest courses, sidebar modules and course counts.
+- `npm run dashboard:check` passes (update it where it asserts the old query shape); query count per load stays fixed or goes down. `npm run lint` and `npm run build` pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- Source: code-scanner report, findings 1–4 (MEDIUM). Finding 5 (`cn`) was a false positive: `cn` is shadcn's own package. LOW findings are out of scope.
+- Raw SQL only through Prisma's tagged `$queryRaw` (parameterised, never `$queryRawUnsafe`), kept in `src/server/`, with snake_case column names (`@map`). Types of raw results declared explicitly, no `any`.
+- `countTypes` / `computeStreak` (`src/lib/question-types.ts`, `src/lib/streak.ts`) may need a variant that takes counts / day strings; keep their behavior and the dominant-type rule.
+- Caching (goal 3): a layout can't read `searchParams`, so narrowing the query to the selected year isn't possible there; caching the shared structure is the fix instead. With the cache, new modules, courses or published questions only show up after the cache expires or is invalidated: pick a `cacheLife` (e.g. hours) and export the tag name so the future admin content features can call `revalidateTag`. Check the Next 16 docs in `node_modules/next/dist/docs/` for `"use cache"`, `cacheTag` and `cacheLife` under `cacheComponents` first.
+- Goal 4 changes the database structure: migration on the Neon dev branch only; production gets it through `prisma migrate deploy`.
+- No UI or design changes.
 
 ## History
 

@@ -8,11 +8,13 @@
 import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL on import
 
 import { prisma } from "@/lib/prisma";
-import { getDominantType } from "@/lib/question-types";
-import { computeStreak } from "@/lib/streak";
+import { countTypes, getDominantType } from "@/lib/question-types";
+import { algiersDay, computeStreak, computeStreakFromDays } from "@/lib/streak";
 import { resolveYear } from "@/lib/years";
 import { getAccessibleStudyYearIds } from "@/server/access";
 import { getContinueSessions, getDashboardStats, getShellData, getWeakestCourses } from "@/server/dashboard";
+// `use cache` (getYearModules) only works inside Next: load the structure uncached here
+import { loadYearModules } from "@/server/structure";
 
 let failures = 0;
 
@@ -46,6 +48,15 @@ function checkPureFunctions() {
   expect("tie: QCM before QCS", getDominantType({ QCS: 2, QCM: 2 }) === "QCM");
   expect("tie: QCS before QROC", getDominantType({ QROC: 1, QCS: 1 }) === "QCS");
   expect("empty → null", getDominantType({}) === null);
+
+  const counts = countTypes([
+    { questionType: "QCM", inClinicalCase: false, count: 3 },
+    { questionType: "QCM", inClinicalCase: true, count: 2 },
+    { questionType: "QCS", inClinicalCase: true, count: 1 },
+  ]);
+  expect("countTypes: clinical-case questions count as CAS_CLINIQUE", counts.QCM === 3 && counts.CAS_CLINIQUE === 3 && counts.QCS === undefined);
+  const dates = [at("2026-11-30T09:00:00Z"), at("2026-12-01T23:30:00Z"), at("2026-12-02T08:00:00Z")];
+  expect("computeStreakFromDays matches computeStreak", computeStreakFromDays(dates.map(algiersDay), today) === computeStreak(dates, today));
 }
 
 // ------------------------------------------------------------
@@ -55,7 +66,7 @@ function checkPureFunctions() {
 async function load(email: string, slug?: string) {
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (!user) throw new Error(`${email} not found: run npm run seed:demo`);
-  const [shell, accessible] = await Promise.all([getShellData(user.id), getAccessibleStudyYearIds(user.id)]);
+  const [shell, accessible] = await Promise.all([getShellData(user.id, loadYearModules), getAccessibleStudyYearIds(user.id)]);
   const year = resolveYear(shell.years, slug) ?? null;
   const sessions = await getContinueSessions(user.id, year?.id ?? null, accessible);
   const stats = year ? await getDashboardStats(user.id, year.id) : null;
