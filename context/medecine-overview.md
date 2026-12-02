@@ -317,9 +317,13 @@ erDiagram
 ### Prisma Schema
 
 > Written for **Prisma 7**: generator `prisma-client` with a required `output`, no `url` in the datasource block (connections live in `prisma.config.ts`), and the Neon driver adapter at runtime.
+>
+> This is a copy of `prisma/schema.prisma`; that file is the source of truth. Columns are snake_case in the database (`@map`), so raw SQL uses `user_id`, `study_year_id`, … while Prisma code keeps camelCase.
 
 ```prisma
 // prisma/schema.prisma
+// Prisma 7: the connection URL lives in prisma.config.ts (CLI) and
+// src/lib/prisma.ts (runtime, Neon driver adapter).
 
 generator client {
   provider = "prisma-client"
@@ -370,9 +374,9 @@ enum ExamPeriod {
 }
 
 enum QuestionType {
-  QCM   // several correct options
-  QCS   // exactly one correct option
-  QROC  // short open answer
+  QCM // several correct options
+  QCS // exactly one correct option
+  QROC // short open answer
 }
 
 // What the student picks in the "type" filter.
@@ -427,42 +431,43 @@ model User {
   id            String    @id @default(cuid())
   name          String?
   email         String    @unique
-  emailVerified DateTime?
-  passwordHash  String?   // null for OAuth-only accounts
+  emailVerified DateTime? @map("email_verified")
+  passwordHash  String?   @map("password_hash") // null for OAuth-only accounts
   image         String?
   role          Role      @default(USER)
-  maxDevices    Int       @default(2)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  maxDevices    Int       @default(2) @map("max_devices")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
 
   accounts            Account[]
   devices             UserDevice[]
   passwordResetTokens PasswordResetToken[]
   subscriptions       Subscription[]
   payments            Payment[]
-  codesCreated        ApprovalCode[]   @relation("CodeCreatedBy")
-  codesUsed           ApprovalCode[]   @relation("CodeUsedBy")
-  grantsGiven         Subscription[]   @relation("SubscriptionGrantedBy")
-  questionsCreated    Question[]       @relation("QuestionCreatedBy")
-  questionsUpdated    Question[]       @relation("QuestionUpdatedBy")
+  codesCreated        ApprovalCode[]       @relation("CodeCreatedBy")
+  codesUsed           ApprovalCode[]       @relation("CodeUsedBy")
+  grantsGiven         Subscription[]       @relation("SubscriptionGrantedBy")
+  questionsCreated    Question[]           @relation("QuestionCreatedBy")
+  questionsUpdated    Question[]           @relation("QuestionUpdatedBy")
   studySessions       StudySession[]
   favorites           Favorite[]
   notes               QuestionNote[]
-  reports             QuestionReport[] @relation("ReportAuthor")
-  reportsHandled      QuestionReport[] @relation("ReportHandler")
+  reports             QuestionReport[]     @relation("ReportAuthor")
+  reportsHandled      QuestionReport[]     @relation("ReportHandler")
   courseStats         UserCourseStat[]
   auditLogs           AuditLog[]
 
   @@map("users")
 }
 
-// Auth.js OAuth accounts (e.g. Google sign-in)
+// Auth.js OAuth accounts (e.g. Google sign-in).
+// Auth.js field names (refresh_token, …) are already snake_case.
 model Account {
   id                String  @id @default(cuid())
-  userId            String
+  userId            String  @map("user_id")
   type              String
   provider          String
-  providerAccountId String
+  providerAccountId String  @map("provider_account_id")
   refresh_token     String? @db.Text
   access_token      String? @db.Text
   expires_at        Int?
@@ -474,6 +479,7 @@ model Account {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
+  @@index([userId])
   @@map("accounts")
 }
 
@@ -489,25 +495,26 @@ model VerificationToken {
 
 model PasswordResetToken {
   id        String    @id @default(cuid())
-  userId    String
-  tokenHash String    @unique
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime  @default(now())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
   @@map("password_reset_tokens")
 }
 
 model UserDevice {
   id         String   @id @default(cuid())
-  userId     String
-  deviceId   String   // random id generated and stored by the client
-  deviceName String?  // e.g. "Samsung A54 – Chrome"
+  userId     String   @map("user_id")
+  deviceId   String   @map("device_id") // random id generated and stored by the client
+  deviceName String?  @map("device_name") // e.g. "Samsung A54 – Chrome"
   platform   Platform
-  lastSeenAt DateTime @default(now())
-  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+  createdAt  DateTime @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -522,10 +529,10 @@ model StudyYear {
   id              String  @id @default(cuid())
   name            String  @unique // "1ère année" … "6ème année", "Résidanat"
   slug            String  @unique // "1a" … "6a", "residanat"
-  sortOrder       Int
-  priceDzd        Int
-  unlocksAllYears Boolean @default(false) // true for Résidanat
-  isActive        Boolean @default(true)
+  sortOrder       Int     @map("sort_order")
+  priceDzd        Int     @map("price_dzd")
+  unlocksAllYears Boolean @default(false) @map("unlocks_all_years") // true for Résidanat
+  isActive        Boolean @default(true) @map("is_active")
 
   modules       Module[]
   subscriptions Subscription[]
@@ -538,15 +545,15 @@ model StudyYear {
 
 model Subscription {
   id             String             @id @default(cuid())
-  userId         String
-  studyYearId    String
+  userId         String             @map("user_id")
+  studyYearId    String             @map("study_year_id")
   source         SubscriptionSource
-  approvalCodeId String?            @unique
-  paymentId      String?            @unique
-  grantedById    String?            // admin who granted it (source = ADMIN_GRANT)
-  startsAt       DateTime           @default(now())
-  expiresAt      DateTime           // startsAt + 1 year
-  createdAt      DateTime           @default(now())
+  approvalCodeId String?            @unique @map("approval_code_id")
+  paymentId      String?            @unique @map("payment_id")
+  grantedById    String?            @map("granted_by_id") // admin who granted it (source = ADMIN_GRANT)
+  startsAt       DateTime           @default(now()) @map("starts_at")
+  expiresAt      DateTime           @map("expires_at") // startsAt + 1 year
+  createdAt      DateTime           @default(now()) @map("created_at")
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
@@ -555,19 +562,21 @@ model Subscription {
   grantedBy    User?         @relation("SubscriptionGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
 
   @@index([userId, studyYearId, expiresAt])
+  @@index([studyYearId])
+  @@index([grantedById])
   @@map("subscriptions")
 }
 
 model ApprovalCode {
   id          String    @id @default(cuid())
   code        String    @unique // cryptographically random, e.g. "MQ-7K2P-9XWD"
-  batchLabel  String?   // e.g. "Rentrée 2026 – 3A"
-  studyYearId String
-  createdById String?
-  usedById    String?
-  usedAt      DateTime? // source of truth for "used" (see Business Rules)
-  validUntil  DateTime  // deadline to redeem, NOT the subscription length
-  createdAt   DateTime  @default(now())
+  batchLabel  String?   @map("batch_label") // e.g. "Rentrée 2026 – 3A"
+  studyYearId String    @map("study_year_id")
+  createdById String?   @map("created_by_id")
+  usedById    String?   @map("used_by_id")
+  usedAt      DateTime? @map("used_at") // source of truth for "used" (see Business Rules)
+  validUntil  DateTime  @map("valid_until") // deadline to redeem, NOT the subscription length
+  createdAt   DateTime  @default(now()) @map("created_at")
 
   studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
   createdBy    User?         @relation("CodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -576,26 +585,29 @@ model ApprovalCode {
 
   @@index([studyYearId])
   @@index([batchLabel])
+  @@index([createdById])
+  @@index([usedById])
   @@map("approval_codes")
 }
 
 model Payment {
   id          String        @id @default(cuid())
-  userId      String?       // SetNull: financial records outlive accounts
-  studyYearId String
-  amountDzd   Int
+  userId      String?       @map("user_id") // SetNull: financial records outlive accounts
+  studyYearId String        @map("study_year_id")
+  amountDzd   Int           @map("amount_dzd")
   provider    String        @default("chargily")
-  checkoutId  String        @unique // Chargily checkout id, used for webhook idempotency
+  checkoutId  String        @unique @map("checkout_id") // Chargily checkout id, used for webhook idempotency
   status      PaymentStatus @default(PENDING)
-  paidAt      DateTime?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  paidAt      DateTime?     @map("paid_at")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
 
   user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
   studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
   subscription Subscription?
 
   @@index([userId])
+  @@index([studyYearId])
   @@map("payments")
 }
 
@@ -604,9 +616,9 @@ model Payment {
 // ============================================
 model Module {
   id          String @id @default(cuid())
-  studyYearId String
+  studyYearId String @map("study_year_id")
   name        String // "Pédiatrie"
-  sortOrder   Int    @default(0)
+  sortOrder   Int    @default(0) @map("sort_order")
 
   studyYear StudyYear @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
   courses   Course[]
@@ -618,9 +630,9 @@ model Module {
 
 model Course {
   id        String @id @default(cuid())
-  moduleId  String
+  moduleId  String @map("module_id")
   name      String // "Bronchiolite"
-  sortOrder Int    @default(0)
+  sortOrder Int    @default(0) @map("sort_order")
 
   module         Module           @relation(fields: [moduleId], references: [id], onDelete: Restrict)
   questions      Question[]
@@ -634,7 +646,7 @@ model Course {
 model Source {
   id        String @id @default(cuid())
   name      String @unique // "Externat Alger", "Externat Oran", …
-  sortOrder Int    @default(0)
+  sortOrder Int    @default(0) @map("sort_order")
 
   exams          Exam[]
   sessionSources SessionSource[]
@@ -644,12 +656,12 @@ model Source {
 
 model Exam {
   id           String     @id @default(cuid())
-  moduleId     String
-  sourceId     String
-  examYear     Int        // 2026
+  moduleId     String     @map("module_id")
+  sourceId     String     @map("source_id")
+  examYear     Int        @map("exam_year") // 2026
   period       ExamPeriod
-  isFreeSample Boolean    @default(false) // visible without subscription
-  createdAt    DateTime   @default(now())
+  isFreeSample Boolean    @default(false) @map("is_free_sample") // visible without subscription
+  createdAt    DateTime   @default(now()) @map("created_at")
 
   module        Module         @relation(fields: [moduleId], references: [id], onDelete: Restrict)
   source        Source         @relation(fields: [sourceId], references: [id], onDelete: Restrict)
@@ -659,15 +671,16 @@ model Exam {
 
   @@unique([moduleId, sourceId, examYear, period])
   @@index([moduleId, examYear])
+  @@index([sourceId])
   @@map("exams")
 }
 
 model ClinicalCase {
   id        String  @id @default(cuid())
-  examId    String
+  examId    String  @map("exam_id")
   position  Int
   statement String  @db.Text
-  imageUrl  String?
+  imageUrl  String? @map("image_url")
 
   exam      Exam       @relation(fields: [examId], references: [id], onDelete: Restrict)
   questions Question[]
@@ -678,21 +691,21 @@ model ClinicalCase {
 
 model Question {
   id             String         @id @default(cuid())
-  examId         String
-  courseId       String
-  clinicalCaseId String?
-  questionType   QuestionType
-  position       Int            // order inside the exam (or inside the clinical case)
+  examId         String         @map("exam_id")
+  courseId       String         @map("course_id")
+  clinicalCaseId String?        @map("clinical_case_id")
+  questionType   QuestionType   @map("question_type")
+  position       Int // order inside the exam (or inside the clinical case)
   statement      String         @db.Text
-  imageUrl       String?
+  imageUrl       String?        @map("image_url")
   explanation    String?        @db.Text
-  answerText     String?        @db.Text // model answer for QROC
+  answerText     String?        @map("answer_text") @db.Text // model answer for QROC
   status         QuestionStatus @default(DRAFT)
-  createdById    String?
-  updatedById    String?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  deletedAt      DateTime?      // soft delete
+  createdById    String?        @map("created_by_id")
+  updatedById    String?        @map("updated_by_id")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  deletedAt      DateTime?      @map("deleted_at") // soft delete
 
   exam             Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
   course           Course            @relation(fields: [courseId], references: [id], onDelete: Restrict)
@@ -709,15 +722,18 @@ model Question {
   @@index([examId, position])
   @@index([clinicalCaseId])
   @@index([createdById])
+  @@index([updatedById])
+  // Duplicate detection (needs the pg_trgm extension, created in the init migration)
+  @@index([statement(ops: raw("gin_trgm_ops"))], map: "questions_statement_trgm_idx", type: Gin)
   @@map("questions")
 }
 
 model Option {
   id         String  @id @default(cuid())
-  questionId String
-  label      String  // "A" … "E"
+  questionId String  @map("question_id")
+  label      String // "A" … "E"
   text       String  @db.Text
-  isCorrect  Boolean @default(false)
+  isCorrect  Boolean @default(false) @map("is_correct")
 
   question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
@@ -731,23 +747,23 @@ model Option {
 // ============================================
 model StudySession {
   id               String        @id @default(cuid())
-  userId           String
-  studyYearId      String
+  userId           String        @map("user_id")
+  studyYearId      String        @map("study_year_id")
   name             String
   mode             SessionMode
   timing           SessionTiming @default(PRACTICE)
-  timeLimitMinutes Int?          // EXAM timing only
-  examYearFrom     Int?
-  examYearTo       Int?
-  typeFilters      TypeFilter[]
+  timeLimitMinutes Int?          @map("time_limit_minutes") // EXAM timing only
+  examYearFrom     Int?          @map("exam_year_from")
+  examYearTo       Int?          @map("exam_year_to")
+  typeFilters      TypeFilter[]  @map("type_filters")
   shuffle          Boolean       @default(false)
-  questionsCount   Int
-  lastPosition     Int           @default(0)
-  correctCount     Int           @default(0)
-  startedAt        DateTime?
-  completedAt      DateTime?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  questionsCount   Int           @map("questions_count")
+  lastPosition     Int           @default(0) @map("last_position")
+  correctCount     Int           @default(0) @map("correct_count")
+  startedAt        DateTime?     @map("started_at")
+  completedAt      DateTime?     @map("completed_at")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
 
   user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   studyYear StudyYear         @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
@@ -762,8 +778,8 @@ model StudySession {
 }
 
 model SessionCourse {
-  sessionId String
-  courseId  String
+  sessionId String @map("session_id")
+  courseId  String @map("course_id")
 
   session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   course  Course       @relation(fields: [courseId], references: [id], onDelete: Restrict)
@@ -774,8 +790,8 @@ model SessionCourse {
 }
 
 model SessionSource {
-  sessionId String
-  sourceId  String
+  sessionId String @map("session_id")
+  sourceId  String @map("source_id")
 
   session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   source  Source       @relation(fields: [sourceId], references: [id], onDelete: Restrict)
@@ -786,8 +802,8 @@ model SessionSource {
 }
 
 model SessionExam {
-  sessionId String
-  examId    String
+  sessionId String @map("session_id")
+  examId    String @map("exam_id")
 
   session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   exam    Exam         @relation(fields: [examId], references: [id], onDelete: Restrict)
@@ -798,15 +814,15 @@ model SessionExam {
 }
 
 model SessionQuestion {
-  sessionId       String
-  questionId      String
+  sessionId       String    @map("session_id")
+  questionId      String    @map("question_id")
   position        Int
-  selectedOptions String[]  // ["A", "C"]
-  answerText      String?   // QROC answer
-  isCorrect       Boolean?  // null until answered
-  isFlagged       Boolean   @default(false)
-  timeSpentSec    Int?
-  answeredAt      DateTime?
+  selectedOptions String[]  @map("selected_options") // ["A", "C"]
+  answerText      String?   @map("answer_text") // QROC answer
+  isCorrect       Boolean?  @map("is_correct") // null until answered
+  isFlagged       Boolean   @default(false) @map("is_flagged")
+  timeSpentSec    Int?      @map("time_spent_sec")
+  answeredAt      DateTime? @map("answered_at")
 
   session  StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   question Question     @relation(fields: [questionId], references: [id], onDelete: Restrict)
@@ -821,9 +837,9 @@ model SessionQuestion {
 // STUDENT FEATURES
 // ============================================
 model Favorite {
-  userId     String
-  questionId String
-  createdAt  DateTime @default(now())
+  userId     String   @map("user_id")
+  questionId String   @map("question_id")
+  createdAt  DateTime @default(now()) @map("created_at")
 
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
@@ -834,10 +850,10 @@ model Favorite {
 }
 
 model QuestionNote {
-  userId     String
-  questionId String
+  userId     String   @map("user_id")
+  questionId String   @map("question_id")
   note       String   @db.Text
-  updatedAt  DateTime @updatedAt
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
@@ -849,14 +865,14 @@ model QuestionNote {
 
 model QuestionReport {
   id          String       @id @default(cuid())
-  userId      String
-  questionId  String
+  userId      String       @map("user_id")
+  questionId  String       @map("question_id")
   reason      ReportReason
   message     String?      @db.Text
   status      ReportStatus @default(OPEN)
-  handledById String?
-  handledAt   DateTime?
-  createdAt   DateTime     @default(now())
+  handledById String?      @map("handled_by_id")
+  handledAt   DateTime?    @map("handled_at")
+  createdAt   DateTime     @default(now()) @map("created_at")
 
   user      User     @relation("ReportAuthor", fields: [userId], references: [id], onDelete: Cascade)
   question  Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
@@ -864,16 +880,18 @@ model QuestionReport {
 
   @@index([questionId, status])
   @@index([status, createdAt])
+  @@index([userId])
+  @@index([handledById])
   @@map("question_reports")
 }
 
 // Cached counters, updated on every answer (same transaction)
 model UserCourseStat {
-  userId         String
-  courseId       String
-  answeredCount  Int      @default(0)
-  correctCount   Int      @default(0)
-  lastAnsweredAt DateTime @default(now())
+  userId         String   @map("user_id")
+  courseId       String   @map("course_id")
+  answeredCount  Int      @default(0) @map("answered_count")
+  correctCount   Int      @default(0) @map("correct_count")
+  lastAnsweredAt DateTime @default(now()) @map("last_answered_at")
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   course Course @relation(fields: [courseId], references: [id], onDelete: Restrict)
@@ -888,13 +906,13 @@ model UserCourseStat {
 // ============================================
 model AuditLog {
   id         String      @id @default(cuid())
-  actorId    String?
+  actorId    String?     @map("actor_id")
   action     AuditAction
-  entityType String      // "question", "exam", "user", "approval_code", …
-  entityId   String
+  entityType String      @map("entity_type") // "question", "exam", "user", "approval_code", …
+  entityId   String      @map("entity_id")
   before     Json?
   after      Json?
-  createdAt  DateTime    @default(now())
+  createdAt  DateTime    @default(now()) @map("created_at")
 
   actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
@@ -928,8 +946,9 @@ ALTER TABLE options ADD CONSTRAINT options_label_check CHECK (label IN ('A','B',
 
 -- Duplicate detection for the question editor / bulk import
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
-CREATE INDEX questions_statement_trgm_idx ON questions USING gin (statement gin_trgm_ops);
 ```
+
+> The trigram index itself (`questions_statement_trgm_idx`) is declared in the schema (`@@index(..., type: Gin)` on `Question`), so Prisma creates it and later migrations don't drop it. Only the extension is added by hand, before the index in the init migration.
 
 ### Prisma config & client
 
