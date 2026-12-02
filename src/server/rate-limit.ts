@@ -3,7 +3,13 @@ import "server-only";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 
-export type RateLimitBucket = "login" | "register" | "forgot-password" | "resend-verification";
+export type RateLimitBucket =
+  | "login"
+  | "register"
+  | "forgot-password"
+  | "resend-verification"
+  | "redeem-code"
+  | "payment-proof";
 
 const LIMIT = 5;
 const WINDOW = "15 m";

@@ -85,6 +85,11 @@ export function UserMenu() {
           <DropdownMenuItem asChild>
             <Link href="/admin">
               <ShieldCheck /> Panneau admin
+              {user.pendingReceipts > 0 && (
+                <Badge className="ml-auto" aria-label={`${user.pendingReceipts} reçus en attente`}>
+                  {user.pendingReceipts}
+                </Badge>
+              )}
             </Link>
           </DropdownMenuItem>
         )}

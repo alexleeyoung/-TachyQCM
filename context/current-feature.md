@@ -1,18 +1,41 @@
-# Current Feature
+# Current Feature: Subscription Page
 
-<!-- Feature name and a short description -->
+The student's `/subscription` page: see which study years are active and until when, and activate or renew a year in three ways: approval code, payment receipt (photo of the Algérie Poste / BaridiMob receipt, reviewed by an admin), and online payment shown as "Bientôt". Spec: @context/features/subscription-spec.md (decisions recorded there).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Renewal starts at the current expiry: one `grantYear` (advisory lock on user + year, window from the latest expiry of that year) used by codes and receipts; access requires `startsAt <= now`; sidebar, dashboard and this page show the coverage end.
+- Migration: `SubscriptionSource.RECEIPT`, `PaymentProof` model + `PaymentProofStatus`, `Subscription.paymentProofId` (unique), updated `subscriptions_source_check`, partial unique index (one pending receipt per user and year); overview schema updated.
+- Code redemption per Business Rule 2 (atomic claim, generic error, code's own year), normalized `XX-XXXX-XXXX` input, verified email required, rate-limited per user and IP.
+- Receipt upload: year sheet with amount, "Où payer" block with **example** CCP / RIP / holder in `src/lib/constants/payment.ts` (`isExample: true`: "Exemple" badge, hidden in production until the official details are set), client-side compression, server checks (≤ 5 MB, magic bytes JPEG/PNG/WebP, SHA-256), private R2 bucket, one pending receipt per user and year, "Mes demandes" status card.
+- Admin review at `/admin/payments` (ADMIN only): pending queue, image via 5-min presigned URL, duplicate warning (hash / reference), approve (atomic claim + `grantYear` + audit) / reject with reason (+ audit), email to the student.
+- Page: header summary, email banner, "J'ai un code" (`#code`), "Mes abonnements", "Acheter une année" (Résidanat hides included years), "Mes demandes"; Chargily option disabled with "Bientôt"; empty states (no years in production); skeletons; `refresh()` after a grant so the shell updates.
+- Pending-receipts badge on "Panneau admin" in the user menu.
+- Daily cron deleting receipt images 90 days after review (`CRON_SECRET`).
+- Vitest: grant window, code normalization, redeem rules, image type detection, approve-once, access with a future subscription.
 
 ## Notes
 
-<!-- any extra notes-->
+- Out of scope: Chargily checkout/webhook, admin code generation, refunds.
+- R2 is not configured yet: without the `R2_*` env vars, receipt upload shows "Envoi de reçu indisponible pour le moment"; the rest works.
+- Production has no study years (owner decision, no seeding): empty states must handle it.
+- Existing links to `/subscription`: `NoActiveYearCard`, `SessionRow` (locked), `SubscriptionsCard` ("Activer un code" → `#code`), `SubscriptionStatus` (`?year=`), sidebar nav, post-register redirect.
+
+### Progress (implementation done, browser checks pending)
+
+- Migration `20261202180000_subscription_receipts` written offline with `prisma migrate diff` (old schema from git → new schema) + hand-written SQL: the source CHECK compares `source::text` (a new enum value can't be used as an enum literal in the same transaction) and the partial unique index. The Prisma CLI couldn't reach Neon (one of the 3 addresses of the dev host times out from the owner's network and the CLI doesn't fall back), so the owner ran the same SQL in the Neon SQL editor on the **development** branch, plus the `_prisma_migrations` row with the file's SHA-256 checksum. Verified: migration recorded as finished with the matching checksum, 15 columns, 8 indexes, 3 FKs, new CHECK, `RECEIPT` enum value. Production gets it with `prisma migrate deploy` at deploy time.
+- `isEmailVerified` moved from `src/server/auth.ts` to `src/server/account.ts`: services (codes, receipts) must not import the session layer (next-auth / next/navigation), which also broke scripts.
+- Checked against the dev database (17 checks, temporary account, data restored): unverified refused; code typed lowercase without dashes works; 1 year, source CODE; used / unknown code → same generic reason; second code = renewal starting exactly at the current expiry; access and page coverage end; DB refuses a second pending receipt; duplicate image flagged; two simultaneous approvals → one subscription + one audit row; reject once only; student sees the status. Over HTTP: `/subscription` 200 for `demo@`, `/admin/payments` → `/dashboard` for a student and 200 (empty queue) for `admin@`, `/admin` → `/admin/payments`, cron without the secret → 401.
+- The overview now matches: schema section, ER diagram, Features A (third method, renewal rule), deletion rules, hand-written constraints, Business Rule 2 renewal note.
+- Receipt limit lowered to 4 MB and `serverActions.bodySizeLimit` to 4.5 MB: Vercel refuses request bodies over 4.5 MB.
+- Shell data already used the latest expiry per year (coverage end), so the sidebar/dashboard needed no change; `access.ts` now requires `startsAt <= now`.
+- Minimal `(admin)` layout; `/admin` redirects to `/admin/payments` until the admin panel exists.
+- Lint, type-check, build and 72 tests pass.
+- Not checked: the receipt upload itself (needs the R2 bucket and `R2_*` env vars), the sheet and toasts in a real browser, the emails (no Resend key).
 
 ## History
 

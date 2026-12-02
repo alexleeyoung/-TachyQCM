@@ -6,7 +6,6 @@ import { cache } from "react";
 import { auth } from "@/lib/auth";
 import type { Role } from "@/lib/auth/devices";
 import { hasRole } from "@/lib/auth/roles";
-import { prisma } from "@/lib/prisma";
 
 export interface SessionUser {
   id: string;
@@ -33,10 +32,4 @@ export async function requireRole(...roles: Role[]): Promise<SessionUser> {
   const user = await requireUser();
   if (!hasRole(user.role, roles)) redirect("/dashboard");
   return user;
-}
-
-/** Whether the user confirmed their email (needed to redeem a code or pay). */
-export async function isEmailVerified(userId: string): Promise<boolean> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { emailVerified: true } });
-  return user?.emailVerified != null;
 }

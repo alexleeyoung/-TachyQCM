@@ -27,8 +27,15 @@ enum Platform {
 
 enum SubscriptionSource {
   CODE
-  PAYMENT
+  PAYMENT // Chargily
+  RECEIPT // approved payment receipt (Algérie Poste / BaridiMob)
   ADMIN_GRANT
+}
+
+enum PaymentProofStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum PaymentStatus {
@@ -132,6 +139,8 @@ model User {
   reportsHandled      QuestionReport[]     @relation("ReportHandler")
   courseStats         UserCourseStat[]
   auditLogs           AuditLog[]
+  paymentProofs       PaymentProof[]
+  proofsReviewed      PaymentProof[]       @relation("ProofReviewedBy")
 
   @@map("users")
 }
@@ -214,6 +223,7 @@ model StudyYear {
   subscriptions Subscription[]
   approvalCodes ApprovalCode[]
   payments      Payment[]
+  paymentProofs PaymentProof[]
   studySessions StudySession[]
 
   @@map("study_years")
@@ -226,6 +236,7 @@ model Subscription {
   source         SubscriptionSource
   approvalCodeId String?            @unique @map("approval_code_id")
   paymentId      String?            @unique @map("payment_id")
+  paymentProofId String?            @unique @map("payment_proof_id")
   grantedById    String?            @map("granted_by_id") // admin who granted it (source = ADMIN_GRANT)
   startsAt       DateTime           @default(now()) @map("starts_at")
   expiresAt      DateTime           @map("expires_at") // startsAt + 1 year
@@ -235,12 +246,46 @@ model Subscription {
   studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
   approvalCode ApprovalCode? @relation(fields: [approvalCodeId], references: [id], onDelete: Restrict)
   payment      Payment?      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  paymentProof PaymentProof? @relation(fields: [paymentProofId], references: [id], onDelete: Restrict)
   grantedBy    User?         @relation("SubscriptionGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
 
   @@index([userId, studyYearId, expiresAt])
   @@index([studyYearId])
   @@index([grantedById])
   @@map("subscriptions")
+}
+
+// Photo of a payment receipt (Algérie Poste / BaridiMob), reviewed by an admin.
+// Kept apart from Payment, which is built around Chargily checkouts.
+model PaymentProof {
+  id              String             @id @default(cuid())
+  userId          String?            @map("user_id") // SetNull: financial records outlive accounts
+  studyYearId     String             @map("study_year_id")
+  amountDzd       Int                @map("amount_dzd") // price at upload time
+  imageKey        String?            @map("image_key") // object key in the PRIVATE R2 bucket; null once purged
+  imageSha256     String             @map("image_sha256")
+  reference       String? // transaction number typed by the student
+  paidOn          DateTime?          @map("paid_on") @db.Date
+  note            String?            @db.Text
+  status          PaymentProofStatus @default(PENDING)
+  rejectionReason String?            @map("rejection_reason") @db.Text
+  reviewedById    String?            @map("reviewed_by_id")
+  reviewedAt      DateTime?          @map("reviewed_at")
+  imagePurgedAt   DateTime?          @map("image_purged_at") // image deleted 90 days after review
+  createdAt       DateTime           @default(now()) @map("created_at")
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
+  reviewedBy   User?         @relation("ProofReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  subscription Subscription?
+
+  @@index([status, createdAt])
+  @@index([userId, studyYearId, status])
+  @@index([imageSha256])
+  @@index([reference])
+  @@index([reviewedById])
+  @@index([studyYearId])
+  @@map("payment_proofs")
 }
 
 model ApprovalCode {

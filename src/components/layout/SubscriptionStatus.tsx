@@ -28,7 +28,7 @@ export function SubscriptionStatus() {
             <TriangleAlert /> {daysLeft} j restants
           </Badge>
           <Link
-            href={withYear("/subscription")}
+            href={`${withYear("/subscription")}#year-${year.slug}`}
             className="rounded-sm font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             <LinkPendingLabel>Renouveler</LinkPendingLabel>

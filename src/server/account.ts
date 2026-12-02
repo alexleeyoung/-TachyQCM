@@ -17,6 +17,12 @@ import { sendGoogleOnlyEmail, sendPasswordResetEmail, sendVerificationEmail } fr
 
 const BCRYPT_ROUNDS = 12;
 
+/** Whether the user confirmed their email (needed to redeem a code or send a receipt). */
+export async function isEmailVerified(userId: string): Promise<boolean> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { emailVerified: true } });
+  return user?.emailVerified != null;
+}
+
 // ------------------------------------------------------------
 // Registration
 // ------------------------------------------------------------

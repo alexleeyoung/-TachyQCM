@@ -77,7 +77,7 @@ export const getShellData = cache(async (userId: string, loadModules: LoadYearMo
     }),
     getAccessibleStudyYearIds(userId),
   ]);
-  const [years, subscriptions, modules] = await Promise.all([
+  const [years, subscriptions, modules, pendingReceipts] = await Promise.all([
     prisma.studyYear.findMany({
       where: { id: { in: yearIds } },
       orderBy: { sortOrder: "asc" },
@@ -85,6 +85,7 @@ export const getShellData = cache(async (userId: string, loadModules: LoadYearMo
     }),
     getActiveSubscriptions(userId, now),
     getModules(yearIds, loadModules),
+    user.role === "ADMIN" ? prisma.paymentProof.count({ where: { status: "PENDING" } }) : 0,
   ]);
 
   const name = user.name ?? user.email.split("@")[0];
@@ -97,6 +98,7 @@ export const getShellData = cache(async (userId: string, loadModules: LoadYearMo
       image: user.image,
       role: user.role,
       emailVerified: user.emailVerified !== null,
+      pendingReceipts,
     },
     years,
     subscriptions,

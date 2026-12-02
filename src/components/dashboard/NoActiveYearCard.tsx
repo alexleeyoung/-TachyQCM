@@ -16,7 +16,7 @@ export function NoActiveYearCard() {
           Active un code pour accéder aux examens de ton année. Les examens gratuits restent disponibles.
         </p>
         <Button asChild size="sm" className="mt-2 rounded-xl">
-          <Link href="/subscription">
+          <Link href="/subscription#code">
             <KeyRound /> Activer un code
           </Link>
         </Button>

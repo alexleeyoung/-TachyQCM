@@ -15,7 +15,8 @@ export const getAccessibleStudyYearIds = cache(async (userId: string): Promise<s
     select: {
       role: true,
       subscriptions: {
-        where: { expiresAt: { gt: new Date() } },
+        // A renewal starts at the current expiry: a future period doesn't count until it starts
+        where: { startsAt: { lte: new Date() }, expiresAt: { gt: new Date() } },
         select: { studyYear: { select: { id: true, unlocksAllYears: true } } },
       },
     },

@@ -23,6 +23,13 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60],
 ];
 
+const PRICE_FORMAT = new Intl.NumberFormat("fr-FR");
+
+// "4 500 DA"
+export function formatPrice(dzd: number): string {
+  return `${PRICE_FORMAT.format(dzd)} DA`;
+}
+
 // "14/09/2027"
 export function formatDate(iso: string): string {
   return DATE_FORMAT.format(new Date(iso));

@@ -63,6 +63,40 @@ export async function sendPasswordResetEmail(to: string, token: string): Promise
   );
 }
 
+function frenchDate(date: Date): string {
+  return new Intl.DateTimeFormat("fr-DZ", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Algiers" }).format(date);
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+export async function sendReceiptApprovedEmail(to: string, yearName: string, expiresAt: Date): Promise<void> {
+  const url = appUrl("/dashboard");
+  await send(
+    to,
+    `${yearName} activée`,
+    layout(
+      "Ton reçu a été validé 🎉",
+      `<p>Ton paiement pour <strong>${escapeHtml(yearName)}</strong> est confirmé. Ton accès est actif jusqu'au <strong>${frenchDate(expiresAt)}</strong>.</p>`,
+      { label: "Commencer à réviser", url },
+    ),
+  );
+}
+
+export async function sendReceiptRejectedEmail(to: string, yearName: string, reason: string): Promise<void> {
+  const url = appUrl("/subscription");
+  await send(
+    to,
+    "Ton reçu n'a pas pu être validé",
+    layout(
+      "Ton reçu n'a pas pu être validé",
+      `<p>Ton reçu pour <strong>${escapeHtml(yearName)}</strong> a été refusé.</p><p>Motif : ${escapeHtml(reason)}</p><p>Tu peux envoyer un nouveau reçu depuis ta page Abonnement.</p>`,
+      { label: "Envoyer un nouveau reçu", url },
+    ),
+  );
+}
+
 export async function sendGoogleOnlyEmail(to: string): Promise<void> {
   const url = appUrl("/login");
   await send(

@@ -42,7 +42,7 @@ export function SubscriptionsCard({ subscriptions }: { subscriptions: ActiveSubs
           </ul>
         )}
         <Button variant="outline" className="w-full rounded-xl" asChild>
-          <Link href="/subscription">
+          <Link href="/subscription#code">
             <LinkPendingIcon>
               <KeyRound />
             </LinkPendingIcon>{" "}
