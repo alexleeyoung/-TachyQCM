@@ -41,10 +41,13 @@ export interface ActiveSubscription {
 // ------------------------------------------------------------
 
 export interface ShellUser {
+  id: string;
   name: string;
   firstName: string;
   email: string;
   image: string | null;
+  role: "ADMIN" | "SUB_ADMIN" | "USER";
+  emailVerified: boolean;
 }
 
 export interface ShellYear {

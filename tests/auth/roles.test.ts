@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { safeCallbackUrl, isAdminRoute, isProtectedRoute } from "@/lib/auth/routes";
+
+// requireRole reads the session through @/lib/auth and redirects with next/navigation: both mocked
+const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; deviceId: string } } }));
+
+vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current) }));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn((url: string) => {
+    throw new Error(`REDIRECT:${url}`);
+  }),
+}));
+
+const { requireRole, requireUser } = await import("@/server/auth");
+
+function signInAs(role: "ADMIN" | "SUB_ADMIN" | "USER" | null) {
+  session.current = role ? { user: { id: "u1", role, deviceId: "d1" } } : null;
+}
+
+describe("requireRole", () => {
+  beforeEach(() => signInAs(null));
+
+  it("redirects to /login without a session", async () => {
+    await expect(requireRole("ADMIN")).rejects.toThrow("REDIRECT:/login");
+  });
+
+  it("redirects a student away from admin-only actions", async () => {
+    signInAs("USER");
+    await expect(requireRole("ADMIN", "SUB_ADMIN")).rejects.toThrow("REDIRECT:/dashboard");
+  });
+
+  it("refuses a sub admin on an admin-only action", async () => {
+    signInAs("SUB_ADMIN");
+    await expect(requireRole("ADMIN")).rejects.toThrow("REDIRECT:/dashboard");
+  });
+
+  it("returns the user when the role is allowed", async () => {
+    signInAs("SUB_ADMIN");
+    await expect(requireRole("ADMIN", "SUB_ADMIN")).resolves.toEqual({ id: "u1", role: "SUB_ADMIN", deviceId: "d1" });
+  });
+
+  it("requireUser returns any signed-in user", async () => {
+    signInAs("USER");
+    await expect(requireUser()).resolves.toMatchObject({ id: "u1", role: "USER" });
+  });
+});
+
+describe("route rules", () => {
+  it("protects the student area and the admin panel", () => {
+    expect(isProtectedRoute("/dashboard")).toBe(true);
+    expect(isProtectedRoute("/settings/devices")).toBe(true);
+    expect(isProtectedRoute("/admin/users")).toBe(true);
+    expect(isAdminRoute("/admin")).toBe(true);
+  });
+
+  it("leaves public pages open", () => {
+    for (const path of ["/", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/api/webhooks/chargily"]) {
+      expect(isProtectedRoute(path)).toBe(false);
+    }
+    expect(isProtectedRoute("/dashboards-fake")).toBe(false);
+  });
+
+  it("only accepts same-origin callback paths", () => {
+    expect(safeCallbackUrl("/dashboard?year=3a")).toBe("/dashboard?year=3a");
+    expect(safeCallbackUrl("https://evil.example")).toBe("/dashboard");
+    expect(safeCallbackUrl("//evil.example")).toBe("/dashboard");
+    expect(safeCallbackUrl("/\\evil.example")).toBe("/dashboard");
+    expect(safeCallbackUrl("/login")).toBe("/dashboard");
+    expect(safeCallbackUrl(undefined)).toBe("/dashboard");
+  });
+});

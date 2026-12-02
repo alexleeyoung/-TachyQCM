@@ -7,7 +7,7 @@ import { DashboardShellProvider } from "@/components/layout/DashboardShellProvid
 import { ShellSkeleton } from "@/components/layout/ShellSkeleton";
 import { PendingContent, PendingProvider } from "@/components/shared/PendingProvider";
 import { TopBar } from "@/components/layout/TopBar";
-import { getCurrentUserId } from "@/server/auth";
+import { requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
 
 const SIDEBAR_COOKIE = "sidebar_state";
@@ -20,14 +20,12 @@ export default function StudentLayout({ children }: LayoutProps<"/">) {
   );
 }
 
-// Reads the remembered collapsed/expanded state written by the shadcn sidebar,
-// then the user's shell data (per request: the cookie read makes it dynamic).
+// Reads the remembered collapsed/expanded state written by the shadcn sidebar and
+// the session in parallel (both read cookies: per request), then the user's shell data.
 async function StudentShell({ children }: { children: ReactNode }) {
-  // Keep cookies() first: it marks the shell dynamic before getCurrentUserId()
-  // runs, which throws during the production prerender until Auth.js exists.
-  const cookieStore = await cookies();
+  const [cookieStore, user] = await Promise.all([cookies(), requireUser()]);
   const defaultOpen = cookieStore.get(SIDEBAR_COOKIE)?.value !== "false";
-  const shell = await getShellData(await getCurrentUserId());
+  const shell = await getShellData(user.id);
 
   return (
     <DashboardShellProvider data={shell}>

@@ -1,0 +1,78 @@
+import "server-only";
+
+import { Resend } from "resend";
+
+const apiKey = process.env.RESEND_API_KEY;
+const from = process.env.EMAIL_FROM || "TachyQCM <onboarding@resend.dev>";
+const resend = apiKey ? new Resend(apiKey) : null;
+
+export function appUrl(path: string): string {
+  const base = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  return `${base}${path}`;
+}
+
+function layout(title: string, body: string, cta?: { label: string; url: string }): string {
+  const button = cta
+    ? `<p style="margin:28px 0"><a href="${cta.url}" style="background:#dc2626;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">${cta.label}</a></p>
+       <p style="font-size:13px;color:#6b7280">Si le bouton ne marche pas, copie ce lien :<br><a href="${cta.url}" style="color:#6b7280;word-break:break-all">${cta.url}</a></p>`
+    : "";
+  return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#111827">
+    <p style="font-size:20px;font-weight:700;margin:0 0 20px">Tachy<span style="color:#dc2626">QCM</span></p>
+    <h1 style="font-size:18px;margin:0 0 12px">${title}</h1>
+    ${body}${button}
+    <p style="font-size:12px;color:#9ca3af;margin-top:32px">Tu reçois cet email parce qu'une action a été faite sur ton compte TachyQCM. Si ce n'est pas toi, ignore-le.</p>
+  </div>`;
+}
+
+async function send(to: string, subject: string, html: string, devLink?: string): Promise<void> {
+  if (!resend) {
+    // No key yet: development prints the link so the flow can still be tested (never in production logs)
+    const link = devLink && process.env.NODE_ENV !== "production" ? ` Link: ${devLink}` : "";
+    console.warn(`[email] RESEND_API_KEY not set. "${subject}" to ${to} not sent.${link}`);
+    return;
+  }
+  const { error } = await resend.emails.send({ from, to, subject, html });
+  if (error) console.error(`[email] "${subject}" to ${to} failed:`, error.message);
+}
+
+export async function sendVerificationEmail(to: string, token: string): Promise<void> {
+  const url = appUrl(`/verify-email?token=${encodeURIComponent(token)}`);
+  await send(
+    to,
+    "Confirme ton adresse email",
+    layout(
+      "Confirme ton adresse email",
+      "<p>Bienvenue sur TachyQCM ! Confirme ton adresse pour pouvoir activer ton abonnement. Le lien est valable 24 heures.</p>",
+      { label: "Confirmer mon email", url },
+    ),
+    url,
+  );
+}
+
+export async function sendPasswordResetEmail(to: string, token: string): Promise<void> {
+  const url = appUrl(`/reset-password?token=${encodeURIComponent(token)}`);
+  await send(
+    to,
+    "Réinitialise ton mot de passe",
+    layout(
+      "Réinitialise ton mot de passe",
+      "<p>Tu as demandé un nouveau mot de passe. Le lien est valable 1 heure et ne peut servir qu'une fois. Tous tes appareils seront déconnectés.</p>",
+      { label: "Choisir un nouveau mot de passe", url },
+    ),
+    url,
+  );
+}
+
+export async function sendGoogleOnlyEmail(to: string): Promise<void> {
+  const url = appUrl("/login");
+  await send(
+    to,
+    "Connexion à TachyQCM",
+    layout(
+      "Ton compte utilise Google",
+      "<p>Ton compte TachyQCM n'a pas de mot de passe : il est relié à Google. Sur la page de connexion, clique sur « Continuer avec Google ».</p>",
+      { label: "Aller à la connexion", url },
+    ),
+    url,
+  );
+}

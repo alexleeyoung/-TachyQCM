@@ -1,18 +1,47 @@
-# current feature
+# Current Feature: User Authentication (Auth.js v5)
 
-<!-- Feature name and a short description -->
+Email + password and Google sign-in with Auth.js v5, roles, device limit, email verification, password reset, and removal of the temporary demo-user fallback (spec: @context/features/auth-spec.md).
 
-## status
+## Status
 
-<!--Not Started | in progress | completed -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Install `next-auth@beta` (v5), `@auth/prisma-adapter`, `zod`, Resend, `@upstash/ratelimit` (`bcryptjs` is already installed); add `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `NEXT_PUBLIC_APP_URL` to `.env.example`; document the Google Cloud OAuth setup in the README.
+- Auth models: check `Account`, `VerificationToken`, `PasswordResetToken`, `UserDevice` and the `User` auth fields against the spec; no `Session` model (JWT strategy); migrate only if something is missing (never `db push`).
+- Split config: `src/lib/auth.config.ts` (edge-safe, no Prisma/bcrypt: providers, JWT strategy, `pages`, `authorized` callback, light `jwt`/`session` callbacks), `src/lib/auth.ts` (Prisma adapter, real Credentials `authorize`, DB-backed `signIn`/`jwt` callbacks; exports `auth`, `handlers`, `signIn`, `signOut`), `src/proxy.ts` (imports only `auth.config`), `api/auth/[...nextauth]/route.ts`, `next-auth.d.ts` (`id`, `role`, `deviceId` on `session.user`).
+- `/register`: name, email, password, confirmation, terms checkbox; Zod server validation (lowercased email, ≥ 8 chars with a letter and a digit, passwords match); bcrypt 12 rounds; `role = USER`; clear "account exists" message; send verification email, auto sign-in, redirect to `/subscription`; Google button.
+- `/login`: email/password, official-style Google button, "Mot de passe oublié ?", link to `/register`; generic "Email ou mot de passe incorrect."; friendly `DeviceLimit` / `OAuthAccountNotLinked` messages; same-origin `callbackUrl` else `/dashboard`; logged-in users redirected away from `/login` and `/register`.
+- Route protection in two layers: proxy `authorized` callback (student routes need a session → `/login?callbackUrl=…`; `/admin/*` needs `ADMIN`/`SUB_ADMIN`; public routes listed in the spec) and server-side checks everywhere via `requireUser()` / `requireRole(...)` in `src/server/auth.ts`; replace and delete the `getCurrentUserId()` demo fallback.
+- Email verification: 24 h `VerificationToken`, Resend email, `/verify-email` page; unverified users can browse but not redeem codes or pay; dashboard banner with "Renvoyer l'email" (1 per minute); Google users auto-verified when `email_verified` is true.
+- Password reset: `/forgot-password` (always the same answer, no enumeration; SHA-256 hashed token, 1 h), `/reset-password` (same Zod rules, checks hash / expiry / `usedAt`, updates the password, marks the token used, removes all devices); Google-only accounts get a "use Google" email.
+- Google linking: `allowDangerousEmailAccountLinking` on Google only; refuse unverified Google emails; set `name`, `image`, `emailVerified` on first sign-in.
+- Device limit: client `deviceId` (UUID in `localStorage` + `tq_device` cookie); check on sign-in (hidden field for credentials, cookie for Google), refuse with `?error=DeviceLimit` at `maxDevices`; `deviceId` in the JWT; re-check every 5 min in `jwt` (missing device → logged out, role refreshed); `/settings/devices` page; admin can view/remove devices and change `maxDevices`; no limit for admins and sub admins.
+- Top bar user menu: Google image or stable colored initials; name, email, role badge, Paramètres, Mes appareils, Panneau admin (staff only), Se déconnecter (also deletes the current `UserDevice`, then `/login`).
+- Security: rate limiting (5 per 15 min per IP + email) on login, register, forgot-password, resend-verification, no-op with a warning in dev when Upstash isn't configured; `passwordHash` never selected for the client; French field-level Zod errors from Server Actions; Auth.js default cookies.
+- Seed and tests: demo accounts log in with `12345678`; `google@` credentials login fails with the generic message; `devices@` is refused with `DeviceLimit`; set up Vitest and test registration validation, `authorize`, device-limit logic, reset-token expiry/single use, `requireRole`.
 
 ## Notes
 
-<!-- any extra notes-->
+- Check the latest docs with Context7 before coding: Next 16 uses `proxy.ts` (not `middleware.ts`), Prisma 7 client/adapter setup, Auth.js v5 APIs.
+- Out of scope: payments and approval-code redemption (only the "must be verified" check), two-factor auth.
+- Done when: register → verify → login → `/subscription` works end to end; Google works for new and linked accounts; unauthenticated `/dashboard` → `/login?callbackUrl=/dashboard`; a `USER` on `/admin` → `/dashboard`; a third device is refused and a removed device is logged out within 5 min; password reset logs out every device; the demo fallback is gone; build, lint and tests pass.
+- From the stack-advisor review: once auth reads the session cookie, remove `await connection()` from the dashboard page, and revisit reading `cookies()` and the user in parallel in `(student)/layout.tsx`.
+- The seed already has `google@tachyqcm.test` (Google `Account` row of type `oidc`, no password) and `devices@tachyqcm.test` (2 devices).
+- The spec links `seed-data-spec.md`, but the file is @context/features/seed-spec.md.
+- Production currently throws in `getCurrentUserId()` on purpose; this feature removes that.
+- Large feature: zod, Resend, Upstash and Vitest are new dependencies, and it needs Google Cloud OAuth credentials and a Resend API key in `.env`.
+
+### Progress (implementation done, browser checks pending)
+
+- Next 16: the proxy must be a plain default export (`export default NextAuth(authConfig).auth`); a destructured `proxy` export fails the build. Proxy runs on Node.js in Next 16, split config kept anyway.
+- `JWT` augmentation goes on `@auth/core/jwt` (augmenting `next-auth/jwt` doesn't apply).
+- The proxy builds a relative `?callbackUrl=` itself (Auth.js's default is an absolute URL, which `safeCallbackUrl` rejects).
+- Logged-in users are redirected away from `/login` and `/register` by the pages (server `auth()` with the device check), not the proxy: the proxy can't see a removed device, so redirecting there would loop.
+- Verification tokens are stored hashed (SHA-256) like reset tokens.
+- `@types/node` bumped to ^26 (matches Node 26; vitest 5 needs ≥ 22).
+- Not built: the admin "user detail page" device management and `maxDevices` editing (no admin panel yet); `/subscription` and `/settings` don't exist yet, so the post-register redirect and the "Paramètres" link 404.
 
 ## History
 

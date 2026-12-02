@@ -71,7 +71,10 @@ async function getModules(yearIds: string[], loadModules: LoadYearModules): Prom
 export const getShellData = cache(async (userId: string, loadModules: LoadYearModules = getYearModules): Promise<ShellData> => {
   const now = new Date();
   const [user, yearIds] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, email: true, image: true } }),
+    prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { name: true, email: true, image: true, role: true, emailVerified: true },
+    }),
     getAccessibleStudyYearIds(userId),
   ]);
   const [years, subscriptions, modules] = await Promise.all([
@@ -86,7 +89,15 @@ export const getShellData = cache(async (userId: string, loadModules: LoadYearMo
 
   const name = user.name ?? user.email.split("@")[0];
   return {
-    user: { name, firstName: name.split(" ")[0], email: user.email, image: user.image },
+    user: {
+      id: userId,
+      name,
+      firstName: name.split(" ")[0],
+      email: user.email,
+      image: user.image,
+      role: user.role,
+      emailVerified: user.emailVerified !== null,
+    },
     years,
     subscriptions,
     modules,

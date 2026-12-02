@@ -1,0 +1,48 @@
+import "server-only";
+
+import { Ratelimit } from "@upstash/ratelimit";
+import { Redis } from "@upstash/redis";
+
+export type RateLimitBucket = "login" | "register" | "forgot-password" | "resend-verification";
+
+const LIMIT = 5;
+const WINDOW = "15 m";
+
+const configured = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+
+const limiters = new Map<RateLimitBucket, Ratelimit>();
+let warned = false;
+
+function limiterFor(bucket: RateLimitBucket): Ratelimit {
+  let limiter = limiters.get(bucket);
+  if (!limiter) {
+    limiter = new Ratelimit({
+      redis: Redis.fromEnv(),
+      limiter: Ratelimit.slidingWindow(LIMIT, WINDOW),
+      prefix: `tq:rl:${bucket}`,
+    });
+    limiters.set(bucket, limiter);
+  }
+  return limiter;
+}
+
+/**
+ * 5 attempts per 15 minutes per key (IP + email). Returns true when allowed.
+ * Without Upstash configured it allows everything and warns once.
+ */
+export async function rateLimit(bucket: RateLimitBucket, key: string): Promise<boolean> {
+  if (!configured) {
+    if (!warned) {
+      console.warn("[rate-limit] UPSTASH_REDIS_REST_URL / _TOKEN not set: rate limiting is disabled.");
+      warned = true;
+    }
+    return true;
+  }
+  const { success } = await limiterFor(bucket).limit(key.toLowerCase());
+  return success;
+}
+
+/** Client IP from the proxy headers (Vercel sets x-forwarded-for). */
+export function clientIp(headers: Headers): string {
+  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "unknown";
+}

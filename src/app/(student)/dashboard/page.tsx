@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { ContinueSessions } from "@/components/dashboard/ContinueSessions";
+import { EmailVerificationBanner } from "@/components/dashboard/EmailVerificationBanner";
 import { BodyColumns, DashboardBodySkeleton, DashboardPageFrame } from "@/components/dashboard/DashboardLayout";
 import { Greeting, GreetingSkeleton } from "@/components/dashboard/Greeting";
 import { NewSessionCards } from "@/components/dashboard/NewSessionCards";
@@ -10,7 +10,7 @@ import { WeakestCourses } from "@/components/dashboard/WeakestCourses";
 import { NoActiveYearCard } from "@/components/dashboard/NoActiveYearCard";
 import { resolveYear } from "@/lib/years";
 import { getAccessibleStudyYearIds } from "@/server/access";
-import { getCurrentUserId } from "@/server/auth";
+import { requireUser } from "@/server/auth";
 import { getContinueSessions, getDashboardStats, getShellData, getWeakestCourses } from "@/server/dashboard";
 
 type SearchParams = PageProps<"/dashboard">["searchParams"];
@@ -21,6 +21,7 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
       <Suspense fallback={<GreetingSkeleton />}>
         <DashboardGreeting searchParams={searchParams} />
       </Suspense>
+      <EmailVerificationBanner />
       <NewSessionCards />
       <Suspense fallback={<DashboardBodySkeleton />}>
         <DashboardBody searchParams={searchParams} />
@@ -29,13 +30,12 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
   );
 }
 
-// connection() marks the render as per-request: the data is per user and reads
-// the current time, so it is never prerendered or cached across users.
+// requireUser() reads the session cookie, so the render is per request: the data is
+// per user and reads the current time, never prerendered or cached across users.
 // getShellData / getAccessibleStudyYearIds are cached per request (shared with the layout).
 async function loadContext(searchParams: SearchParams) {
-  const { year: slug } = await searchParams;
-  await connection();
-  const userId = await getCurrentUserId();
+  const [{ year: slug }, user] = await Promise.all([searchParams, requireUser()]);
+  const userId = user.id;
   const [shell, accessibleYearIds] = await Promise.all([getShellData(userId), getAccessibleStudyYearIds(userId)]);
   // The URL is only a request: validated against the accessible years
   const year = resolveYear(shell.years, typeof slug === "string" ? slug : undefined) ?? null;
