@@ -117,8 +117,9 @@ export const subscriptions: MockSubscription[] = [
     id: "sub_2",
     studyYearId: "year_4a",
     source: "PAYMENT",
-    startsAt: "2026-10-01T00:00:00.000Z",
-    expiresAt: "2027-10-01T00:00:00.000Z",
+    // Expires soon on purpose, to show the renewal warning in the sidebar.
+    startsAt: "2025-12-20T00:00:00.000Z",
+    expiresAt: "2026-12-20T00:00:00.000Z",
   },
 ];
 
