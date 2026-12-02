@@ -1,15 +1,21 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatLongDate } from "@/lib/format";
 
 interface GreetingProps {
   firstName: string;
   yearName: string | null;
+  now: number;
 }
 
-export function Greeting({ firstName, yearName }: GreetingProps) {
+export function Greeting({ firstName, yearName, now }: GreetingProps) {
   return (
-    <div className="space-y-1">
-      <h1 className="text-2xl font-semibold tracking-tight">Bonjour {firstName} 👋</h1>
-      <p className="text-sm text-muted-foreground">
+    <div className="space-y-2 motion-safe:animate-rise-in">
+      <p className="eyebrow flex items-center gap-2">
+        <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
+        {formatLongDate(now)}
+      </p>
+      <h1 className="text-3xl font-bold tracking-tight md:text-[2rem]">Bonjour {firstName} 👋</h1>
+      <p className="text-base text-muted-foreground">
         Prêt pour une session ?{yearName && ` · ${yearName}`}
       </p>
     </div>
@@ -18,9 +24,10 @@ export function Greeting({ firstName, yearName }: GreetingProps) {
 
 export function GreetingSkeleton() {
   return (
-    <div className="space-y-2">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-4 w-56" />
+    <div className="space-y-3">
+      <Skeleton className="h-3 w-36" />
+      <Skeleton className="h-9 w-56" />
+      <Skeleton className="h-5 w-64" />
     </div>
   );
 }

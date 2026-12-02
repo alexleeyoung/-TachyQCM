@@ -16,18 +16,19 @@ export function SubscriptionStatus() {
   const expiresSoon = daysLeft < WARNING_DAYS;
 
   return (
-    <div className="rounded-lg border bg-background p-3 text-xs group-data-[collapsible=icon]:hidden">
-      <p className="font-medium text-foreground">
-        {year.name} · expire le {formatDate(subscription.expiresAt)}
+    <div className="rounded-2xl border bg-card p-3.5 text-xs shadow-card group-data-[collapsible=icon]:hidden dark:shadow-none">
+      <p className="font-semibold text-foreground">{year.name}</p>
+      <p className="mt-0.5 text-muted-foreground">
+        expire le {formatDate(subscription.expiresAt)}
       </p>
       {expiresSoon && (
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <Badge variant="outline" className="border-qroc/40 text-qroc">
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <Badge variant="outline" className="border-qroc/30 bg-qroc/10 text-qroc">
             <TriangleAlert /> {daysLeft} j restants
           </Badge>
           <Link
             href={withYear("/subscription")}
-            className="rounded-sm font-medium text-brand underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-sm font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             Renouveler
           </Link>

@@ -17,7 +17,12 @@ export function ThemeToggle() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Changer le thème">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="rounded-xl text-muted-foreground hover:text-foreground"
+          aria-label="Changer le thème"
+        >
           <Sun className="dark:hidden" />
           <Moon className="hidden dark:block" />
         </Button>

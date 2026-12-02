@@ -10,7 +10,8 @@ interface SessionAction {
   href: string;
   cta: string;
   icon: LucideIcon;
-  accent: string;
+  chip: string;
+  tint: string;
 }
 
 const SESSION_ACTIONS: SessionAction[] = [
@@ -20,7 +21,8 @@ const SESSION_ACTIONS: SessionAction[] = [
     href: "/sessions/new/qcm",
     cta: "Créer une session",
     icon: ListChecks,
-    accent: "bg-qcm/10 text-qcm",
+    chip: "bg-qcm/12 text-qcm ring-qcm/20",
+    tint: "from-qcm/8",
   },
   {
     title: "Session par examen",
@@ -28,25 +30,37 @@ const SESSION_ACTIONS: SessionAction[] = [
     href: "/sessions/new/exam",
     cta: "Choisir un examen",
     icon: FileText,
-    accent: "bg-qcs/10 text-qcs",
+    chip: "bg-qcs/12 text-qcs ring-qcs/20",
+    tint: "from-qcs/8",
   },
 ];
 
 export function NewSessionCards() {
   return (
-    <section aria-label="Nouvelle session" className="grid gap-3 sm:grid-cols-2">
+    <section
+      aria-label="Nouvelle session"
+      className="grid gap-3 sm:grid-cols-2 md:gap-4 motion-safe:animate-rise-in motion-safe:[animation-delay:60ms]"
+    >
       {SESSION_ACTIONS.map((action) => (
-        <Card key={action.href} className="gap-3 px-4 sm:px-5">
-          <div className="flex items-start gap-3">
-            <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", action.accent)}>
-              <action.icon className="size-5" aria-hidden="true" />
+        <Card
+          key={action.href}
+          className={cn(
+            "gap-4 bg-linear-to-br via-card to-card px-(--card-spacing) transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-card-hover motion-reduce:hover:translate-y-0",
+            action.tint,
+          )}
+        >
+          <div className="flex items-start gap-4">
+            <span
+              className={cn("flex size-12 shrink-0 items-center justify-center rounded-xl ring-1", action.chip)}
+            >
+              <action.icon className="size-6" aria-hidden="true" />
             </span>
-            <div className="min-w-0">
-              <h2 className="text-base font-semibold">{action.title}</h2>
+            <div className="min-w-0 space-y-1">
+              <h2 className="text-lg font-semibold tracking-tight">{action.title}</h2>
               <p className="text-sm text-muted-foreground">{action.description}</p>
             </div>
           </div>
-          <Button asChild className="w-full sm:w-fit sm:self-end">
+          <Button asChild size="lg" className="w-full rounded-xl sm:w-fit sm:self-end">
             <Link href={action.href}>
               {action.cta} <ArrowRight />
             </Link>

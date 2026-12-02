@@ -5,6 +5,13 @@ const DATE_FORMAT = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "Africa/Algiers",
 });
 
+const LONG_DATE_FORMAT = new Intl.DateTimeFormat("fr-FR", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  timeZone: "Africa/Algiers",
+});
+
 const RELATIVE_FORMAT = new Intl.RelativeTimeFormat("fr", { numeric: "auto", style: "short" });
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
@@ -19,6 +26,11 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 // "14/09/2027"
 export function formatDate(iso: string): string {
   return DATE_FORMAT.format(new Date(iso));
+}
+
+// "mercredi 2 décembre"
+export function formatLongDate(now: number): string {
+  return LONG_DATE_FORMAT.format(new Date(now));
 }
 
 // "il y a 2 h", "hier", "il y a 3 sem."

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, Plus } from "lucide-react";
+import { ArrowRight, BookOpen, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,11 +15,13 @@ export function ContinueSessions({ sessions, now }: ContinueSessionsProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Reprendre mes sessions</CardTitle>
+        <CardTitle className="text-lg font-semibold tracking-tight">Reprendre mes sessions</CardTitle>
         <CardDescription>Là où tu t&apos;es arrêté</CardDescription>
         <CardAction>
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="/sessions">Tout voir</Link>
+          <Button variant="ghost" size="sm" asChild className="rounded-xl text-muted-foreground hover:text-foreground">
+            <Link href="/sessions">
+              Tout voir <ArrowRight />
+            </Link>
           </Button>
         </CardAction>
       </CardHeader>
@@ -27,7 +29,7 @@ export function ContinueSessions({ sessions, now }: ContinueSessionsProps) {
         {sessions.length === 0 ? (
           <EmptySessions />
         ) : (
-          <ul className="divide-y">
+          <ul className="space-y-1">
             {sessions.map((session) => (
               <SessionRow key={session.id} session={session} now={now} />
             ))}
@@ -40,13 +42,15 @@ export function ContinueSessions({ sessions, now }: ContinueSessionsProps) {
 
 function EmptySessions() {
   return (
-    <div className="flex flex-col items-center gap-2 py-6 text-center">
-      <BookOpen className="size-8 text-muted-foreground" aria-hidden="true" />
-      <p className="font-medium">Aucune session en cours</p>
-      <p className="text-sm text-muted-foreground">
+    <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center">
+      <span className="flex size-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+        <BookOpen className="size-6" aria-hidden="true" />
+      </span>
+      <p className="mt-1 font-semibold">Aucune session en cours</p>
+      <p className="max-w-xs text-sm text-muted-foreground">
         Crée ta première session pour commencer à t&apos;entraîner.
       </p>
-      <Button asChild size="sm" className="mt-2">
+      <Button asChild size="sm" className="mt-2 rounded-xl">
         <Link href="/sessions/new/qcm">
           <Plus /> Créer ma première session
         </Link>
@@ -59,15 +63,18 @@ export function ContinueSessionsSkeleton() {
   return (
     <Card>
       <CardHeader>
-        <Skeleton className="h-5 w-44" />
+        <Skeleton className="h-5 w-48" />
         <Skeleton className="h-4 w-32" />
       </CardHeader>
       <CardContent className="space-y-5">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="space-y-2">
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-1.5 w-full" />
-            <Skeleton className="h-3 w-20" />
+          <div key={i} className="flex items-start gap-3">
+            <Skeleton className="size-10 shrink-0 rounded-xl" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-1.5 w-full" />
+              <Skeleton className="h-3 w-20" />
+            </div>
           </div>
         ))}
       </CardContent>

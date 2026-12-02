@@ -19,20 +19,25 @@ export function SidebarNav() {
   const { setOpenMobile } = useSidebar();
 
   return (
-    <SidebarGroup>
+    <SidebarGroup className="pt-4">
       <SidebarGroupContent>
-        <SidebarMenu>
+        <SidebarMenu className="gap-1">
           {MAIN_NAV.map((item) => {
             const active = isActivePath(pathname, item.href);
             return (
               <SidebarMenuItem key={item.href}>
-                <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
+                <SidebarMenuButton
+                  asChild
+                  isActive={active}
+                  tooltip={item.label}
+                  className="h-10 rounded-xl px-3 text-sidebar-foreground/80 transition-colors duration-150 data-active:font-semibold"
+                >
                   <Link
                     href={withYear(item.href)}
                     aria-current={active ? "page" : undefined}
                     onClick={() => setOpenMobile(false)}
                   >
-                    <item.icon />
+                    <item.icon className={item.iconClass} />
                     <span>{item.label}</span>
                   </Link>
                 </SidebarMenuButton>

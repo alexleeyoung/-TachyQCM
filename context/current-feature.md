@@ -1,18 +1,73 @@
 # current feature
 
-<!-- Feature name and a short description -->
+Dashboard UI Redesign: modern, calm visual redesign of `/dashboard` and its shell (sidebar, top bar, bottom nav). **Design only**: every element, text, link and behavior from phases 1–3 stays the same.
+
+Full spec: @context/features/dashboard-redesign-spec.md
 
 ## status
 
-<!--Not Started | in progress | completed -->
+In progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Use the screenshots in `context/screenshot/` for the **feel** only (tinted backgrounds, large rounded cards, hairline borders, icon chips, uppercase eyebrow labels, bold headings, generous spacing). Do not copy their logo, name, slogan, illustrations or text.
+
+### Do not change
+
+- Sections and order: greeting, two new-session cards, "Reprendre mes sessions", "Cours à retravailler", quick stats, "Mes abonnements".
+- Sidebar, top bar and bottom nav content.
+- French texts, links, `?year=` behavior, locked / empty / loading states, `MOCK_EMPTY_STATE`.
+- Component props, `mock-data.ts`, `mock-dashboard.ts`, types, and the `src/components/dashboard/` structure.
+- Breakpoints: drawer < 1024px, bottom nav < 768px, two columns ≥ 1280px.
+
+### Design tokens (`globals.css` only)
+
+- Tinted app background; cards one step lighter so they float.
+- Radius: cards `rounded-2xl`, buttons/inputs `rounded-xl`, chips `rounded-lg`.
+- Hairline low-opacity borders; soft card shadow in light mode, none in dark.
+- More spacing: card padding 20–24px desktop / 16px mobile, 24–32px between sections.
+- Geist with a clear type scale: title 28–32px bold, card title 16–18px semibold, 11–12px uppercase eyebrows, `tabular-nums` for numbers.
+- Keep phase 1 brand and question-type colors; color used sparingly (accents, icon chips, progress, status).
+- Dark mode as polished as light: deep tinted background, lighter cards, muted borders, AA contrast.
+
+### Component styling (same elements, new look)
+
+- Shell: tinted sidebar, active nav item as a soft filled pill; top bar transparent with blur and hairline border.
+- Greeting: uppercase eyebrow with today's date in French, large bold title.
+- New-session cards: hero style, soft tinted gradient, large icon chip, clear primary button.
+- Session rows: mode icon tile on the left, name + meta, progress, action on the right, subtle hover.
+- Quick stats: label top-left, tinted icon chip top-right, big number.
+- Weakest courses: colored dot + course, module underneath, percent on the right, thin rounded bar.
+- Subscriptions: clean list with a warning chip for years expiring soon.
+- One consistent style for buttons, badges and chips.
+
+### Motion and accessibility
+
+- 150–200ms ease-out transitions, slight card lift on hover (desktop), short staggered fade-in, shimmer skeletons, `prefers-reduced-motion` respected.
+- Visible focus rings, WCAG AA contrast in both themes, no information by color alone.
+
+### Out of scope
+
+- New sections, widgets, data or features (only approved optional suggestions)
+- Session creation pages, session player
+- Real data, auth, database
+
+### Done when
+
+- Every element from phases 1–3 is still present and works the same
+- Modern and consistent at 375px, 768px and 1280px, light and dark
+- Empty, locked and loading states restyled too
+- `npm run build` and `npm run lint` pass
 
 ## Notes
 
-<!-- any extra notes-->
+- **No optional suggestions approved yet**: none are ticked in the spec, so none will be built. Tick them in @context/features/dashboard-redesign-spec.md to add any.
+- **Open decision, accent color**: keep Tachy red as the UI accent, or use a calm teal/green accent and keep red only for the logo and "wrong" states. Until decided, the redesign keeps red as the brand accent. All UI accents go through `--primary`, `--ring` and `--sidebar-accent*` in `globals.css`, so switching is a token-only change.
+- **Tokens**: warm tinted background (light and dark), white / lighter cards with hairline borders, `--radius` 0.75rem, `shadow-card` / `shadow-card-hover` (light only), `eyebrow` utility, `animate-rise-in` (staggered section entrance, `motion-safe:` only) and `animate-shimmer` (skeletons, hidden with reduced motion).
+- **shadcn primitives restyled**: `card.tsx` (rounded-2xl, border, soft shadow, 20px padding from md), `badge.tsx` (rounded-md instead of pill), `skeleton.tsx` (shimmer instead of pulse).
+- **One prop added**: `Greeting` takes `now` to show the date eyebrow ("mercredi 2 décembre") required by the spec. New `formatLongDate` in `src/lib/format.ts`.
+- Restyles with icons only (no new texts or elements): mode icon tile on session rows (lock tile when locked), colored dot on weak courses, graduation-cap chip on subscriptions, logo mark in a tinted chip.
+- Related specs: @context/features/dashboard-phase-1-spec.md, @context/features/dashboard-phase-2-spec.md, @context/features/dashboard-phase-3-spec.md
 
 ## History
 

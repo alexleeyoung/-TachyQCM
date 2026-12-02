@@ -25,7 +25,7 @@ async function StudentShell({ children }: { children: ReactNode }) {
       <AppSidebar />
       <SidebarInset>
         <TopBar />
-        <div className="flex-1 p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:p-6">
+        <div className="flex-1 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 md:pb-10">
           {children}
         </div>
         <BottomNav />
@@ -39,7 +39,7 @@ function ShellFallback() {
     <div className="flex min-h-svh">
       <div className="hidden w-64 shrink-0 border-r bg-sidebar lg:block" />
       <div className="flex-1">
-        <div className="h-14 border-b" />
+        <div className="h-16 border-b" />
       </div>
     </div>
   );

@@ -16,7 +16,11 @@ export function YearSwitcher() {
 
   return (
     <Select value={year.slug} onValueChange={setYear}>
-      <SelectTrigger size="sm" className="w-34" aria-label="Année d'étude">
+      <SelectTrigger
+        size="sm"
+        className="w-34 rounded-xl bg-card font-medium shadow-card dark:shadow-none"
+        aria-label="Année d'étude"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent align="end">

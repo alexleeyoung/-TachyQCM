@@ -12,7 +12,7 @@ type SearchParams = PageProps<"/dashboard">["searchParams"];
 
 export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="mx-auto w-full max-w-6xl space-y-6 md:space-y-8">
       <Suspense fallback={<GreetingSkeleton />}>
         <DashboardGreeting searchParams={searchParams} />
       </Suspense>
@@ -34,7 +34,7 @@ async function readYear(searchParams: SearchParams) {
 
 async function DashboardGreeting({ searchParams }: { searchParams: SearchParams }) {
   const data = getDashboardData(await readYear(searchParams));
-  return <Greeting firstName={data.firstName} yearName={data.yearName} />;
+  return <Greeting firstName={data.firstName} yearName={data.yearName} now={data.now} />;
 }
 
 async function DashboardBody({ searchParams }: { searchParams: SearchParams }) {
@@ -79,9 +79,13 @@ function DashboardBodySkeleton() {
 // Two columns from 1280px (main + narrower right column), one column below.
 function BodyColumns({ main, side }: { main: ReactNode; side: ReactNode }) {
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="min-w-0 space-y-6">{main}</div>
-      <div className="space-y-6">{side}</div>
+    <div className="grid gap-6 md:gap-8 xl:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="min-w-0 space-y-6 motion-safe:animate-rise-in motion-safe:[animation-delay:120ms] md:space-y-8">
+        {main}
+      </div>
+      <div className="space-y-6 motion-safe:animate-rise-in motion-safe:[animation-delay:180ms] md:space-y-8">
+        {side}
+      </div>
     </div>
   );
 }

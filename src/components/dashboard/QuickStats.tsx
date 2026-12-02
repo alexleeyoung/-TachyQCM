@@ -8,17 +8,17 @@ interface StatItem {
   label: string;
   value: string;
   icon: LucideIcon;
-  accent: string;
+  chip: string;
 }
 
-const GRID = "grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-2";
+const GRID = "grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4 xl:grid-cols-2";
 
 function toItems(stats: DashboardStats): StatItem[] {
   return [
-    { label: "Questions répondues", value: stats.answeredCount.toLocaleString("fr-FR"), icon: ListChecks, accent: "text-qcm" },
-    { label: "Taux de réussite global", value: stats.successRate === null ? "–" : `${stats.successRate} %`, icon: Target, accent: "text-correct" },
-    { label: "Sessions terminées", value: String(stats.completedSessions), icon: CircleCheck, accent: "text-qcs" },
-    { label: "Série de jours", value: `${stats.streakDays} j`, icon: Flame, accent: "text-qroc" },
+    { label: "Questions répondues", value: stats.answeredCount.toLocaleString("fr-FR"), icon: ListChecks, chip: "bg-qcm/10 text-qcm" },
+    { label: "Taux de réussite global", value: stats.successRate === null ? "–" : `${stats.successRate} %`, icon: Target, chip: "bg-correct/10 text-correct" },
+    { label: "Sessions terminées", value: String(stats.completedSessions), icon: CircleCheck, chip: "bg-qcs/10 text-qcs" },
+    { label: "Série de jours", value: `${stats.streakDays} j`, icon: Flame, chip: "bg-qroc/10 text-qroc" },
   ];
 }
 
@@ -28,13 +28,18 @@ export function QuickStats({ stats }: { stats: DashboardStats }) {
       <ul className={GRID}>
         {toItems(stats).map((item) => (
           <li key={item.label}>
-            <Card size="sm" className="h-full">
-              <CardContent className="flex h-full flex-col justify-between gap-2">
+            <Card
+              size="sm"
+              className="h-full transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-card-hover motion-reduce:hover:translate-y-0"
+            >
+              <CardContent className="flex h-full flex-col justify-between gap-3">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">{item.label}</span>
-                  <item.icon className={cn("size-4 shrink-0", item.accent)} aria-hidden="true" />
+                  <span className="text-xs font-medium text-muted-foreground">{item.label}</span>
+                  <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", item.chip)}>
+                    <item.icon className="size-4" aria-hidden="true" />
+                  </span>
                 </div>
-                <p className="text-2xl font-semibold tabular-nums">{item.value}</p>
+                <p className="text-3xl font-bold tracking-tight tabular-nums">{item.value}</p>
               </CardContent>
             </Card>
           </li>
@@ -48,7 +53,7 @@ export function QuickStatsSkeleton() {
   return (
     <div className={GRID}>
       {[0, 1, 2, 3].map((i) => (
-        <Skeleton key={i} className="h-24 rounded-xl" />
+        <Skeleton key={i} className="h-28 rounded-2xl" />
       ))}
     </div>
   );

@@ -1,14 +1,25 @@
 import Link from "next/link";
-import { Lock, Play } from "lucide-react";
+import { FileText, ListChecks, Lock, Play, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { formatRelative } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { ContinueSession, SessionModeLabel } from "@/types/dashboard";
 
-const MODE_BADGE: Record<SessionModeLabel, { label: string; className: string }> = {
-  BY_QCM: { label: "QCM", className: "bg-qcm/10 text-qcm" },
-  BY_EXAM: { label: "Examen", className: "bg-qcs/10 text-qcs" },
+const MODE_STYLE: Record<SessionModeLabel, { label: string; icon: LucideIcon; tone: string; bar: string }> = {
+  BY_QCM: {
+    label: "QCM",
+    icon: ListChecks,
+    tone: "bg-qcm/10 text-qcm",
+    bar: "[&>[data-slot=progress-indicator]]:bg-qcm",
+  },
+  BY_EXAM: {
+    label: "Examen",
+    icon: FileText,
+    tone: "bg-qcs/10 text-qcs",
+    bar: "[&>[data-slot=progress-indicator]]:bg-qcs",
+  },
 };
 
 interface SessionRowProps {
@@ -18,42 +29,50 @@ interface SessionRowProps {
 
 export function SessionRow({ session, now }: SessionRowProps) {
   const { id, name, mode, answeredCount, questionsCount, updatedAt, isLocked } = session;
-  const badge = MODE_BADGE[mode];
+  const style = MODE_STYLE[mode];
+  const TileIcon = isLocked ? Lock : style.icon;
   const percent = questionsCount > 0 ? Math.round((answeredCount / questionsCount) * 100) : 0;
 
   return (
-    <li className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-4">
-      <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex items-center gap-2">
-          {isLocked && (
-            <Lock className="size-4 shrink-0 text-muted-foreground" aria-label="Session verrouillée" />
+    <li className="-mx-2 flex flex-col gap-3 rounded-xl p-2 transition-colors duration-150 hover:bg-muted/60 sm:flex-row sm:items-center sm:gap-4">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <span
+          className={cn(
+            "flex size-10 shrink-0 items-center justify-center rounded-xl",
+            isLocked ? "bg-muted text-muted-foreground" : style.tone,
           )}
-          <p className="truncate font-medium">{name}</p>
-          <Badge variant="secondary" className={badge.className}>
-            {badge.label}
-          </Badge>
+        >
+          <TileIcon className="size-5" aria-label={isLocked ? "Session verrouillée" : undefined} aria-hidden={!isLocked} />
+        </span>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex items-center gap-2">
+            <p className={cn("truncate font-semibold", isLocked && "text-muted-foreground")}>{name}</p>
+            <Badge variant="secondary" className={style.tone}>
+              {style.label}
+            </Badge>
+          </div>
+          <div className="flex items-center gap-3">
+            <Progress
+              value={percent}
+              className={cn("h-1.5 flex-1", isLocked ? "opacity-50" : style.bar)}
+              aria-label={`Progression : ${answeredCount} sur ${questionsCount}`}
+            />
+            <span className="text-xs font-medium text-muted-foreground tabular-nums">
+              {answeredCount}/{questionsCount}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {formatRelative(updatedAt, now)}
+            {isLocked && " · abonnement expiré"}
+          </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Progress
-            value={percent}
-            className="h-1.5 flex-1"
-            aria-label={`Progression : ${answeredCount} sur ${questionsCount}`}
-          />
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {answeredCount}/{questionsCount}
-          </span>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {formatRelative(updatedAt, now)}
-          {isLocked && " · abonnement expiré"}
-        </p>
       </div>
       {isLocked ? (
-        <Button variant="outline" size="sm" asChild className="self-start sm:self-auto">
+        <Button variant="outline" size="sm" asChild className="ml-13 self-start rounded-xl sm:ml-0 sm:self-auto">
           <Link href="/subscription">Renouveler</Link>
         </Button>
       ) : (
-        <Button size="sm" asChild className="self-start sm:self-auto">
+        <Button size="sm" asChild className="ml-13 self-start rounded-xl sm:ml-0 sm:self-auto">
           <Link href={`/sessions/${id}`}>
             <Play /> Reprendre
           </Link>
