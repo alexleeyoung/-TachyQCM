@@ -24,13 +24,13 @@
 
 Algerian medical students revise from past faculty exams, but those questions are scattered:
 
-| Resource                 | Common Location                          |
-| ------------------------ | ---------------------------------------- |
-| Past exams (P1 … P6)     | Blurry photos, PDFs in Facebook groups   |
-| Corrections              | Unofficial, often contradictory          |
-| Explanations             | Senior students' notes, rarely shared    |
-| Clinical cases           | Mixed into exam PDFs, hard to search     |
-| Personal progress        | Nowhere. Students don't know weak points |
+| Resource             | Common Location                          |
+| -------------------- | ---------------------------------------- |
+| Past exams (P1 … P6) | Blurry photos, PDFs in Facebook groups   |
+| Corrections          | Unofficial, often contradictory          |
+| Explanations         | Senior students' notes, rarely shared    |
+| Clinical cases       | Mixed into exam PDFs, hard to search     |
+| Personal progress    | Nowhere. Students don't know weak points |
 
 **The Result:** Hours lost searching, wrong corrections memorized, no idea which courses need more work.
 
@@ -40,12 +40,12 @@ Algerian medical students revise from past faculty exams, but those questions ar
 
 ## 👥 Target Users
 
-| User Type                   | Primary Needs                                                     |
-| --------------------------- | ----------------------------------------------------------------- |
-| **Externe (1st–6th year)**  | Practice the past exams of their own year, by course or by exam   |
-| **Résidanat candidate**     | Cross-year revision of the whole curriculum                       |
-| **Content team (sub admin)**| Fast question entry, bulk import, edit their own questions        |
-| **Owner (admin)**           | Sell access, generate codes, moderate content, watch the numbers  |
+| User Type                    | Primary Needs                                                    |
+| ---------------------------- | ---------------------------------------------------------------- |
+| **Externe (1st–6th year)**   | Practice the past exams of their own year, by course or by exam  |
+| **Résidanat candidate**      | Cross-year revision of the whole curriculum                      |
+| **Content team (sub admin)** | Fast question entry, bulk import, edit their own questions       |
+| **Owner (admin)**            | Sell access, generate codes, moderate content, watch the numbers |
 
 ---
 
@@ -53,19 +53,19 @@ Algerian medical students revise from past faculty exams, but those questions ar
 
 One `role` column on `User`, not separate `isAdmin` / `isSubAdmin` booleans: two booleans allow invalid states (both `true`).
 
-| Action                                          | Admin | Sub admin              | User |
-| ----------------------------------------------- | :---: | :--------------------: | :--: |
-| Read published questions (subscribed years)     |  ✅   |          ✅            |  ✅  |
-| Create / edit / delete own study sessions       |  ✅   |          ✅            |  ✅  |
-| Favorites, private notes, report a question     |  ✅   |          ✅            |  ✅  |
-| Create questions                                |  ✅   | ✅ (start as `DRAFT`)  |  ❌  |
-| Edit / delete questions                         |  All  |    Own only            |  ❌  |
-| Publish questions                               |  ✅   |          ❌            |  ❌  |
-| Manage years, modules, courses, sources, exams  |  ✅   |          ❌            |  ❌  |
-| Add / delete users, promote to sub admin        |  ✅   |          ❌            |  ❌  |
-| Generate approval codes                         |  ✅   |          ❌            |  ❌  |
-| Handle question reports                         |  ✅   | Own questions only     |  ❌  |
-| View audit logs                                 |  ✅   |          ❌            |  ❌  |
+| Action                                         | Admin |       Sub admin       | User |
+| ---------------------------------------------- | :---: | :-------------------: | :--: |
+| Read published questions (subscribed years)    |  ✅   |          ✅           |  ✅  |
+| Create / edit / delete own study sessions      |  ✅   |          ✅           |  ✅  |
+| Favorites, private notes, report a question    |  ✅   |          ✅           |  ✅  |
+| Create questions                               |  ✅   | ✅ (start as `DRAFT`) |  ❌  |
+| Edit / delete questions                        |  All  |       Own only        |  ❌  |
+| Publish questions                              |  ✅   |          ❌           |  ❌  |
+| Manage years, modules, courses, sources, exams |  ✅   |          ❌           |  ❌  |
+| Add / delete users, promote to sub admin       |  ✅   |          ❌           |  ❌  |
+| Generate approval codes                        |  ✅   |          ❌           |  ❌  |
+| Handle question reports                        |  ✅   |  Own questions only   |  ❌  |
+| View audit logs                                |  ✅   |          ❌           |  ❌  |
 
 > Permissions are fixed per role, so they live in code (`src/lib/permissions.ts`), **not** in a permissions table. Add a table only if permissions ever need to change from the admin panel.
 
@@ -307,12 +307,12 @@ erDiagram
 
 ### Deletion rules (summary)
 
-| When this is deleted | These are **deleted** (Cascade)                                                                    | These **survive** (SetNull / Restrict)                                                            |
-| -------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| **User**             | accounts, devices, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, stats | questions they wrote, codes they created/used, audit logs, **payments** (financial records) |
-| **Study session**    | its course/source/exam filters, its session questions and answers                                  | –                                                                                                 |
-| **Question**         | soft delete only (`deletedAt`), so nothing is removed                                              | sessions that contain it keep working                                                             |
-| **Exam / course / module / study year** | –                                                               | **Restrict**: cannot be deleted while content or subscriptions point to it                        |
+| When this is deleted                    | These are **deleted** (Cascade)                                                                          | These **survive** (SetNull / Restrict)                                                      |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **User**                                | accounts, devices, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, stats | questions they wrote, codes they created/used, audit logs, **payments** (financial records) |
+| **Study session**                       | its course/source/exam filters, its session questions and answers                                        | –                                                                                           |
+| **Question**                            | soft delete only (`deletedAt`), so nothing is removed                                                    | sessions that contain it keep working                                                       |
+| **Exam / course / module / study year** | –                                                                                                        | **Restrict**: cannot be deleted while content or subscriptions point to it                  |
 
 ### Prisma Schema
 
@@ -935,38 +935,40 @@ CREATE INDEX questions_statement_trgm_idx ON questions USING gin (statement gin_
 
 ```typescript
 // prisma.config.ts
-import 'dotenv/config';
-import { defineConfig, env } from 'prisma/config';
+import "dotenv/config";
+import { defineConfig, env } from "prisma/config";
 
 export default defineConfig({
-  schema: 'prisma/schema.prisma',
+  schema: "prisma/schema.prisma",
   migrations: {
-    path: 'prisma/migrations',
-    seed: 'tsx prisma/seed.ts',
+    path: "prisma/migrations",
+    seed: "tsx prisma/seed.ts",
   },
   datasource: {
     // CLI (migrate, studio) uses the DIRECT (unpooled) Neon connection
-    url: env('DIRECT_URL'),
+    url: env("DIRECT_URL"),
   },
 });
 ```
 
 ```typescript
 // src/lib/prisma.ts
-import { PrismaClient } from '@/generated/prisma/client';
-import { PrismaNeon } from '@prisma/adapter-neon';
+import { PrismaClient } from "@/generated/prisma/client";
+import { PrismaNeon } from "@prisma/adapter-neon";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 function createClient() {
   // Runtime uses the POOLED Neon connection
-  const adapter = new PrismaNeon({ connectionString: process.env.DATABASE_URL! });
+  const adapter = new PrismaNeon({
+    connectionString: process.env.DATABASE_URL!,
+  });
   return new PrismaClient({ adapter });
 }
 
 export const prisma = globalForPrisma.prisma ?? createClient();
 
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
+if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 ```
 
 > Keep **one** Prisma config file. Recent Prisma 7 releases scaffold `prisma7.config.ts` instead of `prisma.config.ts`. If both exist, the CLI loads `prisma7.config.ts`.
@@ -977,9 +979,9 @@ Soft delete is implemented with a Prisma Client **extension** that adds `deleted
 
 ```typescript
 // prisma/seed.ts
-import 'dotenv/config';
-import { PrismaClient } from '../src/generated/prisma/client';
-import { PrismaNeon } from '@prisma/adapter-neon';
+import "dotenv/config";
+import { PrismaClient } from "../src/generated/prisma/client";
+import { PrismaNeon } from "@prisma/adapter-neon";
 
 const prisma = new PrismaClient({
   adapter: new PrismaNeon({ connectionString: process.env.DIRECT_URL! }),
@@ -987,44 +989,94 @@ const prisma = new PrismaClient({
 
 // Prices are placeholders: set real prices before launch
 const studyYears = [
-  { slug: '1a', name: '1ère année', sortOrder: 1, priceDzd: 0, unlocksAllYears: false },
-  { slug: '2a', name: '2ème année', sortOrder: 2, priceDzd: 0, unlocksAllYears: false },
-  { slug: '3a', name: '3ème année', sortOrder: 3, priceDzd: 0, unlocksAllYears: false },
-  { slug: '4a', name: '4ème année', sortOrder: 4, priceDzd: 0, unlocksAllYears: false },
-  { slug: '5a', name: '5ème année', sortOrder: 5, priceDzd: 0, unlocksAllYears: false },
-  { slug: '6a', name: '6ème année', sortOrder: 6, priceDzd: 0, unlocksAllYears: false },
-  { slug: 'residanat', name: 'Résidanat', sortOrder: 7, priceDzd: 0, unlocksAllYears: true },
+  {
+    slug: "1a",
+    name: "1ère année",
+    sortOrder: 1,
+    priceDzd: 0,
+    unlocksAllYears: false,
+  },
+  {
+    slug: "2a",
+    name: "2ème année",
+    sortOrder: 2,
+    priceDzd: 0,
+    unlocksAllYears: false,
+  },
+  {
+    slug: "3a",
+    name: "3ème année",
+    sortOrder: 3,
+    priceDzd: 0,
+    unlocksAllYears: false,
+  },
+  {
+    slug: "4a",
+    name: "4ème année",
+    sortOrder: 4,
+    priceDzd: 0,
+    unlocksAllYears: false,
+  },
+  {
+    slug: "5a",
+    name: "5ème année",
+    sortOrder: 5,
+    priceDzd: 0,
+    unlocksAllYears: false,
+  },
+  {
+    slug: "6a",
+    name: "6ème année",
+    sortOrder: 6,
+    priceDzd: 0,
+    unlocksAllYears: false,
+  },
+  {
+    slug: "residanat",
+    name: "Résidanat",
+    sortOrder: 7,
+    priceDzd: 0,
+    unlocksAllYears: true,
+  },
 ];
 
 // Adjust to the faculties you actually cover
 const sources = [
-  'Externat Alger',
-  'Externat Oran',
-  'Externat Constantine',
-  'Externat Annaba',
-  'Externat Blida',
-  'Externat Tizi Ouzou',
-  'Externat Sétif',
-  'Externat Batna',
-  'Externat Tlemcen',
-  'Externat Sidi Bel Abbès',
+  "Externat Alger",
+  "Externat Oran",
+  "Externat Constantine",
+  "Externat Annaba",
+  "Externat Blida",
+  "Externat Tizi Ouzou",
+  "Externat Sétif",
+  "Externat Batna",
+  "Externat Tlemcen",
+  "Externat Sidi Bel Abbès",
 ];
 
 async function main() {
-  console.log('Seeding study years...');
+  console.log("Seeding study years...");
   for (const y of studyYears) {
-    await prisma.studyYear.upsert({ where: { slug: y.slug }, update: {}, create: y });
+    await prisma.studyYear.upsert({
+      where: { slug: y.slug },
+      update: {},
+      create: y,
+    });
   }
 
-  console.log('Seeding sources...');
+  console.log("Seeding sources...");
   for (const [i, name] of sources.entries()) {
-    await prisma.source.upsert({ where: { name }, update: {}, create: { name, sortOrder: i } });
+    await prisma.source.upsert({
+      where: { name },
+      update: {},
+      create: { name, sortOrder: i },
+    });
   }
 
   // Development only: a sample module, course, exam and a few questions
   // so the session flows can be tested end to end.
 
-  console.log('Seeding complete!');
+  console.log("Seeding complete!");
 }
 
 main()
@@ -1047,14 +1099,19 @@ One function, used **everywhere** (dashboard, module and course lists, question 
 
 ```typescript
 // src/server/access.ts
-export async function getAccessibleStudyYearIds(userId: string): Promise<string[]> {
+export async function getAccessibleStudyYearIds(
+  userId: string,
+): Promise<string[]> {
   const active = await prisma.subscription.findMany({
     where: { userId, expiresAt: { gt: new Date() } },
     select: { studyYear: { select: { id: true, unlocksAllYears: true } } },
   });
 
   if (active.some((s) => s.studyYear.unlocksAllYears)) {
-    const all = await prisma.studyYear.findMany({ where: { isActive: true }, select: { id: true } });
+    const all = await prisma.studyYear.findMany({
+      where: { isActive: true },
+      select: { id: true },
+    });
     return all.map((y) => y.id);
   }
   return [...new Set(active.map((s) => s.studyYear.id))];
@@ -1079,7 +1136,7 @@ export async function redeemCode(userId: string, rawCode: string) {
       where: { code, usedAt: null, validUntil: { gt: now } },
       data: { usedAt: now, usedById: userId },
     });
-    if (claimed.count !== 1) throw new AppError('CODE_INVALID_OR_USED');
+    if (claimed.count !== 1) throw new AppError("CODE_INVALID_OR_USED");
 
     const ac = await tx.approvalCode.findUniqueOrThrow({ where: { code } });
 
@@ -1087,7 +1144,7 @@ export async function redeemCode(userId: string, rawCode: string) {
       data: {
         userId,
         studyYearId: ac.studyYearId, // the code's own year only
-        source: 'CODE',
+        source: "CODE",
         approvalCodeId: ac.id,
         startsAt: now,
         expiresAt: addYears(now, 1),
@@ -1193,20 +1250,20 @@ flowchart TB
 
 ### Technology Choices
 
-| Category           | Technology                      | Notes                                                        |
-| ------------------ | ------------------------------- | ------------------------------------------------------------ |
-| **Framework**      | Next.js 16 / React 19           | App Router, Server Components, Server Actions                |
-| **Language**       | TypeScript                      | Strict mode                                                  |
-| **Database**       | Neon PostgreSQL                 | Serverless Postgres; separate branch for dev and tests       |
-| **ORM**            | Prisma 7                        | `prisma-client` generator + `@prisma/adapter-neon`           |
-| **Authentication** | Auth.js v5 (NextAuth)           | Email/password (JWT strategy) + optional Google sign-in      |
-| **Payments**       | Chargily Pay V2                 | EDAHABIA (Algérie Poste) and CIB (SATIM); Stripe does not serve Algeria |
-| **File Storage**   | Cloudflare R2                   | Question and clinical-case images                            |
-| **Email**          | Resend (or any SMTP)            | Email verification and password reset                        |
-| **Validation**     | Zod                             | Every Server Action and Route Handler input                  |
-| **Styling**        | Tailwind CSS v4 + shadcn/ui     | Accessible components                                        |
-| **Testing**        | Vitest (+ Playwright later)     | Run against a Neon test branch, never production             |
-| **Hosting**        | Vercel                          | `prisma generate` on install, `prisma migrate deploy` on build |
+| Category           | Technology                  | Notes                                                                   |
+| ------------------ | --------------------------- | ----------------------------------------------------------------------- |
+| **Framework**      | Next.js 16 / React 19       | App Router, Server Components, Server Actions                           |
+| **Language**       | TypeScript                  | Strict mode                                                             |
+| **Database**       | Neon PostgreSQL             | Serverless Postgres; separate branch for dev and tests                  |
+| **ORM**            | Prisma 7                    | `prisma-client` generator + `@prisma/adapter-neon`                      |
+| **Authentication** | Auth.js v5 (NextAuth)       | Email/password (JWT strategy) + optional Google sign-in                 |
+| **Payments**       | Chargily Pay V2             | EDAHABIA (Algérie Poste) and CIB (SATIM); Stripe does not serve Algeria |
+| **File Storage**   | Cloudflare R2               | Question and clinical-case images                                       |
+| **Email**          | Resend (or any SMTP)        | Email verification and password reset                                   |
+| **Validation**     | Zod                         | Every Server Action and Route Handler input                             |
+| **Styling**        | Tailwind CSS v4 + shadcn/ui | Accessible components                                                   |
+| **Testing**        | Vitest (+ Playwright later) | Run against a Neon test branch, never production                        |
+| **Hosting**        | Vercel                      | `prisma generate` on install, `prisma migrate deploy` on build          |
 
 ### Environment Variables
 
@@ -1286,11 +1343,11 @@ flowchart LR
     end
 ```
 
-| Product                | Unlocks                              | Duration                 | Activation              |
-| ---------------------- | ------------------------------------ | ------------------------ | ----------------------- |
-| 1ère … 6ème année      | That year's modules, courses, exams  | 1 year from activation   | Approval code or payment |
-| Résidanat              | Résidanat content + all 6 years      | 1 year from activation   | Approval code or payment |
-| Free sample (suggested)| Exams marked `isFreeSample`          | Unlimited                | Sign up                  |
+| Product                 | Unlocks                             | Duration               | Activation               |
+| ----------------------- | ----------------------------------- | ---------------------- | ------------------------ |
+| 1ère … 6ème année       | That year's modules, courses, exams | 1 year from activation | Approval code or payment |
+| Résidanat               | Résidanat content + all 6 years     | 1 year from activation | Approval code or payment |
+| Free sample (suggested) | Exams marked `isFreeSample`         | Unlimited              | Sign up                  |
 
 > **Prices:** stored per year in `study_years.price_dzd`, editable by the admin. Set real prices before launch.
 >
@@ -1309,16 +1366,30 @@ flowchart LR
 - **Light mode default, dark mode available**: long night revision sessions.
 - **Instant feedback**: correct = green, wrong = red, missed correct option = outlined green.
 
+### phootos and website you can take idea from
+
+this is screenshot and website you can take idea of the ui from but shoose and make something better  
+wesites :
+
+- https://quizy-dz.com/
+- http://medspacedz.com/
+- or any other app app for medical qcm you can search and get idea from and we will edit it together
+  photos:
+  @context/screenshot/webiste-dashboared-ui.png
+  @context/screenshot/webiste-dashboared-ui2.png
+  @context/screenshot/webiste-qcms-ui.png
+  @context/screenshot/webiste-qcms2-ui.png
+
 ### Question Type Colors (CSS Variables)
 
 ```css
 :root {
-  --color-qcm: #3b82f6;          /* Blue */
-  --color-qcs: #8b5cf6;          /* Purple */
-  --color-qroc: #f97316;         /* Orange */
+  --color-qcm: #3b82f6; /* Blue */
+  --color-qcs: #8b5cf6; /* Purple */
+  --color-qroc: #f97316; /* Orange */
   --color-cas-clinique: #ec4899; /* Pink */
-  --color-correct: #10b981;      /* Emerald */
-  --color-wrong: #ef4444;        /* Red */
+  --color-correct: #10b981; /* Emerald */
+  --color-wrong: #ef4444; /* Red */
 }
 ```
 
@@ -1326,13 +1397,13 @@ flowchart LR
 
 ```typescript
 // src/lib/constants/question-types.ts
-import { ListChecks, CircleDot, PenLine, Stethoscope } from 'lucide-react';
+import { ListChecks, CircleDot, PenLine, Stethoscope } from "lucide-react";
 
 export const TYPE_FILTER_META = {
-  QCM: { label: 'QCM', icon: ListChecks, color: '#3b82f6' },
-  QCS: { label: 'QCS', icon: CircleDot, color: '#8b5cf6' },
-  QROC: { label: 'QROC', icon: PenLine, color: '#f97316' },
-  CAS_CLINIQUE: { label: 'Cas clinique', icon: Stethoscope, color: '#ec4899' },
+  QCM: { label: "QCM", icon: ListChecks, color: "#3b82f6" },
+  QCS: { label: "QCS", icon: CircleDot, color: "#8b5cf6" },
+  QROC: { label: "QROC", icon: PenLine, color: "#f97316" },
+  CAS_CLINIQUE: { label: "Cas clinique", icon: Stethoscope, color: "#ec4899" },
 } as const;
 ```
 
@@ -1382,11 +1453,11 @@ export const TYPE_FILTER_META = {
 
 ### Responsive Behavior
 
-| Viewport            | Sidebar                    | Session player                     |
-| ------------------- | -------------------------- | ---------------------------------- |
+| Viewport            | Sidebar                    | Session player                      |
+| ------------------- | -------------------------- | ----------------------------------- |
 | Desktop (≥1024px)   | Visible, collapsible       | Question + question grid side panel |
-| Tablet (768–1023px) | Drawer (hidden by default) | Full width, grid in a sheet        |
-| Mobile (<768px)     | Bottom navigation          | Full screen, sticky action bar     |
+| Tablet (768–1023px) | Drawer (hidden by default) | Full width, grid in a sheet         |
+| Mobile (<768px)     | Bottom navigation          | Full screen, sticky action bar      |
 
 ### Micro-interactions
 

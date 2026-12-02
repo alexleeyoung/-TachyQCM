@@ -1,18 +1,31 @@
 # current feature
 
-<!-- Feature name and a short description -->
+**Database Setup: Prisma 7 + Neon PostgreSQL**. Set up Prisma ORM with a serverless Neon PostgreSQL database and create the initial schema (spec: @context/features/database-spec.md).
 
 ## status
 
-<!--Not Started | in progress | completed -->
+in progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Use Neon PostgreSQL (serverless): pooled `DATABASE_URL` at runtime, direct `DIRECT_URL` for the Prisma CLI and migrations
+- Use **Prisma 7**: `prisma-client` generator with a required `output` (`src/generated/prisma`, git-ignored), no `url` in the datasource block, connection in `prisma.config.ts`, `@prisma/adapter-neon` at runtime
+- Create the initial schema from the data models in @context/medecine-overview.md (it will evolve)
+- Include the Auth.js models (`Account`, `VerificationToken`; JWT strategy, so no `Session` table unless needed)
+- Add the indexes and cascade / restrict / set-null deletes from the overview's deletion rules
+- Add the hand-written constraints to the first migration (`--create-only`, edit, then apply): subscription source/date checks, exam-year range check, option label check, `pg_trgm` extension and statement trigram index
+- Prisma client singleton in `src/lib/prisma.ts`
+- Seed study years and sources (`prisma/seed.ts`)
+- Add `.env.example` with `DATABASE_URL` and `DIRECT_URL`
 
 ## Notes
 
-<!-- any extra notes-->
+- `DATABASE_URL` points to the Neon **development** branch; a separate **production** branch is used later.
+- **Always create migrations** (`prisma migrate dev`); never `prisma db push` unless explicitly asked.
+- Prisma 7 has breaking changes: read the upgrade guide (https://www.prisma.io/docs/orm/more/upgrade-guides/upgrading-versions/upgrading-to-prisma-7) and the quickstart (https://www.prisma.io/docs/getting-started/prisma-orm/quickstart/prisma-postgres) before implementing.
+- Keep only one Prisma config file (`prisma.config.ts`; recent releases may scaffold `prisma7.config.ts`).
+- Soft delete for questions uses a Prisma Client extension (`$use` middleware was removed in Prisma 7).
+- Follow the database standards in @context/coding-standards.md (`prisma migrate status` before committing).
 
 ## History
 

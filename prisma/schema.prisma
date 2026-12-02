@@ -1,0 +1,598 @@
+// Prisma 7: the connection URL lives in prisma.config.ts (CLI) and
+// src/lib/prisma.ts (runtime, Neon driver adapter).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// ENUMS
+// ============================================
+enum Role {
+  ADMIN
+  SUB_ADMIN
+  USER
+}
+
+enum Platform {
+  ANDROID
+  IOS
+  WEB
+}
+
+enum SubscriptionSource {
+  CODE
+  PAYMENT
+  ADMIN_GRANT
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELED
+}
+
+enum ExamPeriod {
+  P1
+  P2
+  P3
+  P4
+  P5
+  P6
+  RATTRAPAGE
+  SYNTHESE
+}
+
+enum QuestionType {
+  QCM // several correct options
+  QCS // exactly one correct option
+  QROC // short open answer
+}
+
+// What the student picks in the "type" filter.
+// CAS_CLINIQUE = questions that belong to a clinical case.
+enum TypeFilter {
+  QCM
+  QCS
+  QROC
+  CAS_CLINIQUE
+}
+
+enum QuestionStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum SessionMode {
+  BY_QCM
+  BY_EXAM
+}
+
+enum SessionTiming {
+  PRACTICE
+  EXAM
+}
+
+enum ReportReason {
+  WRONG_ANSWER
+  TYPO
+  OUTDATED
+  IMAGE_MISSING
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  FIXED
+  REJECTED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  PUBLISH
+}
+
+// ============================================
+// USER & AUTH (Auth.js v5, JWT strategy)
+// ============================================
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime? @map("email_verified")
+  passwordHash  String?   @map("password_hash") // null for OAuth-only accounts
+  image         String?
+  role          Role      @default(USER)
+  maxDevices    Int       @default(2) @map("max_devices")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  accounts            Account[]
+  devices             UserDevice[]
+  passwordResetTokens PasswordResetToken[]
+  subscriptions       Subscription[]
+  payments            Payment[]
+  codesCreated        ApprovalCode[]       @relation("CodeCreatedBy")
+  codesUsed           ApprovalCode[]       @relation("CodeUsedBy")
+  grantsGiven         Subscription[]       @relation("SubscriptionGrantedBy")
+  questionsCreated    Question[]           @relation("QuestionCreatedBy")
+  questionsUpdated    Question[]           @relation("QuestionUpdatedBy")
+  studySessions       StudySession[]
+  favorites           Favorite[]
+  notes               QuestionNote[]
+  reports             QuestionReport[]     @relation("ReportAuthor")
+  reportsHandled      QuestionReport[]     @relation("ReportHandler")
+  courseStats         UserCourseStat[]
+  auditLogs           AuditLog[]
+
+  @@map("users")
+}
+
+// Auth.js OAuth accounts (e.g. Google sign-in).
+// Auth.js field names (refresh_token, …) are already snake_case.
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+// Auth.js email verification
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model UserDevice {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  deviceId   String   @map("device_id") // random id generated and stored by the client
+  deviceName String?  @map("device_name") // e.g. "Samsung A54 – Chrome"
+  platform   Platform
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceId])
+  @@map("user_devices")
+}
+
+// ============================================
+// STUDY YEARS & ACCESS
+// ============================================
+model StudyYear {
+  id              String  @id @default(cuid())
+  name            String  @unique // "1ère année" … "6ème année", "Résidanat"
+  slug            String  @unique // "1a" … "6a", "residanat"
+  sortOrder       Int     @map("sort_order")
+  priceDzd        Int     @map("price_dzd")
+  unlocksAllYears Boolean @default(false) @map("unlocks_all_years") // true for Résidanat
+  isActive        Boolean @default(true) @map("is_active")
+
+  modules       Module[]
+  subscriptions Subscription[]
+  approvalCodes ApprovalCode[]
+  payments      Payment[]
+  studySessions StudySession[]
+
+  @@map("study_years")
+}
+
+model Subscription {
+  id             String             @id @default(cuid())
+  userId         String             @map("user_id")
+  studyYearId    String             @map("study_year_id")
+  source         SubscriptionSource
+  approvalCodeId String?            @unique @map("approval_code_id")
+  paymentId      String?            @unique @map("payment_id")
+  grantedById    String?            @map("granted_by_id") // admin who granted it (source = ADMIN_GRANT)
+  startsAt       DateTime           @default(now()) @map("starts_at")
+  expiresAt      DateTime           @map("expires_at") // startsAt + 1 year
+  createdAt      DateTime           @default(now()) @map("created_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
+  approvalCode ApprovalCode? @relation(fields: [approvalCodeId], references: [id], onDelete: Restrict)
+  payment      Payment?      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  grantedBy    User?         @relation("SubscriptionGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, studyYearId, expiresAt])
+  @@index([studyYearId])
+  @@index([grantedById])
+  @@map("subscriptions")
+}
+
+model ApprovalCode {
+  id          String    @id @default(cuid())
+  code        String    @unique // cryptographically random, e.g. "MQ-7K2P-9XWD"
+  batchLabel  String?   @map("batch_label") // e.g. "Rentrée 2026 – 3A"
+  studyYearId String    @map("study_year_id")
+  createdById String?   @map("created_by_id")
+  usedById    String?   @map("used_by_id")
+  usedAt      DateTime? @map("used_at") // source of truth for "used" (see Business Rules)
+  validUntil  DateTime  @map("valid_until") // deadline to redeem, NOT the subscription length
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
+  createdBy    User?         @relation("CodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  usedBy       User?         @relation("CodeUsedBy", fields: [usedById], references: [id], onDelete: SetNull)
+  subscription Subscription?
+
+  @@index([studyYearId])
+  @@index([batchLabel])
+  @@index([createdById])
+  @@index([usedById])
+  @@map("approval_codes")
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  userId      String?       @map("user_id") // SetNull: financial records outlive accounts
+  studyYearId String        @map("study_year_id")
+  amountDzd   Int           @map("amount_dzd")
+  provider    String        @default("chargily")
+  checkoutId  String        @unique @map("checkout_id") // Chargily checkout id, used for webhook idempotency
+  status      PaymentStatus @default(PENDING)
+  paidAt      DateTime?     @map("paid_at")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
+  subscription Subscription?
+
+  @@index([userId])
+  @@index([studyYearId])
+  @@map("payments")
+}
+
+// ============================================
+// CONTENT
+// ============================================
+model Module {
+  id          String @id @default(cuid())
+  studyYearId String @map("study_year_id")
+  name        String // "Pédiatrie"
+  sortOrder   Int    @default(0) @map("sort_order")
+
+  studyYear StudyYear @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
+  courses   Course[]
+  exams     Exam[]
+
+  @@unique([studyYearId, name])
+  @@map("modules")
+}
+
+model Course {
+  id        String @id @default(cuid())
+  moduleId  String @map("module_id")
+  name      String // "Bronchiolite"
+  sortOrder Int    @default(0) @map("sort_order")
+
+  module         Module           @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  questions      Question[]
+  sessionCourses SessionCourse[]
+  userStats      UserCourseStat[]
+
+  @@unique([moduleId, name])
+  @@map("courses")
+}
+
+model Source {
+  id        String @id @default(cuid())
+  name      String @unique // "Externat Alger", "Externat Oran", …
+  sortOrder Int    @default(0) @map("sort_order")
+
+  exams          Exam[]
+  sessionSources SessionSource[]
+
+  @@map("sources")
+}
+
+model Exam {
+  id           String     @id @default(cuid())
+  moduleId     String     @map("module_id")
+  sourceId     String     @map("source_id")
+  examYear     Int        @map("exam_year") // 2026
+  period       ExamPeriod
+  isFreeSample Boolean    @default(false) @map("is_free_sample") // visible without subscription
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  module        Module         @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  source        Source         @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  clinicalCases ClinicalCase[]
+  questions     Question[]
+  sessionExams  SessionExam[]
+
+  @@unique([moduleId, sourceId, examYear, period])
+  @@index([moduleId, examYear])
+  @@index([sourceId])
+  @@map("exams")
+}
+
+model ClinicalCase {
+  id        String  @id @default(cuid())
+  examId    String  @map("exam_id")
+  position  Int
+  statement String  @db.Text
+  imageUrl  String? @map("image_url")
+
+  exam      Exam       @relation(fields: [examId], references: [id], onDelete: Restrict)
+  questions Question[]
+
+  @@index([examId])
+  @@map("clinical_cases")
+}
+
+model Question {
+  id             String         @id @default(cuid())
+  examId         String         @map("exam_id")
+  courseId       String         @map("course_id")
+  clinicalCaseId String?        @map("clinical_case_id")
+  questionType   QuestionType   @map("question_type")
+  position       Int // order inside the exam (or inside the clinical case)
+  statement      String         @db.Text
+  imageUrl       String?        @map("image_url")
+  explanation    String?        @db.Text
+  answerText     String?        @map("answer_text") @db.Text // model answer for QROC
+  status         QuestionStatus @default(DRAFT)
+  createdById    String?        @map("created_by_id")
+  updatedById    String?        @map("updated_by_id")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  deletedAt      DateTime?      @map("deleted_at") // soft delete
+
+  exam             Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
+  course           Course            @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  clinicalCase     ClinicalCase?     @relation(fields: [clinicalCaseId], references: [id], onDelete: Restrict)
+  createdBy        User?             @relation("QuestionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy        User?             @relation("QuestionUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  options          Option[]
+  sessionQuestions SessionQuestion[]
+  favorites        Favorite[]
+  notes            QuestionNote[]
+  reports          QuestionReport[]
+
+  @@index([courseId, questionType, status])
+  @@index([examId, position])
+  @@index([clinicalCaseId])
+  @@index([createdById])
+  @@index([updatedById])
+  // Duplicate detection (needs the pg_trgm extension, created in the init migration)
+  @@index([statement(ops: raw("gin_trgm_ops"))], map: "questions_statement_trgm_idx", type: Gin)
+  @@map("questions")
+}
+
+model Option {
+  id         String  @id @default(cuid())
+  questionId String  @map("question_id")
+  label      String // "A" … "E"
+  text       String  @db.Text
+  isCorrect  Boolean @default(false) @map("is_correct")
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, label])
+  @@map("options")
+}
+
+// ============================================
+// STUDY SESSIONS
+// (not named "Session" to avoid confusion with auth sessions)
+// ============================================
+model StudySession {
+  id               String        @id @default(cuid())
+  userId           String        @map("user_id")
+  studyYearId      String        @map("study_year_id")
+  name             String
+  mode             SessionMode
+  timing           SessionTiming @default(PRACTICE)
+  timeLimitMinutes Int?          @map("time_limit_minutes") // EXAM timing only
+  examYearFrom     Int?          @map("exam_year_from")
+  examYearTo       Int?          @map("exam_year_to")
+  typeFilters      TypeFilter[]  @map("type_filters")
+  shuffle          Boolean       @default(false)
+  questionsCount   Int           @map("questions_count")
+  lastPosition     Int           @default(0) @map("last_position")
+  correctCount     Int           @default(0) @map("correct_count")
+  startedAt        DateTime?     @map("started_at")
+  completedAt      DateTime?     @map("completed_at")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studyYear StudyYear         @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
+  courses   SessionCourse[]
+  sources   SessionSource[]
+  exams     SessionExam[]
+  questions SessionQuestion[]
+
+  @@index([userId, updatedAt])
+  @@index([studyYearId])
+  @@map("study_sessions")
+}
+
+model SessionCourse {
+  sessionId String @map("session_id")
+  courseId  String @map("course_id")
+
+  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  course  Course       @relation(fields: [courseId], references: [id], onDelete: Restrict)
+
+  @@id([sessionId, courseId])
+  @@index([courseId])
+  @@map("session_courses")
+}
+
+model SessionSource {
+  sessionId String @map("session_id")
+  sourceId  String @map("source_id")
+
+  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  source  Source       @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+
+  @@id([sessionId, sourceId])
+  @@index([sourceId])
+  @@map("session_sources")
+}
+
+model SessionExam {
+  sessionId String @map("session_id")
+  examId    String @map("exam_id")
+
+  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exam    Exam         @relation(fields: [examId], references: [id], onDelete: Restrict)
+
+  @@id([sessionId, examId])
+  @@index([examId])
+  @@map("session_exams")
+}
+
+model SessionQuestion {
+  sessionId       String    @map("session_id")
+  questionId      String    @map("question_id")
+  position        Int
+  selectedOptions String[]  @map("selected_options") // ["A", "C"]
+  answerText      String?   @map("answer_text") // QROC answer
+  isCorrect       Boolean?  @map("is_correct") // null until answered
+  isFlagged       Boolean   @default(false) @map("is_flagged")
+  timeSpentSec    Int?      @map("time_spent_sec")
+  answeredAt      DateTime? @map("answered_at")
+
+  session  StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  question Question     @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@id([sessionId, questionId])
+  @@index([sessionId, position])
+  @@index([questionId])
+  @@map("session_questions")
+}
+
+// ============================================
+// STUDENT FEATURES
+// ============================================
+model Favorite {
+  userId     String   @map("user_id")
+  questionId String   @map("question_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@id([userId, questionId])
+  @@index([questionId])
+  @@map("favorites")
+}
+
+model QuestionNote {
+  userId     String   @map("user_id")
+  questionId String   @map("question_id")
+  note       String   @db.Text
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@id([userId, questionId])
+  @@index([questionId])
+  @@map("question_notes")
+}
+
+model QuestionReport {
+  id          String       @id @default(cuid())
+  userId      String       @map("user_id")
+  questionId  String       @map("question_id")
+  reason      ReportReason
+  message     String?      @db.Text
+  status      ReportStatus @default(OPEN)
+  handledById String?      @map("handled_by_id")
+  handledAt   DateTime?    @map("handled_at")
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  user      User     @relation("ReportAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  question  Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  handledBy User?    @relation("ReportHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@index([questionId, status])
+  @@index([status, createdAt])
+  @@index([userId])
+  @@index([handledById])
+  @@map("question_reports")
+}
+
+// Cached counters, updated on every answer (same transaction)
+model UserCourseStat {
+  userId         String   @map("user_id")
+  courseId       String   @map("course_id")
+  answeredCount  Int      @default(0) @map("answered_count")
+  correctCount   Int      @default(0) @map("correct_count")
+  lastAnsweredAt DateTime @default(now()) @map("last_answered_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Restrict)
+
+  @@id([userId, courseId])
+  @@index([courseId])
+  @@map("user_course_stats")
+}
+
+// ============================================
+// ADMIN TRACKING
+// ============================================
+model AuditLog {
+  id         String      @id @default(cuid())
+  actorId    String?     @map("actor_id")
+  action     AuditAction
+  entityType String      @map("entity_type") // "question", "exam", "user", "approval_code", …
+  entityId   String      @map("entity_id")
+  before     Json?
+  after      Json?
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}
