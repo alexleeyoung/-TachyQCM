@@ -3,7 +3,10 @@ import { FileText, ListChecks, Lock, Play, type LucideIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { SessionTypeIcons } from "@/components/dashboard/SessionTypeIcons";
+import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import { formatRelative } from "@/lib/format";
+import { getDominantType } from "@/lib/question-types";
 import { cn } from "@/lib/utils";
 import type { ContinueSession, SessionModeLabel } from "@/types/dashboard";
 
@@ -28,13 +31,21 @@ interface SessionRowProps {
 }
 
 export function SessionRow({ session, now }: SessionRowProps) {
-  const { id, name, mode, answeredCount, questionsCount, updatedAt, isLocked } = session;
+  const { id, name, mode, answeredCount, questionsCount, updatedAt, isLocked, typeCounts } = session;
   const style = MODE_STYLE[mode];
   const TileIcon = isLocked ? Lock : style.icon;
   const percent = questionsCount > 0 ? Math.round((answeredCount / questionsCount) * 100) : 0;
+  // Left border = the session's most frequent question type
+  const dominant = getDominantType(typeCounts);
+  const border = isLocked || !dominant ? "border-l-border" : TYPE_FILTER_META[dominant].border;
 
   return (
-    <li className="-mx-2 flex flex-col gap-3 rounded-xl p-2 transition-colors duration-150 hover:bg-muted/60 sm:flex-row sm:items-center sm:gap-4">
+    <li
+      className={cn(
+        "-mx-2 flex flex-col gap-3 rounded-xl border-l-[3px] p-2 pl-3 transition-colors duration-150 hover:bg-muted/60 sm:flex-row sm:items-center sm:gap-4",
+        border,
+      )}
+    >
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <span
           className={cn(
@@ -50,6 +61,7 @@ export function SessionRow({ session, now }: SessionRowProps) {
             <Badge variant="secondary" className={style.tone}>
               {style.label}
             </Badge>
+            <SessionTypeIcons counts={typeCounts} muted={isLocked} />
           </div>
           <div className="flex items-center gap-3">
             <Progress

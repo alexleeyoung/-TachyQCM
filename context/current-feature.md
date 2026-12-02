@@ -1,18 +1,30 @@
 # current feature
 
-<!-- Feature name and a short description -->
+**Dashboard Real Data**. Replace the mock data of the student dashboard (shell + sections) with real data from the Neon database through Prisma, keeping the current design (spec: @context/features/dashboard-real-data-spec.md).
 
 ## status
 
-<!--Not Started | in progress | completed -->
+in progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- `src/server/access.ts`: `getAccessibleStudyYearIds(userId)` per the overview (Résidanat unlocks all years; admins bypass, not tested yet)
+- `src/server/dashboard.ts` (`server-only`, explicit `select`s): `getShellData`, `getContinueSessions`, `getDashboardStats`, `getWeakestCourses`; returns the shapes of `src/types/dashboard.ts`
+- `src/server/auth.ts`: temporary `getCurrentUserId()` from `DEV_USER_EMAIL` (default `demo@tachyqcm.test`, never an admin), throws in production; `DEV_USER_EMAIL` in `.env.example`
+- Layout fetches shell data → `DashboardShellProvider`; `useSelectedYear()` keeps its API but reads the provider; `SidebarModules` and `UserMenu` use it too
+- Selected year validated against accessible years; "Aucune année active" card when there is none (locked sessions still listed)
+- Dashboard page: per-request data inside the existing `<Suspense>` boundaries, `Promise.all`, no N+1; `error.tsx` with "Réessayer"
+- "Reprendre mes sessions": real progress, locked state, left border colored by dominant question type + one icon per type with tooltip (`src/lib/question-types.ts`, `src/lib/constants/question-types.ts`)
+- Stats per selected year; streak over all years in Africa/Algiers time (`computeStreak` in `src/lib/streak.ts`); weakest courses from `UserCourseStat` (≥ 10 answers)
+- Delete `mock-data.ts`, `mock-dashboard.ts` and `MOCK_EMPTY_STATE`
+- `script/check-dashboard.ts` (`npm run dashboard:check`): pure functions + expected results per demo account
 
 ## Notes
 
-<!-- any extra notes-->
+- Keep the phase 1–3 + redesign design; the only visual addition is the type colors/icons on session rows.
+- Data is per user and per request (`await connection()`), never cached across users.
+- Out of scope: Auth.js, admin views and admin dashboard, session creation and player, free-sample session locking rule.
+- No test framework yet: verification is a script, like `check-seed.ts`.
 
 ## History
 

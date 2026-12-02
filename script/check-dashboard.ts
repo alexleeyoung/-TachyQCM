@@ -1,0 +1,123 @@
+// Dashboard checks: npm run dashboard:check
+//
+// Calls the real src/server/dashboard.ts queries against the seeded dev branch
+// (run `npm run seed:demo` first) and checks the expected dashboard per demo account.
+// The npm script runs tsx with `--conditions=react-server`: that is how `server-only`
+// (and React's `cache`) resolve outside Next, exactly as in a Server Component.
+
+import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL on import
+
+import { prisma } from "@/lib/prisma";
+import { getDominantType } from "@/lib/question-types";
+import { computeStreak } from "@/lib/streak";
+import { resolveYear } from "@/lib/years";
+import { getAccessibleStudyYearIds } from "@/server/access";
+import { getContinueSessions, getDashboardStats, getShellData, getWeakestCourses } from "@/server/dashboard";
+
+let failures = 0;
+
+function expect(label: string, ok: boolean, detail = "") {
+  if (ok) console.log(`  ✔ ${label}`);
+  else {
+    failures++;
+    console.error(`  ✘ ${label}${detail ? ` (${detail})` : ""}`);
+  }
+}
+
+// ------------------------------------------------------------
+// Pure functions
+// ------------------------------------------------------------
+
+function checkPureFunctions() {
+  console.log("computeStreak / getDominantType");
+  const at = (iso: string) => new Date(iso);
+  const today = at("2026-12-02T10:00:00Z");
+  expect("no answers → 0", computeStreak([], today) === 0);
+  expect("today only → 1", computeStreak([at("2026-12-02T08:00:00Z")], today) === 1);
+  expect("yesterday + today → 2", computeStreak([at("2026-12-01T09:00:00Z"), at("2026-12-02T08:00:00Z")], today) === 2);
+  expect("yesterday without today still counts → 1", computeStreak([at("2026-12-01T09:00:00Z")], today) === 1);
+  expect("a gap breaks the streak → 1", computeStreak([at("2026-11-29T09:00:00Z"), at("2026-12-02T08:00:00Z")], today) === 1);
+  // 23:30 UTC on Dec 1 is 00:30 on Dec 2 in Algiers (UTC+1)
+  expect("23:30 UTC counts as the next day in Algiers", computeStreak([at("2026-12-01T23:30:00Z")], at("2026-12-02T12:00:00Z")) === 1
+    && computeStreak([at("2026-12-01T23:30:00Z")], at("2026-12-03T12:00:00Z")) === 1);
+
+  expect("clear winner", getDominantType({ QCM: 2, QCS: 5 }) === "QCS");
+  expect("tie: CAS_CLINIQUE first", getDominantType({ QCM: 3, CAS_CLINIQUE: 3 }) === "CAS_CLINIQUE");
+  expect("tie: QCM before QCS", getDominantType({ QCS: 2, QCM: 2 }) === "QCM");
+  expect("tie: QCS before QROC", getDominantType({ QROC: 1, QCS: 1 }) === "QCS");
+  expect("empty → null", getDominantType({}) === null);
+}
+
+// ------------------------------------------------------------
+// Demo accounts
+// ------------------------------------------------------------
+
+async function load(email: string, slug?: string) {
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  if (!user) throw new Error(`${email} not found: run npm run seed:demo`);
+  const [shell, accessible] = await Promise.all([getShellData(user.id), getAccessibleStudyYearIds(user.id)]);
+  const year = resolveYear(shell.years, slug) ?? null;
+  const sessions = await getContinueSessions(user.id, year?.id ?? null, accessible);
+  const stats = year ? await getDashboardStats(user.id, year.id) : null;
+  const weakest = year ? await getWeakestCourses(user.id, year.id) : null;
+  return { shell, year, sessions, stats, weakest };
+}
+
+const slugs = (d: Awaited<ReturnType<typeof load>>) => d.shell.years.map((y) => y.slug).join(",");
+const session = (d: Awaited<ReturnType<typeof load>>, name: string) => d.sessions.find((s) => s.name === name);
+
+async function checkDemo() {
+  console.log("demo@");
+  const d3 = await load("demo@tachyqcm.test");
+  expect("years = 3a,5a, 3a by default", slugs(d3) === "3a,5a" && d3.year?.slug === "3a", slugs(d3));
+  const cardio = session(d3, "Cardio – révision P2");
+  expect("\"Cardio – révision P2\" about half answered", !!cardio && cardio.answeredCount > 0 && cardio.answeredCount < cardio.questionsCount);
+  const cas = session(d3, "Cas cliniques cardio");
+  expect("\"Cas cliniques cardio\": 0 answered, CAS_CLINIQUE border", !!cas && cas.answeredCount === 0 && getDominantType(cas.typeCounts) === "CAS_CLINIQUE");
+  const weak = (d3.weakest ?? []).filter((c) => c.successRate < 50).map((c) => c.courseName);
+  expect("weakest < 50 %: HTA, Insuffisance cardiaque, Asthme", ["HTA", "Insuffisance cardiaque", "Asthme"].every((n) => weak.includes(n)), weak.join(", "));
+  expect("streak ≥ 1", (d3.stats?.streakDays ?? 0) >= 1, String(d3.stats?.streakDays));
+  expect("no locked session", d3.sessions.every((s) => !s.isLocked));
+
+  const d5 = await load("demo@tachyqcm.test", "5a");
+  expect("5a: \"Gynéco – P1 + rattrapage\"", !!session(d5, "Gynéco – P1 + rattrapage"));
+  const bad = await load("demo@tachyqcm.test", "1a");
+  expect("inaccessible ?year=1a falls back to 3a", bad.year?.slug === "3a");
+}
+
+async function checkOthers() {
+  console.log("expiring@ / expired@ / residanat@ / free@ / devices@");
+  const expiring = await load("expiring@tachyqcm.test");
+  const sub = expiring.shell.subscriptions.find((s) => s.studyYearId === expiring.year?.id);
+  expect("expiring@: 3a only, expires in 9–10 days", slugs(expiring) === "3a" && !!sub && sub.daysLeft >= 9 && sub.daysLeft <= 10, `${sub?.daysLeft}`);
+
+  const expired = await load("expired@tachyqcm.test");
+  expect("expired@: no accessible year", expired.year === null);
+  expect("expired@: \"Pédiatrie – révision\" locked", session(expired, "Pédiatrie – révision")?.isLocked === true);
+
+  const residanat = await load("residanat@tachyqcm.test", "1a");
+  expect("residanat@: 7 years", residanat.shell.years.length === 7, slugs(residanat));
+  expect("residanat@: 1a stats include the completed session", (residanat.stats?.answeredCount ?? 0) > 0 && (residanat.stats?.completedSessions ?? 0) >= 1);
+
+  const free = await load("free@tachyqcm.test");
+  expect("free@: no accessible year", free.year === null);
+  expect("free@: \"Cardio – examen gratuit\" locked", session(free, "Cardio – examen gratuit")?.isLocked === true);
+
+  const devices = await load("devices@tachyqcm.test");
+  expect("devices@: 1a only, no session, no weak course", slugs(devices) === "1a" && devices.sessions.length === 0 && devices.weakest?.length === 0);
+}
+
+async function main() {
+  checkPureFunctions();
+  await checkDemo();
+  await checkOthers();
+  console.log(failures === 0 ? "\nAll dashboard checks passed." : `\n${failures} check(s) failed.`);
+  process.exitCode = failures === 0 ? 0 : 1;
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());

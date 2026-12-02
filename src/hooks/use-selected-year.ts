@@ -1,24 +1,20 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ACTIVE_SUBSCRIPTIONS, ACTIVE_YEARS, resolveYear } from "@/lib/mock-dashboard";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-// Mock data only: evaluated once when the module loads.
-const NOW = Date.now();
+import { useShellData } from "@/components/layout/DashboardShellProvider";
+import { findYearSubscription, resolveYear } from "@/lib/years";
 
 // The selected study year lives in the URL (?year=3a) so it survives refresh.
+// It is validated against the years the user can access (fetched on the server).
 export function useSelectedYear() {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
+  const { years, subscriptions } = useShellData();
 
-  const year = resolveYear(searchParams.get("year"));
-  const subscription = ACTIVE_SUBSCRIPTIONS.find((s) => s.studyYearId === year?.id);
-  const daysLeft = subscription
-    ? Math.ceil((new Date(subscription.expiresAt).getTime() - NOW) / DAY_MS)
-    : null;
+  const year = resolveYear(years, searchParams.get("year"));
+  const subscription = year ? findYearSubscription(subscriptions, year.id) : undefined;
+  const daysLeft = subscription?.daysLeft ?? null;
 
   function setYear(newSlug: string) {
     const params = new URLSearchParams(searchParams);
@@ -30,5 +26,5 @@ export function useSelectedYear() {
     return year ? `${href}?year=${year.slug}` : href;
   }
 
-  return { activeYears: ACTIVE_YEARS, year, subscription, daysLeft, setYear, withYear };
+  return { activeYears: years, year, subscription, daysLeft, setYear, withYear };
 }

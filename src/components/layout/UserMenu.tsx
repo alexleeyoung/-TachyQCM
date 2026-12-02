@@ -12,23 +12,27 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { currentUser } from "@/lib/mock-data";
+import { useShellData } from "@/components/layout/DashboardShellProvider";
 
-const INITIALS = currentUser.name
-  .split(" ")
-  .map((part) => part[0])
-  .join("")
-  .slice(0, 2)
-  .toUpperCase();
+function initials(name: string) {
+  return name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
 
 export function UserMenu() {
+  const { user: currentUser } = useShellData();
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="rounded-full" aria-label="Menu utilisateur">
           <Avatar className="size-8 ring-2 ring-background">
             <AvatarFallback className="bg-brand/10 text-xs font-semibold text-brand">
-              {INITIALS}
+              {initials(currentUser.name)}
             </AvatarFallback>
           </Avatar>
         </Button>

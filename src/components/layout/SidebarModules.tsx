@@ -12,12 +12,13 @@ import {
   SidebarMenuSub,
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
+import { useShellData } from "@/components/layout/DashboardShellProvider";
 import { useSelectedYear } from "@/hooks/use-selected-year";
-import { modules } from "@/lib/mock-data";
 import { MODULE_ICON_CLASSES } from "@/lib/navigation";
 
 export function SidebarModules() {
   const { year } = useSelectedYear();
+  const { modules } = useShellData();
   const yearModules = modules.filter((m) => m.studyYearId === year?.id);
 
   return (

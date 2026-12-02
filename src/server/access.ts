@@ -1,0 +1,31 @@
+import "server-only";
+
+import { cache } from "react";
+
+import { prisma } from "@/lib/prisma";
+
+/**
+ * Study years the user can open (Business Rules → Access to a study year).
+ * - Students: years of their active subscriptions; Résidanat unlocks every year.
+ * - Admins and sub admins bypass the check (admin views come in a later feature).
+ */
+export const getAccessibleStudyYearIds = cache(async (userId: string): Promise<string[]> => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      role: true,
+      subscriptions: {
+        where: { expiresAt: { gt: new Date() } },
+        select: { studyYear: { select: { id: true, unlocksAllYears: true } } },
+      },
+    },
+  });
+  if (!user) return [];
+
+  const unlocksAll = user.role !== "USER" || user.subscriptions.some((s) => s.studyYear.unlocksAllYears);
+  if (unlocksAll) {
+    const all = await prisma.studyYear.findMany({ where: { isActive: true }, select: { id: true } });
+    return all.map((y) => y.id);
+  }
+  return [...new Set(user.subscriptions.map((s) => s.studyYear.id))];
+});
