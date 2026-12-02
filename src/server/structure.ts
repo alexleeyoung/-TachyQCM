@@ -7,9 +7,11 @@ import type { ShellModule } from "@/types/dashboard";
 
 /**
  * Cache tag of the year structure (modules, courses, published-question counts).
- * The admin content features must call `revalidateTag(STRUCTURE_CACHE_TAG)` after
- * changing modules, courses or question status; until then the sidebar can be up
- * to the `hours` profile out of date.
+ * The admin content features must expire it after changing modules, courses or
+ * question status: `updateTag(STRUCTURE_CACHE_TAG)` in Server Actions (the admin
+ * sees the change at once), `revalidateTag(STRUCTURE_CACHE_TAG, "max")` in Route
+ * Handlers (Next 16 requires the profile argument). Until then the sidebar can be
+ * up to the `hours` profile out of date.
  */
 export const STRUCTURE_CACHE_TAG = "structure";
 

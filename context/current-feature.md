@@ -1,18 +1,20 @@
 # current feature
 
-<!-- Feature name and a short description -->
+Stack-advisor fixes: three small fixes from the Next.js + Prisma stack review.
 
 ## status
 
-<!--Not Started | in progress | completed -->
+in progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Fix the `STRUCTURE_CACHE_TAG` comment in `src/server/structure.ts`: Next 16 needs `updateTag(tag)` in Server Actions and `revalidateTag(tag, "max")` in Route Handlers.
+- ~~Read the sidebar cookie and the current user in parallel (`Promise.all`) in `src/app/(student)/layout.tsx`.~~ Dropped: `await cookies()` must run first so the shell is dynamic before the temporary `getCurrentUserId()` throws in the production prerender. Left a comment in the layout; revisit with Auth.js.
+- Add `.gitattributes` so `*.sql` and `*.toml` keep LF line endings (no more `migration_lock.toml` showing as modified on Windows).
 
 ## Notes
 
-<!-- any extra notes-->
+- No behavior change; the dashboard shows the same data.
 
 ## History
 

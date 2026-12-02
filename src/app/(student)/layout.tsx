@@ -23,6 +23,8 @@ export default function StudentLayout({ children }: LayoutProps<"/">) {
 // Reads the remembered collapsed/expanded state written by the shadcn sidebar,
 // then the user's shell data (per request: the cookie read makes it dynamic).
 async function StudentShell({ children }: { children: ReactNode }) {
+  // Keep cookies() first: it marks the shell dynamic before getCurrentUserId()
+  // runs, which throws during the production prerender until Auth.js exists.
   const cookieStore = await cookies();
   const defaultOpen = cookieStore.get(SIDEBAR_COOKIE)?.value !== "false";
   const shell = await getShellData(await getCurrentUserId());
