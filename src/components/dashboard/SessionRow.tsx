@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { SessionTypeIcons } from "@/components/dashboard/SessionTypeIcons";
+import { LinkPendingIcon, LinkPendingLabel } from "@/components/shared/LinkPending";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import { formatRelative } from "@/lib/format";
 import { getDominantType } from "@/lib/question-types";
@@ -81,12 +82,17 @@ export function SessionRow({ session, now }: SessionRowProps) {
       </div>
       {isLocked ? (
         <Button variant="outline" size="sm" asChild className="ml-13 self-start rounded-xl sm:ml-0 sm:self-auto">
-          <Link href="/subscription">Renouveler</Link>
+          <Link href="/subscription">
+            <LinkPendingLabel>Renouveler</LinkPendingLabel>
+          </Link>
         </Button>
       ) : (
         <Button size="sm" asChild className="ml-13 self-start rounded-xl sm:ml-0 sm:self-auto">
           <Link href={`/sessions/${id}`}>
-            <Play /> Reprendre
+            <LinkPendingIcon>
+              <Play />
+            </LinkPendingIcon>{" "}
+            Reprendre
           </Link>
         </Button>
       )}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, FileText, ListChecks, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { cn } from "@/lib/utils";
 
 interface SessionAction {
@@ -62,7 +63,10 @@ export function NewSessionCards() {
           </div>
           <Button asChild size="lg" className="w-full rounded-xl sm:w-fit sm:self-end">
             <Link href={action.href}>
-              {action.cta} <ArrowRight />
+              {action.cta}{" "}
+              <LinkPendingIcon>
+                <ArrowRight />
+              </LinkPendingIcon>
             </Link>
           </Button>
         </Card>

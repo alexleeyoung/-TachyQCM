@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LinkPendingLabel } from "@/components/shared/LinkPending";
 import { cn } from "@/lib/utils";
 import type { WeakCourse } from "@/types/dashboard";
 
@@ -59,7 +60,9 @@ function WeakCourseRow({ course }: { course: WeakCourse }) {
         />
       </div>
       <Button variant="outline" size="sm" asChild className="rounded-xl">
-        <Link href={`/sessions/new/qcm?course=${course.courseId}`}>S&apos;entraîner</Link>
+        <Link href={`/sessions/new/qcm?course=${course.courseId}`}>
+          <LinkPendingLabel>S&apos;entraîner</LinkPendingLabel>
+        </Link>
       </Button>
     </li>
   );
@@ -67,7 +70,8 @@ function WeakCourseRow({ course }: { course: WeakCourse }) {
 
 export function WeakestCoursesSkeleton() {
   return (
-    <Card>
+    <Card aria-busy="true">
+      <span className="sr-only">Chargement des cours à retravailler…</span>
       <CardHeader>
         <Skeleton className="h-5 w-44" />
         <Skeleton className="h-4 w-64" />

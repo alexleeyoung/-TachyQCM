@@ -1,18 +1,30 @@
-# current feature
+# Current Feature: Loading States
 
-<!-- Feature name and a short description -->
+Whenever the app waits, the student sees it right away: skeletons for pages and sections, a spinner inside the button or link that waits, and the current content kept (dimmed) while switching year. Fast actions show no loader at all (spec: @context/features/loading-states-spec.md).
 
 ## status
 
-<!--Not Started | in progress | completed -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **Shared pieces** in `src/components/shared/`: `Spinner` (Lucide `LoaderCircle`, no spin with reduced motion) and `PendingLinkIndicator` (client, `useLinkStatus()` inside a `<Link>`, fixed size, opacity toggle after ~150 ms, icon-replacing variant).
+- **`Button` `loading` prop**: disabled, `aria-busy`, spinner in place of the leading icon, same width, ignores extra clicks; plus a `SubmitButton` using `useFormStatus()` for the coming forms.
+- **Route skeleton**: `src/app/(student)/dashboard/loading.tsx` with the same skeleton as the page's current fallbacks.
+- **Shell skeleton**: replace the empty `ShellFallback` with a real skeleton of the top bar, sidebar (5 nav rows, modules, subscription block; icons only when collapsed), bottom nav (< 768px) and the dashboard skeleton in the main area.
+- **Pending spinners** on the dashboard CTAs (`Créer une session`, `Choisir un examen`, `Reprendre`, `S'entraîner`, `Renouveler`, `Activer un code`), sidebar nav + "Mes sessions" sub-items, sidebar courses, bottom nav items and session rows; the clicked item gets `aria-busy`.
+- **Year switcher**: switch inside `startTransition`; while pending, a spinner in the switcher and the main content dimmed (`opacity-60`, `pointer-events-none`, delayed ~150 ms), then everything updates at once.
+- **Accessibility**: one polite `role="status"` live region announcing "Chargement…" for pending navigation / year switch; skeleton containers `aria-busy` with an `sr-only` label; all motion respects `prefers-reduced-motion`.
+- Acceptance checks from the spec pass (Slow 4G: no layout jump, spinner within ~150 ms, no flash on prefetched links; reduced motion; screen reader; light/dark at 375 / 768 / 1280px). `npm run lint` and `npm run build` pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- Keep the current design: reuse the existing `Skeleton` (shimmer) and tokens; no new dependency.
+- Almost every "button" is a `<Link>`; `useLinkStatus` only shows when navigation actually waits (target not prefetched, dynamic without `loading.tsx`), which is the intended "no flicker" behavior.
+- Check the Next 16 docs in `node_modules/next/dist/docs/` (`use-link-status.md`, `loading.md`, Cache Components) before adding `loading.tsx` under `cacheComponents`.
+- No forms or Server Actions exist yet: `Button loading` / `SubmitButton` are checked on a temporary test button, removed before commit.
+- Rule for later: every new student page ships a `loading.tsx` and per-section `<Suspense>` skeletons.
+- Out of scope: global top progress bar, optimistic UI in the session player.
 
 ## History
 

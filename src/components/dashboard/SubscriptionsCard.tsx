@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { formatDate } from "@/lib/format";
 import type { ActiveSubscription } from "@/types/dashboard";
 
@@ -42,7 +43,10 @@ export function SubscriptionsCard({ subscriptions }: { subscriptions: ActiveSubs
         )}
         <Button variant="outline" className="w-full rounded-xl" asChild>
           <Link href="/subscription">
-            <KeyRound /> Activer un code
+            <LinkPendingIcon>
+              <KeyRound />
+            </LinkPendingIcon>{" "}
+            Activer un code
           </Link>
         </Button>
       </CardContent>
@@ -52,7 +56,8 @@ export function SubscriptionsCard({ subscriptions }: { subscriptions: ActiveSubs
 
 export function SubscriptionsCardSkeleton() {
   return (
-    <Card>
+    <Card aria-busy="true">
+      <span className="sr-only">Chargement des abonnements…</span>
       <CardHeader>
         <Skeleton className="h-5 w-40" />
       </CardHeader>

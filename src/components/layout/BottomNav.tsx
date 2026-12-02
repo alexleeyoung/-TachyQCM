@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { useSelectedYear } from "@/hooks/use-selected-year";
 import { BOTTOM_NAV, isActivePath } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,9 @@ export function BottomNav() {
                   active && "font-semibold text-primary",
                 )}
               >
-                <item.icon className="size-5" aria-hidden="true" />
+                <LinkPendingIcon className="size-5">
+                  <item.icon className="size-5" aria-hidden="true" />
+                </LinkPendingIcon>
                 {item.label}
               </Link>
             </li>

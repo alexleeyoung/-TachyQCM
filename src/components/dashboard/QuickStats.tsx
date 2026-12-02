@@ -51,7 +51,8 @@ export function QuickStats({ stats }: { stats: DashboardStats }) {
 
 export function QuickStatsSkeleton() {
   return (
-    <div className={GRID}>
+    <div className={GRID} aria-busy="true">
+      <span className="sr-only">Chargement des statistiques…</span>
       {[0, 1, 2, 3].map((i) => (
         <Skeleton key={i} className="h-28 rounded-2xl" />
       ))}

@@ -1,11 +1,12 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { connection } from "next/server";
-import { ContinueSessions, ContinueSessionsSkeleton } from "@/components/dashboard/ContinueSessions";
+import { ContinueSessions } from "@/components/dashboard/ContinueSessions";
+import { BodyColumns, DashboardBodySkeleton, DashboardPageFrame } from "@/components/dashboard/DashboardLayout";
 import { Greeting, GreetingSkeleton } from "@/components/dashboard/Greeting";
 import { NewSessionCards } from "@/components/dashboard/NewSessionCards";
-import { QuickStats, QuickStatsSkeleton } from "@/components/dashboard/QuickStats";
-import { SubscriptionsCard, SubscriptionsCardSkeleton } from "@/components/dashboard/SubscriptionsCard";
-import { WeakestCourses, WeakestCoursesSkeleton } from "@/components/dashboard/WeakestCourses";
+import { QuickStats } from "@/components/dashboard/QuickStats";
+import { SubscriptionsCard } from "@/components/dashboard/SubscriptionsCard";
+import { WeakestCourses } from "@/components/dashboard/WeakestCourses";
 import { NoActiveYearCard } from "@/components/dashboard/NoActiveYearCard";
 import { resolveYear } from "@/lib/years";
 import { getAccessibleStudyYearIds } from "@/server/access";
@@ -16,7 +17,7 @@ type SearchParams = PageProps<"/dashboard">["searchParams"];
 
 export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 md:space-y-8">
+    <DashboardPageFrame>
       <Suspense fallback={<GreetingSkeleton />}>
         <DashboardGreeting searchParams={searchParams} />
       </Suspense>
@@ -24,7 +25,7 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
       <Suspense fallback={<DashboardBodySkeleton />}>
         <DashboardBody searchParams={searchParams} />
       </Suspense>
-    </div>
+    </DashboardPageFrame>
   );
 }
 
@@ -72,35 +73,3 @@ async function DashboardBody({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
-function DashboardBodySkeleton() {
-  return (
-    <BodyColumns
-      main={
-        <>
-          <ContinueSessionsSkeleton />
-          <WeakestCoursesSkeleton />
-        </>
-      }
-      side={
-        <>
-          <QuickStatsSkeleton />
-          <SubscriptionsCardSkeleton />
-        </>
-      }
-    />
-  );
-}
-
-// Two columns from 1280px (main + narrower right column), one column below.
-function BodyColumns({ main, side }: { main: ReactNode; side: ReactNode }) {
-  return (
-    <div className="grid gap-6 md:gap-8 xl:grid-cols-[minmax(0,1fr)_21rem]">
-      <div className="min-w-0 space-y-6 motion-safe:animate-rise-in motion-safe:[animation-delay:120ms] md:space-y-8">
-        {main}
-      </div>
-      <div className="space-y-6 motion-safe:animate-rise-in motion-safe:[animation-delay:180ms] md:space-y-8">
-        {side}
-      </div>
-    </div>
-  );
-}

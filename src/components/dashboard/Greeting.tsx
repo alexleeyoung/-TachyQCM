@@ -24,7 +24,8 @@ export function Greeting({ firstName, yearName, now }: GreetingProps) {
 
 export function GreetingSkeleton() {
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" aria-busy="true">
+      <span className="sr-only">Chargement de l&apos;accueil…</span>
       <Skeleton className="h-3 w-36" />
       <Skeleton className="h-9 w-56" />
       <Skeleton className="h-5 w-64" />

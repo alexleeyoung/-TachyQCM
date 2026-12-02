@@ -11,7 +11,9 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useSelectedYear } from "@/hooks/use-selected-year";
+import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { MAIN_NAV, isActivePath } from "@/lib/navigation";
+import { cn } from "@/lib/utils";
 import { SidebarNavSubmenu } from "./SidebarNavSubmenu";
 
 export function SidebarNav() {
@@ -49,7 +51,9 @@ export function SidebarNav() {
                     aria-current={active ? "page" : undefined}
                     onClick={() => setOpenMobile(false)}
                   >
-                    <item.icon className={item.iconClass} />
+                    <LinkPendingIcon className="size-4">
+                      <item.icon className={cn("size-4", item.iconClass)} />
+                    </LinkPendingIcon>
                     <span>{item.label}</span>
                   </Link>
                 </SidebarMenuButton>

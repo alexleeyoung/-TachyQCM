@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { LinkPendingLabel } from "@/components/shared/LinkPending";
 import { useSelectedYear } from "@/hooks/use-selected-year";
 import { formatDate } from "@/lib/format";
 
@@ -30,7 +31,7 @@ export function SubscriptionStatus() {
             href={withYear("/subscription")}
             className="rounded-sm font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
-            Renouveler
+            <LinkPendingLabel>Renouveler</LinkPendingLabel>
           </Link>
         </div>
       )}

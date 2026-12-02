@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SessionRow } from "@/components/dashboard/SessionRow";
+import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import type { ContinueSession } from "@/types/dashboard";
 
 interface ContinueSessionsProps {
@@ -20,7 +21,10 @@ export function ContinueSessions({ sessions, now }: ContinueSessionsProps) {
         <CardAction>
           <Button variant="ghost" size="sm" asChild className="rounded-xl text-muted-foreground hover:text-foreground">
             <Link href="/sessions">
-              Tout voir <ArrowRight />
+              Tout voir{" "}
+              <LinkPendingIcon>
+                <ArrowRight />
+              </LinkPendingIcon>
             </Link>
           </Button>
         </CardAction>
@@ -52,7 +56,10 @@ function EmptySessions() {
       </p>
       <Button asChild size="sm" className="mt-2 rounded-xl">
         <Link href="/sessions/new/qcm">
-          <Plus /> Créer ma première session
+          <LinkPendingIcon>
+            <Plus />
+          </LinkPendingIcon>{" "}
+          Créer ma première session
         </Link>
       </Button>
     </div>
@@ -61,7 +68,8 @@ function EmptySessions() {
 
 export function ContinueSessionsSkeleton() {
   return (
-    <Card>
+    <Card aria-busy="true">
+      <span className="sr-only">Chargement des sessions…</span>
       <CardHeader>
         <Skeleton className="h-5 w-48" />
         <Skeleton className="h-4 w-32" />

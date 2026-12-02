@@ -18,7 +18,9 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { isActivePath, type NavItem } from "@/lib/navigation";
+import { cn } from "@/lib/utils";
 
 interface SidebarNavSubmenuProps {
   item: NavItem;
@@ -50,7 +52,9 @@ export function SidebarNavSubmenu({ item, items, pathname, withYear }: SidebarNa
             {items.map((child) => (
               <DropdownMenuItem key={child.href} asChild className="rounded-lg">
                 <Link href={withYear(child.href)}>
-                  <child.icon className={child.iconClass} />
+                  <LinkPendingIcon className="size-4">
+                    <child.icon className={cn("size-4", child.iconClass)} />
+                  </LinkPendingIcon>
                   {child.label}
                 </Link>
               </DropdownMenuItem>
@@ -83,7 +87,9 @@ export function SidebarNavSubmenu({ item, items, pathname, withYear }: SidebarNa
                       aria-current={childActive ? "page" : undefined}
                       onClick={() => setOpenMobile(false)}
                     >
-                      <child.icon className={child.iconClass} />
+                      <LinkPendingIcon className="size-4">
+                        <child.icon className={cn("size-4", child.iconClass)} />
+                      </LinkPendingIcon>
                       <span>{child.label}</span>
                     </Link>
                   </SidebarMenuSubButton>
