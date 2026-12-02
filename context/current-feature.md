@@ -1,31 +1,18 @@
 # current feature
 
-**Database Setup: Prisma 7 + Neon PostgreSQL**. Set up Prisma ORM with a serverless Neon PostgreSQL database and create the initial schema (spec: @context/features/database-spec.md).
+<!-- Feature name and a short description -->
 
 ## status
 
-in progress
+<!--Not Started | in progress | completed -->
 
 ## Goals
 
-- Use Neon PostgreSQL (serverless): pooled `DATABASE_URL` at runtime, direct `DIRECT_URL` for the Prisma CLI and migrations
-- Use **Prisma 7**: `prisma-client` generator with a required `output` (`src/generated/prisma`, git-ignored), no `url` in the datasource block, connection in `prisma.config.ts`, `@prisma/adapter-neon` at runtime
-- Create the initial schema from the data models in @context/medecine-overview.md (it will evolve)
-- Include the Auth.js models (`Account`, `VerificationToken`; JWT strategy, so no `Session` table unless needed)
-- Add the indexes and cascade / restrict / set-null deletes from the overview's deletion rules
-- Add the hand-written constraints to the first migration (`--create-only`, edit, then apply): subscription source/date checks, exam-year range check, option label check, `pg_trgm` extension and statement trigram index
-- Prisma client singleton in `src/lib/prisma.ts`
-- Seed study years and sources (`prisma/seed.ts`)
-- Add `.env.example` with `DATABASE_URL` and `DIRECT_URL`
+<!-- Goals and requirements -->
 
 ## Notes
 
-- `DATABASE_URL` points to the Neon **development** branch; a separate **production** branch is used later.
-- **Always create migrations** (`prisma migrate dev`); never `prisma db push` unless explicitly asked.
-- Prisma 7 has breaking changes: read the upgrade guide (https://www.prisma.io/docs/orm/more/upgrade-guides/upgrading-versions/upgrading-to-prisma-7) and the quickstart (https://www.prisma.io/docs/getting-started/prisma-orm/quickstart/prisma-postgres) before implementing.
-- Keep only one Prisma config file (`prisma.config.ts`; recent releases may scaffold `prisma7.config.ts`).
-- Soft delete for questions uses a Prisma Client extension (`$use` middleware was removed in Prisma 7).
-- Follow the database standards in @context/coding-standards.md (`prisma migrate status` before committing).
+<!-- any extra notes-->
 
 ## History
 
@@ -35,3 +22,4 @@ in progress
 - **2026-12-02 – Dashboard UI Phase 2 (completed)**: Navigation for the student dashboard (spec: @context/features/dashboard-phase-2-spec.md). Sidebar collapsible to icons (state remembered via the `sidebar_state` cookie, read inside `<Suspense>` for Cache Components), with tooltips when collapsed. It holds the main nav (Tableau de bord, Mes sessions, Favoris, Statistiques, Abonnement), the selected year's modules expanding to their courses in a `scroll-area`, and a subscription status block with a warning badge and "Renouveler" link under 30 days. Top bar: heartbeat-and-check logo, year switcher (active years only, stored in `?year=`), light/dark/system theme toggle, and user menu. Below 1024px the sidebar is a sheet drawer (breakpoint moved from 768px in `use-mobile.ts` and `sidebar.tsx`). Below 768px there is a fixed bottom nav with iOS safe-area insets (`viewportFit: "cover"`). The shell moved to `(student)/layout.tsx`. New `useSelectedYear` hook and `src/lib/navigation.ts`; added the shadcn `collapsible` component. The 4ème année mock subscription expires on 2026-12-20 to show the warning. Links to `/sessions`, `/favorites`, `/statistics`, `/subscription` and `/settings` 404 until those pages exist.
 - **2026-12-02 – Dashboard UI Phase 3 (completed)**: Dashboard content (spec: @context/features/dashboard-phase-3-spec.md). Greeting ("Bonjour {prénom} 👋"), two new-session cards (QCM / examen) in the static shell so they show instantly, "Reprendre mes sessions" (mode badge, progress "34/80", relative French date, "Reprendre"; locked sessions from expired years show a lock and "Renouveler"), quick stats (questions répondues, taux de réussite global, sessions terminées, série de jours), "Cours à retravailler" (5 lowest, ≥ 10 answers, red/orange/green bars, "S'entraîner"), and "Mes abonnements" ("Activer un code"). Every section has a skeleton and empty state; `MOCK_EMPTY_STATE` in `mock-data.ts` toggles empty states. Two columns from 1280px. Components in `src/components/dashboard/` take props; `src/lib/mock-dashboard.ts` derives data per `?year=` and is what real queries will replace. Added `src/lib/format.ts` and `src/types/dashboard.ts`; shadcn `Progress` now passes `value` to Radix. Fix: `await connection()` before `Date.now()` so Cache Components renders the dashboard data per request. Streak is mock-only (no Prisma field yet). Added the redesign spec @context/features/dashboard-redesign-spec.md for the next feature.
 - **2026-12-02 – Dashboard UI Redesign (completed)**: Design-only redesign of `/dashboard` and its shell (spec: @context/features/dashboard-redesign-spec.md); every element, text and behavior from phases 1–3 kept. New tokens in `globals.css`: warm tinted background in light and dark, cards one step lighter with hairline borders, `--radius` 0.75rem, `shadow-card` / `shadow-card-hover` (light only), `eyebrow` utility, `animate-rise-in` (staggered section entrance, `motion-safe:` only) and `animate-shimmer` for skeletons. Red stays the accent (no decision made); all accents go through `--primary`, `--ring` and `--sidebar-accent*`, so switching to teal is a token-only change. Restyled shadcn `card` (rounded-2xl, border, soft shadow), `badge` (rounded-md) and `skeleton` (shimmer). Shell: blurred top bar, logo in a tinted chip, card-style year switcher, active nav as a soft pill, colored sidebar nav icons (blue, purple, orange, green, pink) and module icons cycling the same palette. Dashboard: date eyebrow on the greeting (`Greeting` gets a new `now` prop, `formatLongDate` in `format.ts`), tinted hero new-session cards, mode icon tiles on session rows (lock tile when locked), stat icon chips, colored dots on weak courses, tiled subscriptions. No optional suggestions from the spec were built (none approved). The mobile bottom nav keeps uncolored icons.
+- **2026-12-02 – Database Setup: Prisma 7 + Neon PostgreSQL (completed)**: Prisma ORM on a serverless Neon database (spec: @context/features/database-spec.md). Prisma 7.10 pinned to `@7` (`latest` points to a Prisma 8 prerelease) with `@prisma/adapter-neon`; `prisma.config.ts` loads `.env.local` / `.env` itself and gives the CLI the direct `DIRECT_URL`, while the runtime client in `src/lib/prisma.ts` (`server-only`, singleton) uses the pooled `DATABASE_URL`. The `prisma-client` generator outputs to `src/generated/prisma` (git-ignored, `prisma generate` on `postinstall`). Schema from @context/medecine-overview.md with snake_case columns via `@map` (so the overview's raw SQL matches), extra indexes on foreign keys, and the overview's delete rules; Auth.js `Account` and `VerificationToken` only (JWT strategy, no `Session` table). Init migration `20261202085223_init` adds by hand `CREATE EXTENSION pg_trgm` and 4 check constraints (subscription source, subscription dates, exam-year range, option labels A–E); the question-statement trigram index is declared in the schema (`type: Gin`) so later migrations don't drop it. `prisma/seed.ts` upserts 7 study years and 10 sources. `script/test-db.ts` (`npx tsx script/test-db.ts`) checks connection, migrations, seed data and constraints, and tests writes, cascade deletes and constraint rejections inside rolled-back transactions. `.env.example` added (`.gitignore` now allows it). The overview's schema section does not yet show the `@map` names or the trigram index. The first test run had one unexplained foreign-key failure on a nested question + options create, which never reproduced in 5 later runs.
