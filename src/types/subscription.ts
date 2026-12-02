@@ -34,6 +34,7 @@ export type ProofStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface ProofRequest {
   id: string;
+  studyYearId: string;
   yearName: string;
   amountDzd: number;
   status: ProofStatus;

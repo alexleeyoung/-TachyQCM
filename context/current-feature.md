@@ -1,18 +1,39 @@
-# Current Feature
+# Current Feature: Subscription Page Redesign
 
-<!-- Feature name and a short description -->
+Visual redesign of `/subscription` and its payment drawer: modern, lively cards with more icons, a full-height drawer with sticky header and footer and no horizontal scroll, built with shadcn components; the "N° de transaction" field is removed (spec: @context/features/subscription-redesign-spec.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Remove the transaction number: field in `ReceiptUploadForm`, `reference` in `receiptFormSchema` and `submitProofAction`, `submitPaymentProof` writes `null`; update the receipt-form tests. DB column stays (no migration); the duplicate warning relies on the image hash.
+- Add shadcn `drawer`, `input-otp`, `radio-group`, `empty`, `item`, `field` (check the docs with Context7 first).
+- Header hero card: eyebrow "ABONNEMENT", title, stat chips with icons (active years, next expiry amber under 30 days, email status).
+- "J'ai un code": icon chip, InputOTP with 10 slots grouped 2-4-4, uppercase alphanumeric, pasting a full code (with or without dashes) fills it; inline success with a check animation; locked look when the email isn't verified.
+- "Mes abonnements": one card per year (1 / 2 columns) with an SVG progress ring of days left, status badge and source chip with icons, renewal timeline (current period + striped renewal), Résidanat glow, "Renouveler" link; shadcn Empty state with "J'ai un code" / "Voir les années".
+- "Acheter une année": offer cards with a tinted top band and icon chip per year (Résidanat gold), large price "/ an", feature list with check icons, status line with icons, "Acheter" / "Renouveler" button; shadcn Empty state when there are no years.
+- "Mes demandes": shadcn Item rows with a status icon tile, a 3-step status track, rejection reason callout and "Renvoyer un reçu" opening the drawer for that year.
+- Payment drawer: shadcn Drawer full height (`100dvh`, drag handle, safe area) below 768px, right Sheet full height `sm:max-w-lg` above; shared content; sticky header (year, price, renewal end, close) and sticky footer (submit); `min-w-0 overflow-x-hidden`, RIP grouped by 4, no two-column field grid.
+- Drawer content: RadioGroup of the two methods (online disabled "Bientôt"), vertical 3-step stepper (pay / photograph / send) with icons, bank-card style "Où payer" block with copy buttons and the "Exemple" badge, Field-based upload zone (camera + gallery buttons on mobile, drag & drop on desktop, preview with compressed size, change / remove), optional date and collapsible note, trust line (private photo, 24 h), submit states "Compression…" / "Envoi…", success screen with "Voir mes demandes" / "Fermer".
+- Accessibility: focus trap, labelled InputOTP and RadioGroup, text equivalents for the rings, `aria-hidden` icons, AA contrast, `motion-safe:` animations; no horizontal scroll at 320 / 375 / 768 / 1024 / 1440 px in light and dark.
+- `npm run build`, `npm run lint` and `npm test` pass; the upload still works end to end.
 
 ## Notes
 
-<!-- any extra notes-->
+- Mostly design: sections, data, rules and server code stay (see the spec's "Do not change"). Only functional change: the transaction-number field.
+- Reuse the dashboard redesign language: `shadow-card` / `shadow-card-hover`, `eyebrow`, `animate-rise-in`, icon chips, question-type palette for accents.
+- The spec's "Better ideas" are part of the design above (InputOTP, rings + timeline, success screen, camera button, photo tips, pre-filled resend, stat chips); the "later" ideas (PDF attestation, expiry reminder email) are out of scope.
+- Production now has the `subscription_receipts` migration (verified after the deploy), which supersedes the last line of the Subscription Page history entry.
+
+### Progress (implementation done, browser checks pending)
+
+- New components in `src/components/subscription/`: `SubscriptionHero`, `ProgressRing` (SVG, sized by class: no inline styles), `PurchaseProvider` (context `usePurchase().open(yearId)`, one drawer for the page: vaul `Drawer` full height below 768px, right `Sheet` `sm:max-w-lg` above, keyed by year), `PaymentDetailsCard`, `year-style.ts` (palette per year, Résidanat gold). Rewritten: `CodeRedeemCard` (InputOTP, groups 2-4-4 as flex-[2]/flex-[4] so 10 slots fit at 320px, `pasteTransformer` strips dashes), `SubscriptionList` (cards + ring + SVG renewal timeline with a stripe pattern), `YearOffers`, `ProofRequests` (Item rows + status track, "Renvoyer un reçu" opens the drawer), `ReceiptUploadForm` (whole drawer flow: RadioGroup, 3-step stepper, camera/gallery or drag & drop, compression on pick with size shown, sticky footer submit, "Compression…" / "Envoi…").
+- `ProofRequest` gets `studyYearId`; `#years` and `#requests` anchors added. `globals.css`: `caret-blink` (InputOTP caret) and `pop-in` (success checks) animations.
+- Transaction number removed (schema, action, service, tests); upload checked end to end with the real R2 bucket (reference stays null).
+- Lint, type-check, build and 72 tests pass; `/subscription` renders every redesigned section for `demo@`.
+- Intermittent "ErrorEvent" renders on the dev server: the Neon serverless driver sometimes picks the dev host address `3.142.41.151`, which times out from the owner's network (443 too). Network, not code; it hits every page (likely the earlier "/dashboard not loading").
 
 ## History
 

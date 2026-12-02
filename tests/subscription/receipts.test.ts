@@ -21,12 +21,12 @@ describe("detectImageType", () => {
 describe("receipt form", () => {
   it("accepts a receipt with only the year", () => {
     const result = receiptFormSchema.safeParse({ studyYearId: "y3" });
-    expect(result.success && result.data).toEqual({ studyYearId: "y3", reference: null, note: null, paidOn: null });
+    expect(result.success && result.data).toEqual({ studyYearId: "y3", note: null, paidOn: null });
   });
 
   it("parses the optional fields", () => {
-    const result = receiptFormSchema.safeParse({ studyYearId: "y3", reference: " 123456 ", note: "", paidOn: "2026-12-01" });
-    expect(result.success && result.data.reference).toBe("123456");
+    const result = receiptFormSchema.safeParse({ studyYearId: "y3", note: " payé à la poste ", paidOn: "2026-12-01" });
+    expect(result.success && result.data.note).toBe("payé à la poste");
     expect(result.success && result.data.paidOn?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
   });
 

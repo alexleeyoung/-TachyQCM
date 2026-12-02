@@ -139,6 +139,7 @@ export async function getSubscriptionPageData(userId: string, now: Date): Promis
     }),
     proofs: proofs.map((p) => ({
       id: p.id,
+      studyYearId: p.studyYearId,
       yearName: p.studyYear.name,
       amountDzd: p.amountDzd,
       status: p.status,

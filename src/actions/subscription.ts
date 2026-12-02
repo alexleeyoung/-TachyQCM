@@ -68,7 +68,7 @@ const PROOF_ERRORS = {
 
 export async function submitProofAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const values = { reference: text(formData, "reference"), note: text(formData, "note"), paidOn: text(formData, "paidOn") };
+  const values = { note: text(formData, "note"), paidOn: text(formData, "paidOn") };
   if (!(await allowed("payment-proof", user.id))) return { error: RATE_LIMITED, values };
 
   const parsed = receiptFormSchema.safeParse({ studyYearId: text(formData, "studyYearId"), ...values });

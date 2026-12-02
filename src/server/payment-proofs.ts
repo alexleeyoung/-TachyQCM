@@ -20,7 +20,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface ProofInput {
   studyYearId: string;
-  reference: string | null;
   note: string | null;
   paidOn: Date | null;
 }
@@ -71,7 +70,6 @@ export async function submitPaymentProof(userId: string, input: ProofInput, file
         amountDzd: year.priceDzd,
         imageKey: key,
         imageSha256: createHash("sha256").update(bytes).digest("hex"),
-        reference: input.reference,
         note: input.note,
         paidOn: input.paidOn,
       },

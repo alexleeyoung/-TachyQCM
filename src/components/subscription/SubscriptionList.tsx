@@ -1,79 +1,152 @@
-import { CalendarClock, CalendarPlus, Crown } from "lucide-react";
+import { CalendarX, CircleCheck, CircleX, CreditCard, Crown, Gift, KeyRound, Receipt, RefreshCw, TriangleAlert } from "lucide-react";
 
+import { ProgressRing } from "@/components/subscription/ProgressRing";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { formatDate } from "@/lib/format";
 import type { CoverageStatus } from "@/lib/subscriptions/renewal";
+import { cn } from "@/lib/utils";
 import type { SubscriptionYearRow } from "@/types/subscription";
 
-const STATUS_BADGE: Record<CoverageStatus, { label: string; className: string }> = {
-  active: { label: "Actif", className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
-  expiring: { label: "Expire bientôt", className: "border-qroc/30 bg-qroc/10 text-qroc" },
-  expired: { label: "Expiré", className: "border-border bg-muted text-muted-foreground" },
+const STATUS: Record<CoverageStatus, { label: string; icon: typeof CircleCheck; badge: string; ring: string }> = {
+  active: {
+    label: "Actif",
+    icon: CircleCheck,
+    badge: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+    ring: "text-emerald-500",
+  },
+  expiring: {
+    label: "Expire bientôt",
+    icon: TriangleAlert,
+    badge: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+    ring: "text-amber-500",
+  },
+  expired: { label: "Expiré", icon: CircleX, badge: "border-border bg-muted text-muted-foreground", ring: "text-muted-foreground" },
 };
 
-function elapsedPercent(row: SubscriptionYearRow, now: number): number {
+const SOURCE_ICONS: Record<string, typeof KeyRound> = {
+  Code: KeyRound,
+  Reçu: Receipt,
+  Offert: Gift,
+  "Paiement en ligne": CreditCard,
+};
+
+const DAY_MS = 86_400_000;
+
+function percentLeft(row: SubscriptionYearRow, now: number): number {
   const start = new Date(row.periodStart).getTime();
   const end = new Date(row.periodEnd).getTime();
-  if (end <= start) return 100;
-  return Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
+  if (end <= start || now >= end) return 0;
+  return ((end - now) / (end - start)) * 100;
+}
+
+/** Share of the whole coverage taken by the current period (rest = renewal), for the timeline. */
+function currentShare(row: SubscriptionYearRow, now: number): number {
+  const end = new Date(row.periodEnd).getTime();
+  const coverageEnd = new Date(row.coverageEnd).getTime();
+  const total = coverageEnd - now;
+  return total <= 0 ? 100 : Math.max(5, Math.min(95, ((end - now) / total) * 100));
+}
+
+function YearCard({ row, now }: { row: SubscriptionYearRow; now: number }) {
+  const status = STATUS[row.status];
+  const SourceIcon = SOURCE_ICONS[row.sourceLabel] ?? KeyRound;
+  const periodDaysLeft = Math.max(0, Math.ceil((new Date(row.periodEnd).getTime() - now) / DAY_MS));
+
+  return (
+    <li
+      className={cn(
+        "flex gap-4 rounded-2xl border bg-card p-4 transition-shadow md:hover:shadow-card-hover",
+        row.unlocksAllYears && row.status !== "expired" && "border-amber-400/40 shadow-[0_0_0_3px] shadow-amber-400/10",
+      )}
+    >
+      <ProgressRing
+        value={percentLeft(row, now)}
+        label={row.status === "expired" ? "—" : `${periodDaysLeft} j`}
+        srLabel={row.status === "expired" ? "Expiré" : `${periodDaysLeft} jours restants sur la période en cours`}
+        barClassName={status.ring}
+      />
+      <div className="grid min-w-0 flex-1 gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {row.unlocksAllYears && <Crown className="size-4 text-amber-500" aria-hidden="true" />}
+          <p className="font-semibold">{row.yearName}</p>
+          <Badge variant="outline" className={status.badge}>
+            <status.icon aria-hidden="true" /> {status.label}
+          </Badge>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {row.status === "expired" ? `Expiré le ${formatDate(row.coverageEnd)}` : `Jusqu'au ${formatDate(row.periodEnd)}`}
+        </p>
+        {row.unlocksAllYears && <p className="text-xs text-amber-700 dark:text-amber-400">Toutes les années incluses (1ère à 6ème)</p>}
+
+        {row.renewed && (
+          <div className="mt-1 grid gap-1">
+            {/* Current period (solid) then the renewal (striped) */}
+            <svg viewBox="0 0 100 6" preserveAspectRatio="none" className="h-1.5 w-full overflow-hidden rounded-full text-emerald-500" aria-hidden="true">
+              <defs>
+                <pattern id={`stripes-${row.studyYearId}`} width="3" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <rect width="1.5" height="6" fill="currentColor" opacity="0.55" />
+                </pattern>
+              </defs>
+              <rect width="100" height="6" className="fill-muted" />
+              <rect width="100" height="6" fill={`url(#stripes-${row.studyYearId})`} />
+              <rect width={currentShare(row, now)} height="6" fill="currentColor" />
+            </svg>
+            <p className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <RefreshCw className="size-3" aria-hidden="true" /> Renouvelé jusqu&apos;au {formatDate(row.coverageEnd)}
+            </p>
+          </div>
+        )}
+
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+            <SourceIcon className="size-3" aria-hidden="true" /> {row.sourceLabel}
+          </span>
+          {row.status !== "expired" && (
+            <a href={`#year-${row.slug}`} className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline-offset-4 hover:underline">
+              <RefreshCw className="size-3.5" aria-hidden="true" /> Renouveler
+            </a>
+          )}
+        </div>
+      </div>
+    </li>
+  );
 }
 
 export function SubscriptionList({ rows, now }: { rows: SubscriptionYearRow[]; now: number }) {
   return (
-    <Card>
+    <Card className="motion-safe:animate-rise-in">
       <CardHeader>
         <CardTitle>Mes abonnements</CardTitle>
       </CardHeader>
       <CardContent>
         {rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Tu n&apos;as pas encore d&apos;année active. Active un code ou choisis une année ci-dessous.
-          </p>
+          <Empty className="border border-dashed py-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <CalendarX />
+              </EmptyMedia>
+              <EmptyTitle>Pas encore d&apos;année active</EmptyTitle>
+              <EmptyDescription>Active un code ou choisis une année ci-dessous.</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent className="flex-row flex-wrap justify-center">
+              <Button asChild size="sm">
+                <a href="#code">
+                  <KeyRound /> J&apos;ai un code
+                </a>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <a href="#years">Voir les années</a>
+              </Button>
+            </EmptyContent>
+          </Empty>
         ) : (
-          <ul className="divide-y">
-            {rows.map((row) => {
-              const badge = STATUS_BADGE[row.status];
-              return (
-                <li key={row.studyYearId} className="grid gap-2 py-4 first:pt-0 last:pb-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {row.unlocksAllYears && <Crown className="size-4 text-amber-500" aria-hidden="true" />}
-                    <p className="font-medium">{row.yearName}</p>
-                    <Badge variant="outline" className={badge.className}>
-                      {badge.label}
-                    </Badge>
-                    <span className="text-xs text-muted-foreground">· {row.sourceLabel}</span>
-                    {row.status !== "expired" && (
-                      <a
-                        href={`#year-${row.slug}`}
-                        className="ml-auto text-sm font-semibold text-primary underline-offset-4 hover:underline"
-                      >
-                        Renouveler
-                      </a>
-                    )}
-                  </div>
-                  {row.unlocksAllYears && (
-                    <p className="text-xs text-muted-foreground">Donne accès à toutes les années (1ère à 6ème).</p>
-                  )}
-                  <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <CalendarClock className="size-4" aria-hidden="true" />
-                    {row.status === "expired"
-                      ? `Expiré le ${formatDate(row.coverageEnd)}`
-                      : `Jusqu'au ${formatDate(row.periodEnd)} · ${row.daysLeft} j restants`}
-                  </p>
-                  {row.renewed && (
-                    <p className="flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-400">
-                      <CalendarPlus className="size-4" aria-hidden="true" />
-                      Renouvelé jusqu&apos;au {formatDate(row.coverageEnd)}
-                    </p>
-                  )}
-                  {row.status !== "expired" && (
-                    <Progress value={elapsedPercent(row, now)} className="h-1.5" aria-label="Partie de l'année écoulée" />
-                  )}
-                </li>
-              );
-            })}
+          <ul className="grid gap-3 md:grid-cols-2">
+            {rows.map((row) => (
+              <YearCard key={row.studyYearId} row={row} now={now} />
+            ))}
           </ul>
         )}
       </CardContent>
