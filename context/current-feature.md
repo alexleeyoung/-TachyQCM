@@ -1,18 +1,30 @@
 # current feature
 
-<!-- Feature name and a short description -->
+**Seed Data**. Reference and demo seed scripts that fill the Neon dev database with realistic data covering every important app state (spec: @context/features/seed-spec.md).
 
 ## status
 
-<!--Not Started | in progress | completed -->
+in progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- `prisma/seed.ts`: reference data only (study years with test prices, sources), exported as `seedReference(prisma)`, idempotent, `update: {}` so admin changes are never overwritten
+- `prisma/seed-demo.ts` (`npm run seed:demo`): production guard (`NODE_ENV`, `ALLOWED_SEED_HOSTS`, refuse when empty), cleanup of marked demo data only, then reference + demo data, then a summary (row counts, logins, test codes)
+- Demo users: admin, 2 sub admins, 7 student situations (main demo, expiring, expired, Résidanat, free, device limit, Google-only) + 30 extra students; password `12345678` (bcryptjs, 12 rounds, hashed once)
+- Access: subscriptions per the spec table (respecting the `CHECK` constraints), approval codes `TQ-XXXX-XXXX` (used, unused, expired, used by deleted account), payments `seed_chk_…`, devices
+- Content: 1A, 3A, 5A and Résidanat in full (4 exams per module, ~200 accurate French questions, clinical cases, free samples, drafts, soft-deleted, images, missing explanation); 2A, 4A, 6A modules and courses only. Content in `prisma/seed-data/`
+- Sessions: 6 for `demo@` plus expired, expiring, Résidanat, free and extra-student sessions, built with the session-creation rules; answers graded with the real rules; session counters consistent
+- `UserCourseStat` computed from answers; favorites, notes, reports, audit logs
+- `script/check-seed.ts` (`npm run seed:check`) with the spec's checks; `db:reset:demo` script; `ALLOWED_SEED_HOSTS` in `.env.example`
 
 ## Notes
 
-<!-- any extra notes-->
+- Prisma 7 never seeds automatically, not even after `migrate reset`.
+- Deterministic: `faker.seed(42)` and a seeded code generator; dates relative to now with `date-fns`.
+- Never delete non-demo rows: stop with a clear message if one blocks the cleanup.
+- `src/server/sessions.ts` doesn't exist yet: the seed uses its own helper following the same rules.
+- Out of scope: wiring the UI to the database, Auth.js, schema changes.
+- `ALLOWED_SEED_HOSTS` must be added to `.env` (the dev branch host) before running the demo seed.
 
 ## History
 
