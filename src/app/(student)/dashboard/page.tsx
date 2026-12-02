@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { connection } from "next/server";
 import { ContinueSessions, ContinueSessionsSkeleton } from "@/components/dashboard/ContinueSessions";
 import { Greeting, GreetingSkeleton } from "@/components/dashboard/Greeting";
 import { NewSessionCards } from "@/components/dashboard/NewSessionCards";
@@ -23,8 +24,11 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
   );
 }
 
+// connection() marks the render as per-request, so getDashboardData can read
+// the current time (Date.now) without Cache Components trying to prerender it.
 async function readYear(searchParams: SearchParams) {
   const { year } = await searchParams;
+  await connection();
   return typeof year === "string" ? year : undefined;
 }
 
