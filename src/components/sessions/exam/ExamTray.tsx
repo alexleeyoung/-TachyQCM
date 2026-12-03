@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Clock, Eraser, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, Eraser, EyeOff, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { moduleDot } from "@/components/sessions/new/module-style";
@@ -28,11 +28,13 @@ interface ExamTrayProps {
   onRemove: (examId: string) => void;
   onMove: (examId: string, offset: -1 | 1) => void;
   onClear: () => void;
+  /** Chosen exams the catalog filters currently hide (they stay chosen). */
+  hiddenCount: number;
   className?: string;
 }
 
 /** "Mes examens": the chosen exams in session order, removable and reorderable (buttons, no drag). */
-export function ExamTray({ items, totals, onRemove, onMove, onClear, className }: ExamTrayProps) {
+export function ExamTray({ items, totals, onRemove, onMove, onClear, hiddenCount, className }: ExamTrayProps) {
   return (
     <section aria-label="Mes examens" className={cn("grid gap-3", className)}>
       <div className="flex items-center justify-between gap-2">
@@ -106,6 +108,14 @@ export function ExamTray({ items, totals, onRemove, onMove, onClear, className }
               </li>
             ))}
           </ol>
+          {hiddenCount > 0 && (
+            <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+              <EyeOff className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+              {hiddenCount > 1
+                ? `${hiddenCount} examens choisis sont masqués par les filtres.`
+                : "1 examen choisi est masqué par les filtres."}
+            </p>
+          )}
           <dl className="grid grid-cols-3 gap-2 text-center">
             <Total label="questions" value={totals.questions} />
             <Total label={totals.cases > 1 ? "cas cliniques" : "cas clinique"} value={totals.cases} />

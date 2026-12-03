@@ -13,13 +13,14 @@ import {
   type SourceKind,
 } from "@/lib/sessions/filters";
 
-type Params = Record<string, string | string[] | undefined>;
+export type Params = Record<string, string | string[] | undefined>;
 
-function first(value: string | string[] | undefined): string | undefined {
+export function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function list(value: string | string[] | undefined): string[] {
+/** Comma-separated values ("a,b,c"), trimmed, empty ones dropped. */
+export function list(value: string | string[] | undefined): string[] {
   return (first(value) ?? "").split(",").map((v) => v.trim()).filter(Boolean);
 }
 
@@ -29,7 +30,8 @@ function yearOf(value: string | string[] | undefined): number | null {
   return Number(raw);
 }
 
-function oneOf<T extends string>(allowed: readonly T[], values: string[]): T[] {
+/** The allowed values among `values`, without duplicates. */
+export function oneOf<T extends string>(allowed: readonly T[], values: string[]): T[] {
   return [...new Set(values.filter((v): v is T => (allowed as readonly string[]).includes(v)))];
 }
 

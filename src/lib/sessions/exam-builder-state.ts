@@ -1,12 +1,27 @@
 // State of the "Session par examen" builder. Pure: unit-tested.
 
 import type { Timing } from "@/lib/sessions/builder-state";
+import {
+  DEFAULT_EXAM_SORT,
+  EMPTY_EXAM_FILTERS,
+  SEARCH_MAX_LENGTH,
+  toggleExamFilter,
+  type ExamFilterKey,
+  type ExamFilterToggle,
+  type ExamFilters,
+  type ExamRelaxKey,
+  type ExamSort,
+  type ExamUrlState,
+} from "@/lib/sessions/exam-filters";
 import { MAX_SESSION_EXAMS } from "@/lib/validations/session";
 
 export interface ExamBuilderState {
   name: string;
-  /** Module chips (catalog filter only). Empty = every module. */
-  moduleIds: string[];
+  /** Catalog filters (module chips included). They never remove chosen exams. */
+  filters: ExamFilters;
+  sort: ExamSort;
+  /** Search text as typed (debounced by the page before filtering). */
+  query: string;
   /** Chosen exams, in session order. */
   examIds: string[];
   timing: Timing;
@@ -16,8 +31,15 @@ export interface ExamBuilderState {
 
 export type ExamBuilderAction =
   | { type: "name"; name: string }
-  | { type: "toggleModule"; moduleId: string }
-  | { type: "allModules" }
+  | { type: "toggleFilter"; toggle: ExamFilterToggle }
+  /** Empties one filter ("Tous" for modules, × on an active chip group). */
+  | { type: "clearFilter"; key: ExamFilterKey }
+  /** "Tout effacer": every filter and the search; the sort and the selection stay. */
+  | { type: "clearFilters" }
+  /** One-tap fix of the empty state. */
+  | { type: "relax"; key: ExamRelaxKey }
+  | { type: "query"; query: string }
+  | { type: "sort"; sort: ExamSort }
   | { type: "toggleExam"; examId: string }
   | { type: "removeExam"; examId: string }
   | { type: "moveExam"; examId: string; offset: -1 | 1 }
@@ -29,11 +51,18 @@ export type ExamBuilderAction =
 
 export const INITIAL_EXAM_BUILDER_STATE: ExamBuilderState = {
   name: "",
-  moduleIds: [],
+  filters: EMPTY_EXAM_FILTERS,
+  sort: DEFAULT_EXAM_SORT,
+  query: "",
   examIds: [],
   timing: "PRACTICE",
   timeLimit: null,
 };
+
+/** Starting state from the (already validated) URL. */
+export function initialExamBuilderState(fromUrl?: ExamUrlState): ExamBuilderState {
+  return fromUrl ? { ...INITIAL_EXAM_BUILDER_STATE, ...fromUrl } : INITIAL_EXAM_BUILDER_STATE;
+}
 
 export function isSelectionFull(examIds: string[]): boolean {
   return examIds.length >= MAX_SESSION_EXAMS;
@@ -57,16 +86,21 @@ export function examBuilderReducer(state: ExamBuilderState, action: ExamBuilderA
   switch (action.type) {
     case "name":
       return { ...state, name: action.name };
-    case "toggleModule": {
-      const { moduleIds } = state;
-      const next = moduleIds.includes(action.moduleId)
-        ? moduleIds.filter((id) => id !== action.moduleId)
-        : [...moduleIds, action.moduleId];
-      // Exams already chosen stay chosen (E1): the chips only filter the catalog
-      return { ...state, moduleIds: next };
-    }
-    case "allModules":
-      return { ...state, moduleIds: [] };
+    // Exams already chosen stay chosen (E1): filters only narrow the catalog
+    case "toggleFilter":
+      return { ...state, filters: toggleExamFilter(state.filters, action.toggle) };
+    case "clearFilter":
+      return { ...state, filters: { ...state.filters, [action.key]: [] } };
+    case "clearFilters":
+      return { ...state, filters: EMPTY_EXAM_FILTERS, query: "" };
+    case "relax":
+      return action.key === "search"
+        ? { ...state, query: "" }
+        : { ...state, filters: { ...state.filters, [action.key]: [] } };
+    case "query":
+      return { ...state, query: action.query.slice(0, SEARCH_MAX_LENGTH) };
+    case "sort":
+      return { ...state, sort: action.sort };
     case "toggleExam":
       return { ...state, examIds: toggleExam(state.examIds, action.examId), timeLimit: null };
     case "removeExam":

@@ -9,6 +9,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { ExamBuilderBodySkeleton } from "@/components/sessions/exam/ExamBuilderSkeleton";
 import { ExamSessionBuilder } from "@/components/sessions/exam/ExamSessionBuilder";
 import { BuilderFrame, BuilderHeader } from "@/components/sessions/new/BuilderLayout";
+import { catalogIds, examStateFromParams } from "@/lib/sessions/exam-filters";
 import { resolveYear } from "@/lib/years";
 import { requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
@@ -38,16 +39,16 @@ async function loadYear(searchParams: SearchParams) {
   const [params, user] = await Promise.all([searchParams, requireUser()]);
   const shell = await getShellData(user.id);
   const slug = typeof params.year === "string" ? params.year : undefined;
-  return resolveYear(shell.years, slug) ?? null;
+  return { params, year: resolveYear(shell.years, slug) ?? null };
 }
 
 async function Header({ searchParams }: { searchParams: SearchParams }) {
-  const year = await loadYear(searchParams);
+  const { year } = await loadYear(searchParams);
   return <BuilderHeader variant="exam" yearName={year?.name} />;
 }
 
 async function Builder({ searchParams }: { searchParams: SearchParams }) {
-  const year = await loadYear(searchParams);
+  const { params, year } = await loadYear(searchParams);
   if (!year) return <NoActiveYearCard />;
 
   // Both cached per year and shared by every student (STRUCTURE_CACHE_TAG)
@@ -59,8 +60,13 @@ async function Builder({ searchParams }: { searchParams: SearchParams }) {
     withExams.has(m.id) ? [{ id: m.id, name: m.name, index, courses: m.courses.map((c) => ({ id: c.id, name: c.name })) }] : [],
   );
 
+  // The URL is only a request: ids and values outside this year's catalog are dropped
+  const initial = examStateFromParams(params, catalogIds(exams));
+
   // A new year (top-bar switcher) remounts the builder with a fresh state
-  return <ExamSessionBuilder key={year.id} yearId={year.id} modules={modules} exams={exams} />;
+  return (
+    <ExamSessionBuilder key={year.id} yearId={year.id} yearSlug={year.slug} modules={modules} exams={exams} initial={initial} />
+  );
 }
 
 function NoExams({ yearSlug }: { yearSlug: string }) {

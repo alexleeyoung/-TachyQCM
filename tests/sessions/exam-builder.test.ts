@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   INITIAL_EXAM_BUILDER_STATE,
   examBuilderReducer,
+  initialExamBuilderState,
   isSelectionFull,
   type ExamBuilderAction,
   type ExamBuilderState,
@@ -69,19 +70,61 @@ describe("exam builder: clear and undo", () => {
   });
 });
 
-describe("exam builder: modules", () => {
+const toggleModule = (value: string): ExamBuilderAction => ({ type: "toggleFilter", toggle: { key: "moduleIds", value } });
+
+describe("exam builder: filters", () => {
   it("keeps chosen exams when their module chip is unselected", () => {
-    const s = run([{ type: "toggleModule", moduleId: "cardio" }, ...pick("a"), { type: "toggleModule", moduleId: "cardio" }]);
-    expect(s.moduleIds).toEqual([]);
+    const s = run([toggleModule("cardio"), ...pick("a"), toggleModule("cardio")]);
+    expect(s.filters.moduleIds).toEqual([]);
     expect(s.examIds).toEqual(["a"]);
   });
 
-  it("'Tous' clears the module filter", () => {
+  it("'Tous' clears the module filter only", () => {
     const s = run([
-      { type: "toggleModule", moduleId: "cardio" },
-      { type: "toggleModule", moduleId: "pneumo" },
-      { type: "allModules" },
+      toggleModule("cardio"),
+      toggleModule("pneumo"),
+      { type: "toggleFilter", toggle: { key: "years", value: 2024 } },
+      { type: "clearFilter", key: "moduleIds" },
     ]);
-    expect(s.moduleIds).toEqual([]);
+    expect(s.filters.moduleIds).toEqual([]);
+    expect(s.filters.years).toEqual([2024]);
+  });
+
+  it("'Tout effacer' clears filters and search but keeps the sort and the selection", () => {
+    const s = run([
+      ...pick("a"),
+      toggleModule("cardio"),
+      { type: "toggleFilter", toggle: { key: "periods", value: "P2" } },
+      { type: "query", query: "oran" },
+      { type: "sort", sort: "oldest" },
+      { type: "clearFilters" },
+    ]);
+    expect(s.filters).toEqual(INITIAL_EXAM_BUILDER_STATE.filters);
+    expect(s.query).toBe("");
+    expect(s.sort).toBe("oldest");
+    expect(s.examIds).toEqual(["a"]);
+  });
+
+  it("a one-tap fix removes one filter, or the search", () => {
+    const base = run([
+      { type: "toggleFilter", toggle: { key: "periods", value: "P2" } },
+      { type: "toggleFilter", toggle: { key: "sourceKinds", value: "INTERNAT" } },
+      { type: "query", query: "oran" },
+    ]);
+    const noPeriod = run([{ type: "relax", key: "periods" }], base);
+    expect(noPeriod.filters.periods).toEqual([]);
+    expect(noPeriod.filters.sourceKinds).toEqual(["INTERNAT"]);
+    expect(noPeriod.query).toBe("oran");
+    expect(run([{ type: "relax", key: "search" }], base).query).toBe("");
+  });
+
+  it("starts from the URL state", () => {
+    const s = initialExamBuilderState({
+      filters: { ...INITIAL_EXAM_BUILDER_STATE.filters, years: [2023] },
+      sort: "period",
+      query: "rattrapage",
+      examIds: ["x"],
+    });
+    expect(s).toMatchObject({ sort: "period", query: "rattrapage", examIds: ["x"], timing: "PRACTICE", name: "" });
   });
 });

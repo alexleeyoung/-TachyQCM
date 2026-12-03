@@ -5,7 +5,10 @@ import { ChevronDown, Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Highlight } from "@/components/sessions/exam/Highlight";
 import { TypeBar } from "@/components/sessions/new/TypeBar";
+import { moduleDot } from "@/components/sessions/new/module-style";
+import { normalizeSearch } from "@/lib/sessions/exam-filters";
 import { estimateExamMinutes, examLabel, periodLabel, type CatalogExam } from "@/lib/sessions/exams";
 import { SOURCE_KIND_LABELS, formatDuration } from "@/lib/sessions/filters";
 import { plural } from "@/lib/format";
@@ -20,13 +23,19 @@ interface ExamCardProps {
   order: number | null;
   /** The tray is full and this exam isn't in it. */
   disabled: boolean;
+  /** Flat grid (not grouped by module): the card shows its module. */
+  showModule: boolean;
+  /** Normalized search words to highlight. */
+  terms: string[];
   onToggle: (examId: string) => void;
 }
 
 /** One past exam. The whole card toggles it; "Contenu" opens the courses it covers. */
-export function ExamCard({ exam, module, order, disabled, onToggle }: ExamCardProps) {
+export function ExamCard({ exam, module, order, disabled, showModule, terms, onToggle }: ExamCardProps) {
   const selected = order !== null;
   const courses = module.courses.filter((c) => exam.courseIds.includes(c.id));
+  // Searched courses are hidden in "Contenu": show why the card matched
+  const matchedCourses = terms.length > 0 ? courses.filter((c) => terms.some((t) => normalizeSearch(c.name).includes(t))) : [];
   const minutes = estimateExamMinutes([exam]);
 
   const toggle = (
@@ -43,9 +52,11 @@ export function ExamCard({ exam, module, order, disabled, onToggle }: ExamCardPr
     >
       <span className="flex items-start justify-between gap-3">
         <span className="flex items-baseline gap-2">
-          <span className="text-2xl font-semibold tracking-tight tabular-nums">{exam.examYear}</span>
+          <span className="text-2xl font-semibold tracking-tight tabular-nums">
+            <Highlight text={String(exam.examYear)} terms={terms} />
+          </span>
           <Badge variant="secondary" className="font-semibold">
-            {periodLabel(exam.period)}
+            <Highlight text={periodLabel(exam.period)} terms={terms} />
           </Badge>
         </span>
         <span
@@ -59,12 +70,35 @@ export function ExamCard({ exam, module, order, disabled, onToggle }: ExamCardPr
         </span>
       </span>
 
+      {showModule && (
+        <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <span className={cn("size-2 shrink-0 rounded-full", moduleDot(module.index))} aria-hidden="true" />
+          <span className="truncate">
+            <Highlight text={module.name} terms={terms} />
+          </span>
+        </span>
+      )}
+
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="truncate font-medium">{exam.source.name}</span>
+        <span className="truncate font-medium">
+          <Highlight text={exam.source.name} terms={terms} />
+        </span>
         <span className="rounded-md bg-muted px-1.5 py-0.5 text-[0.7rem] font-medium text-muted-foreground uppercase">
-          {SOURCE_KIND_LABELS[exam.source.kind]}
+          <Highlight text={SOURCE_KIND_LABELS[exam.source.kind]} terms={terms} />
         </span>
       </span>
+
+      {matchedCourses.length > 0 && (
+        <span className="line-clamp-2 text-xs text-muted-foreground">
+          Cours :{" "}
+          {matchedCourses.map((c, i) => (
+            <span key={c.id}>
+              {i > 0 && ", "}
+              <Highlight text={c.name} terms={terms} />
+            </span>
+          ))}
+        </span>
+      )}
 
       <span className="grid gap-1.5">
         <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground">
@@ -107,7 +141,7 @@ export function ExamCard({ exam, module, order, disabled, onToggle }: ExamCardPr
           <ul className="flex flex-wrap gap-1.5 px-4 pb-3" aria-label={`Cours de ${examLabel(exam)}`}>
             {courses.map((course) => (
               <li key={course.id} className="max-w-full truncate rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">
-                {course.name}
+                <Highlight text={course.name} terms={terms} />
               </li>
             ))}
           </ul>
