@@ -23,10 +23,12 @@ export const getAccessibleStudyYearIds = cache(async (userId: string): Promise<s
   });
   if (!user) return [];
 
+  // Years subscribed directly stay open even when the admin hides the year
+  const subscribed = user.subscriptions.map((s) => s.studyYear.id);
   const unlocksAll = user.role !== "USER" || user.subscriptions.some((s) => s.studyYear.unlocksAllYears);
   if (unlocksAll) {
     const all = await prisma.studyYear.findMany({ where: { isActive: true }, select: { id: true } });
-    return all.map((y) => y.id);
+    return [...new Set([...all.map((y) => y.id), ...subscribed])];
   }
-  return [...new Set(user.subscriptions.map((s) => s.studyYear.id))];
+  return [...new Set(subscribed)];
 });

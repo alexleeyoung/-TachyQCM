@@ -14,6 +14,7 @@
     "sessions:check": "tsx --conditions=react-server script/check-sessions.ts",
     "player:check": "tsx --conditions=react-server script/check-player.ts",
     "exam-sessions:check": "tsx --conditions=react-server script/check-exam-sessions.ts",
+    "admin-structure:check": "tsx --conditions=react-server script/check-admin-structure.ts",
     "db:reset:demo": "prisma migrate reset --force && npm run seed:demo",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -28,6 +29,7 @@
     "@upstash/redis": "^1.41.1",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
+    "cmdk": "^1.1.1",
     "cn": "^0.5.2",
     "dotenv": "^18.0.10",
     "input-otp": "^1.5.0",

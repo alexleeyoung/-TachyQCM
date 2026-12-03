@@ -8,6 +8,7 @@ import { deleteReceipt, isReceiptStorageConfigured, putReceipt, receiptUrl } fro
 import { MAX_RECEIPT_BYTES, RECEIPT_RETENTION_DAYS, detectImageType } from "@/lib/subscriptions/receipts";
 import { approveProofWith } from "@/lib/subscriptions/review";
 import { isEmailVerified } from "@/server/account";
+import { writeAudit } from "@/server/audit";
 import { sendReceiptApprovedEmail, sendReceiptRejectedEmail } from "@/server/email";
 import { grantYear } from "@/server/subscriptions";
 import type { PendingProof } from "@/types/subscription";
@@ -166,18 +167,15 @@ export async function approvePaymentProof(proofId: string, reviewerId: string): 
         return tx.paymentProof.findUniqueOrThrow({ where: { id }, select: { userId: true, studyYearId: true } });
       },
       grant: (userId, studyYearId, id, at) => grantYear(tx, userId, studyYearId, { source: "RECEIPT", paymentProofId: id }, at),
-      async audit(id, reviewer, expiresAt) {
-        await tx.auditLog.create({
-          data: {
-            actorId: reviewer,
-            action: "UPDATE",
-            entityType: "payment_proof",
-            entityId: id,
-            before: { status: "PENDING" },
-            after: { status: "APPROVED", subscriptionExpiresAt: expiresAt?.toISOString() ?? null },
-          },
-        });
-      },
+      audit: (id, reviewer, expiresAt) =>
+        writeAudit(tx, {
+          actorId: reviewer,
+          action: "UPDATE",
+          entityType: "payment_proof",
+          entityId: id,
+          before: { status: "PENDING" },
+          after: { status: "APPROVED", subscriptionExpiresAt: expiresAt?.toISOString() ?? null },
+        }),
     }),
   );
   if (!result.ok) return false;
@@ -199,15 +197,13 @@ export async function rejectPaymentProof(proofId: string, reviewerId: string, re
       data: { status: "REJECTED", rejectionReason: reason, reviewedById: reviewerId, reviewedAt: now },
     });
     if (claimed.count !== 1) return false;
-    await tx.auditLog.create({
-      data: {
-        actorId: reviewerId,
-        action: "UPDATE",
-        entityType: "payment_proof",
-        entityId: proofId,
-        before: { status: "PENDING" },
-        after: { status: "REJECTED", reason },
-      },
+    await writeAudit(tx, {
+      actorId: reviewerId,
+      action: "UPDATE",
+      entityType: "payment_proof",
+      entityId: proofId,
+      before: { status: "PENDING" },
+      after: { status: "REJECTED", reason },
     });
     return true;
   });

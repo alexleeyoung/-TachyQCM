@@ -1,18 +1,29 @@
-# Current Feature
+# Current Feature: Admin Part 2 – Admin kit, study years and sources
 
-<!-- Feature name and a short description -->
+Shared admin kit built on the two simplest tables, so later admin parts only add their own screens; makes the "Structure" sidebar item real (spec: @context/features/admin-2-spec.md; shared rules: @context/features/admin-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **S1 – Admin kit**: `AdminPage`, `DataTable` (+ card list below 768px), `TableToolbar`, `Pagination`, `FormSheet` (bottom drawer on mobile), `ConfirmDialog`, `StatusBadge`, `CopyButton`, `RelativeTime`, `BlockedDelete` in `src/components/admin/kit/`; shadcn `table`, `tabs`, `command`.
+- `adminAction(permission, schema, handler)` in `src/actions/admin/action.ts`; `writeAudit(tx, entry)` in `src/server/audit.ts`; `approvePaymentProof` / `rejectPaymentProof` switch to `writeAudit` (same rows as today).
+- Pure URL table state `tableStateFromParams` / `tableStateToSearch` (`q`, `sort`, `page`, `size`, filters) in `src/lib/admin/table-url.ts`, reusing `first` / `list` / `oneOf` from `src/lib/sessions/url.ts`.
+- `/admin/structure` with tabs Années · Modules et cours (Part 3) · Sources, tab in the URL (`?tab=sources`); sidebar "Structure" → `ready: true`.
+- **S2 – Années**: columns order, name, slug, price (DA), active subscribers, modules count, status (Active / Masquée), "Débloque toutes les années" tag. Edit name, price (integer ≥ 0), active in a `FormSheet`; slug and `unlocksAllYears` read-only; price-change warning; hide confirmation gives the active-subscriber count. Reorder ↑ / ↓ (optimistic). No create / delete (note on the tab).
+- **S3 – Sources**: columns name, kind badge, exams count, order. Create / edit (unique trimmed name, kind radio, order); delete only when no exam uses it, else `BlockedDelete` ("Utilisée par N examens", link to `/admin/exams?source=…`); reorder ↑ / ↓. Every change calls `updateTag(STRUCTURE_CACHE_TAG)`.
+- Services in `src/server/admin/structure.ts`, actions in `src/actions/admin/structure.ts`, Zod in `src/lib/validations/admin/structure.ts`; audit `UPDATE study_year`, `CREATE/UPDATE/DELETE source`; pure `moveItem(list, id, direction)` returning new `sortOrder` for the two swapped rows only.
+- Acceptance: changes saved, audited, visible on `/subscription` at once; hidden year leaves the offers but subscribers keep access; used source can't be deleted (count shown); tables → cards at 375px, sheets → bottom drawers; lint, tests, build pass; `script/check-admin-structure.ts` passes on the dev branch.
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner choice pending: S1–S3 are recommended; S4 (price history in the sheet; the audit log already keeps it) and S5 (drag-and-drop reorder with `@dnd-kit`, new dependency) are optional and not in the goals unless approved.
+- The 7 study years are fixed by the seed; adding one is a seed / migration change.
+- Price changes apply to future purchases only; existing subscriptions and sent receipts keep their price.
+- Server Actions use `updateTag(tag)`; Route Handlers would use `revalidateTag(tag, "max")`.
+- Owner asked to keep browser testing light (Part 1).
 
 ## History
 
