@@ -12,6 +12,8 @@
 
 # testing
 /coverage
+# Playwright MCP browser checks (screenshots, console logs)
+/.playwright-mcp/
 
 # next.js
 /.next/
