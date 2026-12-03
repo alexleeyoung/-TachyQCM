@@ -194,7 +194,7 @@ export async function moveSource(actorId: string, id: string, direction: MoveDir
 // ------------------------------------------------------------
 
 /** Order computed on the server from the real rows (never from the client's list), one audit row per moved row. */
-async function applyMoves(
+export async function applyMoves(
   tx: Tx,
   list: Ordered[],
   id: string,
@@ -218,7 +218,7 @@ async function applyMoves(
   }
 }
 
-function rethrowUnique(message: string) {
+export function rethrowUnique(message: string) {
   return (error: unknown): never => {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new AdminError(message);
     throw error;

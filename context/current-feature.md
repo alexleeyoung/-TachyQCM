@@ -1,18 +1,32 @@
-# Current Feature
+# Current Feature: Admin Part 3 – Modules and courses
 
-<!-- Feature name and a short description -->
+The "Modules et cours" tab of `/admin/structure`: a two-pane tree editor, one study year at a time, plus tools to fix course mistakes (merge, move). Spec: @context/features/admin-3-spec.md. Shared rules: @context/features/admin-roadmap.md.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+**Owner decision (2026-12-03)**: build M1–M4; M5 (module icon / color picker) skipped, so no migration in this part.
+
+- **M1 – Tree editor**: tab `?tab=modules&year=3a` with year chips. Left pane: the year's modules (order, name, course count, published question count); click → right pane. Right pane: module header (name, counts, rename, ⋮) and courses table (order, name, published / draft questions, exams where it appears). Below 1024px the panes stack (module list first).
+  - Create a module (name unique in the year) and courses inline: "+ Ajouter un cours" opens an input row, Enter saves and opens the next empty row.
+  - Rename in place (pencil or double-click), Escape cancels.
+  - Reorder modules and courses with ↑ / ↓.
+  - Delete only when empty (module: no course, no exam; course: no question, never chosen in a session); otherwise `BlockedDelete` with counts and links.
+- **M2 – Paste a list**: "Coller une liste" takes one course per line, previews with duplicates flagged (accent / case-insensitive, against the list itself and existing courses), creates them all.
+- **M3 – Merge** ("Fusionner dans…"): course A into course B of the same module, one transaction: questions (`courseId`), `SessionCourse` (no duplicates), `UserCourseStat` (counts added, latest `lastAnsweredAt` kept), then delete A. Dialog shows what moves ("21 questions, 4 sessions, 37 statistiques d'étudiants") and needs the course name typed.
+- **M4 – Move to another module**: only for a course without questions (business rule 7); disabled with the reason otherwise.
+- **Cache and audit**: every change calls `updateTag(STRUCTURE_CACHE_TAG)` (sidebar, QCM builder, exam catalog update at once); audit rows for `module` / `course` create / update / delete, and one `UPDATE course` row per merge with `{ mergedInto, moved: { questions, sessions, stats } }`.
 
 ## Notes
 
-<!-- any extra notes-->
+- Architecture: services in `src/server/admin/modules.ts` (`getYearTree`, `createModule`, `renameModule`, `deleteModule`, `moveModule`, `createCourses`, `renameCourse`, `deleteCourse`, `moveCourse`, `mergeCourses`, `moveCourseToModule`); pure `parseCourseList(text, existing)` and `mergeStats(a, b)` in `src/lib/admin/courses.ts` with Vitest tests (reuse `normalizeSearch`); UI in `src/components/admin/structure/` (`ModuleTree`, `ModulePane`, `CourseRow`, `PasteCoursesDialog`, `MergeCourseDialog`).
+- Reuse the Part 2 kit: `adminAction`, `writeAudit`, `moveItem` / `applyOrder`, `ConfirmDialog` (type-to-confirm), `BlockedDelete`, `RowControls`, `expected`-values concurrency check, `updateTag` + `refresh()` in actions.
+- Module and Course have no `updatedAt`: concurrency uses the loaded values (`expected`) like Part 2.
+- Acceptance: new course appears in the student sidebar and QCM builder after save; a merge keeps every question / session / stat (script checks totals before / after) and removes the old course; deleting a used module / course refused with the right counts; moving a course with questions impossible; 375px stacked panes with usable inline inputs; lint, tests, build pass; `script/check-admin-modules.ts` passes on the dev branch only.
+- The Neon dev host times out intermittently from the owner's network (see Part 2): check-script runs may need retries.
 
 ## History
 

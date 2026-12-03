@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
-import { FolderTree } from "lucide-react";
 import { Suspense } from "react";
 
 import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
+import { ModulesEditor } from "@/components/admin/structure/ModulesEditor";
 import { SourcesTable } from "@/components/admin/structure/SourcesTable";
 import { StructureTabs } from "@/components/admin/structure/StructureTabs";
 import { StudyYearsTable } from "@/components/admin/structure/StudyYearsTable";
-import { SoonBadge } from "@/components/work/WorkHome";
-import { Card, CardContent } from "@/components/ui/card";
 import { SOURCE_TABLE, structureTabFromParams, type StructureTab } from "@/lib/admin/structure-tabs";
 import { isTableFiltered, tableStateFromParams } from "@/lib/admin/table-url";
-import type { Params } from "@/lib/sessions/url";
+import { first, type Params } from "@/lib/sessions/url";
+import { getYearTree } from "@/server/admin/modules";
 import { listSourcesAdmin, listStudyYearsAdmin } from "@/server/admin/structure";
 import { requirePermission } from "@/server/auth";
 
@@ -43,7 +42,12 @@ async function StructureContent({ searchParams }: { searchParams: Promise<Params
 }
 
 async function TabContent({ tab, params }: { tab: StructureTab; params: Params }) {
-  if (tab === "modules") return <ModulesSoon />;
+  if (tab === "modules") {
+    const tree = await getYearTree(first(params.year));
+    if (!tree) return <p className="text-sm text-muted-foreground">Aucune année d&apos;étude.</p>;
+    // Keyed by year: switching year starts on its first module
+    return <ModulesEditor key={tree.year.id} tree={tree} initialModuleId={first(params.module)} />;
+  }
   if (tab === "sources") {
     const state = tableStateFromParams(params, SOURCE_TABLE);
     const data = await listSourcesAdmin(state);
@@ -53,17 +57,4 @@ async function TabContent({ tab, params }: { tab: StructureTab; params: Params }
   }
   const years = await listStudyYearsAdmin();
   return <StudyYearsTable years={years} />;
-}
-
-function ModulesSoon() {
-  return (
-    <Card>
-      <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-        <FolderTree className="size-8 text-muted-foreground" aria-hidden="true" />
-        <p className="font-medium">Modules et cours</p>
-        <SoonBadge />
-        <p className="max-w-sm text-sm text-muted-foreground">La gestion des modules et des cours arrive dans la prochaine partie.</p>
-      </CardContent>
-    </Card>
-  );
 }

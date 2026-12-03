@@ -15,6 +15,7 @@
     "player:check": "tsx --conditions=react-server script/check-player.ts",
     "exam-sessions:check": "tsx --conditions=react-server script/check-exam-sessions.ts",
     "admin-structure:check": "tsx --conditions=react-server script/check-admin-structure.ts",
+    "admin-modules:check": "tsx --conditions=react-server script/check-admin-modules.ts",
     "db:reset:demo": "prisma migrate reset --force && npm run seed:demo",
     "test": "vitest run",
     "test:watch": "vitest"
