@@ -12,12 +12,11 @@ import { OptionItem, type OptionLook } from "@/components/sessions/player/Option
 import { QrocAnswer } from "@/components/sessions/player/QrocAnswer";
 import { TEXT_CLASSES } from "@/components/sessions/player/use-text-size";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
+import { periodLabel } from "@/lib/sessions/exams";
 import type { CaseInfo } from "@/lib/sessions/map";
 import { optionState } from "@/lib/sessions/reveal";
 import { cn } from "@/lib/utils";
 import type { ConfidenceLevel, PlayerQuestion } from "@/types/player";
-
-const PERIOD_LABELS: Record<string, string> = { RATTRAPAGE: "Rattrapage", SYNTHESE: "Synthèse" };
 
 const HINTS = { QCM: "Plusieurs réponses possibles", QCS: "Une seule réponse", QROC: "Réponse courte" } as const;
 
@@ -59,7 +58,7 @@ export function QuestionCard(props: QuestionCardProps) {
     title.current?.focus({ preventScroll: true });
   }, []);
 
-  const period = PERIOD_LABELS[q.source.period] ?? q.source.period;
+  const period = periodLabel(q.source.period);
   const showConfidence = q.type !== "QROC" && editable && q.answer.selected.length > 0;
 
   return (

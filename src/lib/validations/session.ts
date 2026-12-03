@@ -49,3 +49,25 @@ export const createQcmSessionSchema = z
   });
 
 export type CreateQcmSessionInput = z.infer<typeof createQcmSessionSchema>;
+
+export const MAX_SESSION_EXAMS = 10;
+
+/** "Session par examen": exams in the order the student chose them. */
+export const createExamSessionSchema = z
+  .object({
+    yearId: id,
+    examIds: z
+      .array(id)
+      .min(1, { error: "Choisis au moins un examen." })
+      .max(MAX_SESSION_EXAMS, { error: `${MAX_SESSION_EXAMS} examens maximum.` })
+      .refine((ids) => new Set(ids).size === ids.length, { error: "Un examen est choisi deux fois." }),
+    name: z.string().trim().max(SESSION_NAME_MAX, { error: `${SESSION_NAME_MAX} caractères maximum.` }),
+    timing: z.enum(["PRACTICE", "EXAM"]),
+    timeLimitMinutes: z.number().int().min(1).max(MAX_TIME_LIMIT_MINUTES).nullable(),
+  })
+  .refine((s) => s.timing === "PRACTICE" || s.timeLimitMinutes !== null, {
+    error: "Indique la durée de l'examen.",
+    path: ["timeLimitMinutes"],
+  });
+
+export type CreateExamSessionInput = z.infer<typeof createExamSessionSchema>;

@@ -13,6 +13,7 @@
     "dashboard:check": "tsx --conditions=react-server script/check-dashboard.ts",
     "sessions:check": "tsx --conditions=react-server script/check-sessions.ts",
     "player:check": "tsx --conditions=react-server script/check-player.ts",
+    "exam-sessions:check": "tsx --conditions=react-server script/check-exam-sessions.ts",
     "db:reset:demo": "prisma migrate reset --force && npm run seed:demo",
     "test": "vitest run",
     "test:watch": "vitest"

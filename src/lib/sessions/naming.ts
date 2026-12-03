@@ -33,7 +33,7 @@ export function buildSessionName(modules: NamingModule[], filters: QuestionFilte
   return truncate(name, SESSION_NAME_MAX);
 }
 
-function truncate(text: string, max: number): string {
+export function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
 }
 

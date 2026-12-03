@@ -1,18 +1,32 @@
-# Current Feature
+# Current Feature: Session par examen – Part 1 (exam catalog data and session creation)
 
-<!-- Feature name and a short description -->
+Server side of "Session par examen" (spec: @context/features/examen-session-1-spec.md): the year's exam catalog and creating a BY_EXAM session. No UI in this part (the page is Part 2).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- `getYearExams(yearId)` in `src/server/structure.ts` (`"use cache"`, `cacheTag(STRUCTURE_CACHE_TAG)`, `cacheLife("hours")`) + plain `loadYearExams(yearId)` for scripts
+- Catalog rows (`CatalogExam`): module, source (name + kind), exam year, period, `createdAt`, question count, type counts (standalone QCM / QCS / QROC, CAS_CLINIQUE = in a case), case count, course ids; only exams with ≥ 1 published, non-deleted question; one grouped `$queryRaw`, no per-exam query
+- Sorted by exam year desc, period order (P1…P6, RATTRAPAGE, SYNTHESE), source `sortOrder`
+- Pure helpers in `src/lib/sessions/exams.ts`: `PERIOD_LABELS` (moved from `QuestionCard.tsx`), `PERIOD_ORDER`, `examLabel`, `buildExamSessionName` (1 exam / n exams one module / several modules, ≤ 80 chars, `dedupeName`), `estimateExamMinutes` (reuses `estimateMinutes`)
+- `createExamSessionSchema` in `src/lib/validations/session.ts`: optional name ≤ 80, `yearId`, 1–10 unique `examIds` in chosen order, `timing` + `timeLimitMinutes` (1–600, required for EXAM)
+- `createExamSession` service + `createExamSessionAction` (`{ success, data, error }`, rate-limit bucket `create-session`): year accessible, every exam in a module of that year (else `reason: "exams"`), published non-deleted questions in chosen exam order then position (clinical cases whole), count first (0 → `reason: "empty"`), one transaction with `StudySession` (`BY_EXAM`, `shuffle: false`, `examYearFrom`/`To` = min/max), `SessionExam` and `SessionQuestion` rows; redirect to `/sessions/[id]`
+- A BY_EXAM session plays and resumes correctly in the existing player
+- Vitest tests for naming, labels, period order and the schema
+- `npm run exam-sessions:check` (`script/check-exam-sessions.ts`) against the dev DB: catalog counts, order, cases whole, `SessionExam` rows, `questionsCount`, refusals; cleans up after itself
+- `npm run lint`, `npm test`, `npm run build` pass
 
 ## Notes
 
-<!-- any extra notes-->
+- Four-part feature: Part 2 page, Part 3 search / filters / sort, Part 4 progress per exam and extras (specs `examen-session-2/3/4-spec.md`).
+- Owner decisions E1–E7: the owner ran `start` without changing them, so the recommended defaults are applied: E1 exams from several modules can be mixed, E2 max 10 exams, E3 chosen order, E4 Entraînement by default, E5 no shuffle, E6 redo always allowed, E7 free samples out of scope.
+- E1 changes the overview ("pick a module") → update @context/medecine-overview.md Features B with this feature.
+- Check how `position` is stored for clinical-case questions (seed and importer) before writing the `ORDER BY`.
+- Check the latest docs (Context7 / `node_modules/next/dist/docs`) for `"use cache"`, `cacheTag`, `cacheLife`, Server Actions and Prisma 7 `$queryRaw` / interactive transactions.
+- Out of scope: any UI, filters, per-student progress, free-sample exams.
 
 ## History
 

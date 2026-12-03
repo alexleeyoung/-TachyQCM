@@ -2,12 +2,18 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { drawSessionQuestions } from "@/lib/sessions/draw";
+import { buildExamSessionName } from "@/lib/sessions/exams";
 import type { QuestionFilters, QuestionGroup, SourceKind } from "@/lib/sessions/filters";
 import { MASTERY_MIN_ANSWERS, hotCourseIds, type CourseExamCount } from "@/lib/sessions/insights";
 import { buildSessionName, dedupeName } from "@/lib/sessions/naming";
-import type { CreateQcmSessionInput, QuestionFiltersInput } from "@/lib/validations/session";
+import type { CreateExamSessionInput, CreateQcmSessionInput, QuestionFiltersInput } from "@/lib/validations/session";
 import { getAccessibleStudyYearIds } from "@/server/access";
-import { countSelectedQuestions, listSelectedQuestions, type SelectionCount } from "@/server/session-questions";
+import {
+  countSelectedQuestions,
+  listExamQuestionIds,
+  listSelectedQuestions,
+  type SelectionCount,
+} from "@/server/session-questions";
 import { getYearCourseExamCounts, getYearModules } from "@/server/structure";
 import type { ShellModule, ShellYear } from "@/types/dashboard";
 import type { BuilderData, BuilderModule, BuilderSetup } from "@/types/session";
@@ -158,6 +164,11 @@ async function sessionName(userId: string, input: CreateQcmSessionInput, filters
     const modules = await getYearModules(input.filters.yearId);
     base = buildSessionName(modules, filters);
   }
+  return uniqueName(userId, base);
+}
+
+/** Adds " (2)", " (3)"… when the student already has a session with that name. */
+async function uniqueName(userId: string, base: string): Promise<string> {
   const existing = await prisma.studySession.findMany({
     where: { userId, name: { startsWith: base.replace(/…$/, "") } },
     select: { name: true },
@@ -217,4 +228,63 @@ export async function createQcmSession(userId: string, input: CreateQcmSessionIn
     },
     { maxWait: 10_000, timeout: 20_000 },
   );
+}
+
+// ------------------------------------------------------------
+// Session par examen
+// ------------------------------------------------------------
+
+export type CreateExamOutcome = { ok: true; sessionId: string } | { ok: false; reason: "year" | "exams" | "empty" };
+
+/**
+ * Business Rule 4 for BY_EXAM: the year is accessible, every exam belongs to it,
+ * count first (0 → nothing created), then the session with its SessionExam and
+ * SessionQuestion rows in one nested write (all or nothing).
+ */
+export async function createExamSession(userId: string, input: CreateExamSessionInput): Promise<CreateExamOutcome> {
+  const accessible = await getAccessibleStudyYearIds(userId);
+  if (!accessible.includes(input.yearId)) return { ok: false, reason: "year" };
+
+  const found = await prisma.exam.findMany({
+    where: { id: { in: input.examIds }, module: { studyYearId: input.yearId } },
+    select: {
+      id: true,
+      moduleId: true,
+      examYear: true,
+      period: true,
+      module: { select: { name: true } },
+      source: { select: { name: true } },
+    },
+  });
+  if (found.length !== input.examIds.length) return { ok: false, reason: "exams" };
+  const byId = new Map(found.map((e) => [e.id, e]));
+  const exams = input.examIds.map((id) => byId.get(id)!);
+
+  // Read before writing: only the inserts are inside the transaction
+  const questionIds = await listExamQuestionIds(input.examIds);
+  if (questionIds.length === 0) return { ok: false, reason: "empty" };
+
+  const base =
+    input.name || buildExamSessionName(exams.map((e) => ({ ...e, moduleName: e.module.name })));
+  const name = await uniqueName(userId, base);
+  const years = exams.map((e) => e.examYear);
+
+  const session = await prisma.studySession.create({
+    data: {
+      userId,
+      studyYearId: input.yearId,
+      name,
+      mode: "BY_EXAM",
+      timing: input.timing,
+      timeLimitMinutes: input.timing === "EXAM" ? input.timeLimitMinutes : null,
+      examYearFrom: Math.min(...years),
+      examYearTo: Math.max(...years),
+      shuffle: false,
+      questionsCount: questionIds.length,
+      exams: { createMany: { data: input.examIds.map((examId) => ({ examId })) } },
+      questions: { createMany: { data: questionIds.map((questionId, i) => ({ questionId, position: i + 1 })) } },
+    },
+    select: { id: true },
+  });
+  return { ok: true, sessionId: session.id };
 }

@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 
-import { createQcmSessionSchema, questionFiltersSchema } from "@/lib/validations/session";
+import { createExamSessionSchema, createQcmSessionSchema, questionFiltersSchema } from "@/lib/validations/session";
 import { requireUser } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
-import { createQcmSession, previewQcmSession } from "@/server/sessions";
+import { createExamSession, createQcmSession, previewQcmSession } from "@/server/sessions";
 import type { ActionResult, PreviewResult } from "@/types/session";
 
 const REFUSED = {
@@ -50,5 +50,33 @@ export async function createQcmSessionAction(input: unknown): Promise<ActionResu
     return { success: false, error: "La création a échoué. Réessaie." };
   }
   // Outside try/catch: redirect() works by throwing
+  redirect(`/sessions/${sessionId}`);
+}
+
+const EXAM_REFUSED = {
+  year: REFUSED.year,
+  exams: "Un des examens choisis n'appartient pas à cette année. Recharge la page.",
+  empty: "Aucune question publiée dans ces examens.",
+} as const;
+
+/** "Session par examen": creates the session, then opens it (redirect). Returns only on failure. */
+export async function createExamSessionAction(input: unknown): Promise<ActionResult<never>> {
+  const user = await requireUser();
+  const parsed = createExamSessionSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Session invalide." };
+
+  if (!(await rateLimit("create-session", `user:${user.id}`))) {
+    return { success: false, error: "Trop de sessions créées. Réessaie dans une heure." };
+  }
+
+  let sessionId: string;
+  try {
+    const result = await createExamSession(user.id, parsed.data);
+    if (!result.ok) return { success: false, error: EXAM_REFUSED[result.reason] };
+    sessionId = result.sessionId;
+  } catch (error) {
+    console.error("[create-exam-session] failed", error);
+    return { success: false, error: "La création a échoué. Réessaie." };
+  }
   redirect(`/sessions/${sessionId}`);
 }

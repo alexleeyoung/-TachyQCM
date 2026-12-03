@@ -105,10 +105,11 @@ From the dashboard the student sees two entry points.
 
 #### Session by exam
 
-1. Type a session name and pick an active year.
-2. Pick a **module** of that year (only modules of that year are shown).
-3. See **every exam** of that module: all sources, all years, all periods (P1 … P6, rattrapage).
-4. Pick one or more exams → the session contains those exams' questions in their original order.
+1. Type a session name (optional: left empty, a name is generated from the exams) and pick an active year.
+2. Pick one or more **modules** of that year to filter the catalog (only modules of that year are shown; none = all).
+3. See **every exam** of those modules as cards: all sources, all years, all periods (P1 … P6, rattrapage, synthèse).
+4. Pick up to **10 exams**, possibly from different modules → the session contains those exams' questions, exams in the **order the student chose**, each in its original order (clinical cases whole). No shuffle.
+5. Specs: `context/features/examen-session-1-spec.md` … `-4-spec.md`.
 
 #### Session options (suggested additions)
 
@@ -1260,7 +1261,7 @@ export async function redeemCode(userId: string, rawCode: string) {
    - Always: `status = PUBLISHED`, `deletedAt = null`.
    - **BY_QCM**: `courseId IN (…)`, optional `exam.examYear BETWEEN from AND to`, optional `exam.source.kind IN (…)` (stored as the `SessionSource` rows of those kinds), optional pool (never answered / latest answer wrong / favorite).
    - **Type filters**: `QCM` / `QCS` / `QROC` match **standalone** questions of that type. `CAS_CLINIQUE` matches every question that has a `clinicalCaseId`.
-   - **BY_EXAM**: `examId IN (…)`.
+   - **BY_EXAM**: `examId IN (…)` (every exam checked to belong to the chosen year), ordered by the chosen exam order, then position inside each exam (`listExamQuestionIds`); one `SessionExam` row per exam.
 3. When a matched question belongs to a clinical case, include the **whole case**, in order.
 4. **Count first.** If 0 questions match, return a clear error ("No questions match these filters. Try widening the year range or selecting more courses.") and create nothing.
 5. Create the session, its filter rows and all `SessionQuestion` rows in **one transaction**, so there are no half-created or empty sessions.

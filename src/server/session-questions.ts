@@ -104,6 +104,24 @@ export async function countSelectedQuestions(userId: string, f: QuestionFilters)
   return { total, byType };
 }
 
+/**
+ * Published questions of these exams, in session order: the exams in the given
+ * order, then each exam's own order (a clinical case at its slot, its questions in order).
+ */
+export async function listExamQuestionIds(examIds: string[]): Promise<string[]> {
+  if (examIds.length === 0) return [];
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT q.id
+    FROM questions q
+    LEFT JOIN clinical_cases cc ON cc.id = q.clinical_case_id
+    WHERE q.exam_id IN (${Prisma.join(examIds)}) AND ${PUBLISHED}
+    ORDER BY array_position(${examIds}::text[], q.exam_id),
+             COALESCE(cc.position, q.position),
+             CASE WHEN q.clinical_case_id IS NULL THEN 0 ELSE q.position END,
+             q.id`;
+  return rows.map((r) => r.id);
+}
+
 /** The selected questions with what the draw needs to order them. */
 export async function listSelectedQuestions(
   client: Prisma.TransactionClient | typeof prisma,
