@@ -48,8 +48,8 @@ export interface ShellUser {
   image: string | null;
   role: "ADMIN" | "SUB_ADMIN" | "USER";
   emailVerified: boolean;
-  /** Receipts waiting for review (admins only, 0 for everyone else). */
-  pendingReceipts: number;
+  /** Items waiting for a staff member (receipts, reports; 0 for students): the view switcher's badge. */
+  staffBadge: number;
 }
 
 export interface ShellYear {

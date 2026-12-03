@@ -199,6 +199,50 @@
     --wrong: #f87171;
 }
 
+/*
+ * Staff work areas get their own accent, so staff always know which view they are in:
+ * indigo for the admin panel, teal for the question workspace. `data-view` is set on the
+ * shell (first paint) and on <html> after hydration (portals: menus, drawers).
+ * The brand color (logo) stays red.
+ */
+[data-view="admin"] {
+    --primary: oklch(0.511 0.262 277);
+    --ring: oklch(0.511 0.262 277 / 0.6);
+    --sidebar-primary: oklch(0.511 0.262 277);
+    --sidebar-accent: oklch(0.511 0.262 277 / 0.09);
+    --sidebar-accent-foreground: oklch(0.457 0.24 277);
+    --sidebar-ring: oklch(0.511 0.262 277 / 0.6);
+}
+
+[data-view="editor"] {
+    --primary: oklch(0.511 0.096 186);
+    --ring: oklch(0.511 0.096 186 / 0.6);
+    --sidebar-primary: oklch(0.511 0.096 186);
+    --sidebar-accent: oklch(0.511 0.096 186 / 0.1);
+    --sidebar-accent-foreground: oklch(0.437 0.078 188);
+    --sidebar-ring: oklch(0.511 0.096 186 / 0.6);
+}
+
+.dark [data-view="admin"],
+.dark[data-view="admin"] {
+    --primary: oklch(0.585 0.233 277);
+    --ring: oklch(0.673 0.182 277 / 0.6);
+    --sidebar-primary: oklch(0.585 0.233 277);
+    --sidebar-accent: oklch(0.673 0.182 277 / 0.16);
+    --sidebar-accent-foreground: oklch(0.785 0.115 275);
+    --sidebar-ring: oklch(0.673 0.182 277 / 0.6);
+}
+
+.dark [data-view="editor"],
+.dark[data-view="editor"] {
+    --primary: oklch(0.55 0.105 186);
+    --ring: oklch(0.704 0.14 182 / 0.6);
+    --sidebar-primary: oklch(0.55 0.105 186);
+    --sidebar-accent: oklch(0.704 0.14 182 / 0.15);
+    --sidebar-accent-foreground: oklch(0.855 0.138 181);
+    --sidebar-ring: oklch(0.704 0.14 182 / 0.6);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

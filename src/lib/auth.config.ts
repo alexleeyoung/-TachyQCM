@@ -2,8 +2,7 @@ import type { NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 
-import { isAdminRoute, isProtectedRoute } from "@/lib/auth/routes";
-import { isStaff } from "@/lib/auth/roles";
+import { isProtectedRoute, staffAreaRedirect } from "@/lib/auth/routes";
 
 /**
  * Base Auth.js config, shared by the proxy and src/lib/auth.ts.
@@ -32,9 +31,9 @@ export const authConfig = {
         login.searchParams.set("callbackUrl", `${pathname}${nextUrl.search}`);
         return Response.redirect(login);
       }
-      if (isAdminRoute(pathname) && !isStaff(auth.user.role)) {
-        return Response.redirect(new URL("/dashboard", nextUrl));
-      }
+      // /admin is admin only (sub admins go to their workspace), /redaction is staff only
+      const redirectTo = staffAreaRedirect(pathname, auth.user.role);
+      if (redirectTo) return Response.redirect(new URL(redirectTo, nextUrl));
       return true;
     },
     // Light version: copies the fields from the token. The full version (device check,

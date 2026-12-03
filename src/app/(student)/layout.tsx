@@ -9,6 +9,7 @@ import { PendingContent, PendingProvider } from "@/components/shared/PendingProv
 import { TopBar } from "@/components/layout/TopBar";
 import { requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
+import { LAST_PATH_COOKIE, VIEW_HOME, decodeLastPath, lastPathFor, workAreaFor, type ViewSwitch } from "@/lib/view";
 
 const SIDEBAR_COOKIE = "sidebar_state";
 
@@ -26,6 +27,16 @@ async function StudentShell({ children }: { children: ReactNode }) {
   const [cookieStore, user] = await Promise.all([cookies(), requireUser()]);
   const defaultOpen = cookieStore.get(SIDEBAR_COOKIE)?.value !== "false";
   const shell = await getShellData(user.id);
+  const work = workAreaFor(user.role);
+  const viewSwitch: ViewSwitch | undefined = work
+    ? {
+        current: "student",
+        work,
+        studentHref: VIEW_HOME.student,
+        workHref: lastPathFor(work, decodeLastPath(cookieStore.get(LAST_PATH_COOKIE.work)?.value)),
+        badge: shell.user.staffBadge,
+      }
+    : undefined;
 
   return (
     <DashboardShellProvider data={shell}>
@@ -33,7 +44,7 @@ async function StudentShell({ children }: { children: ReactNode }) {
         <SidebarProvider defaultOpen={defaultOpen}>
           <AppSidebar />
           <SidebarInset>
-            <TopBar />
+            <TopBar viewSwitch={viewSwitch} />
             <PendingContent className="flex-1 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 md:pb-10">
               {children}
             </PendingContent>

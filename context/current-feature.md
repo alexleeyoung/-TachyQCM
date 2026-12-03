@@ -1,18 +1,29 @@
-# Current Feature
+# Current Feature: Admin Part 1 – View switcher, admin shell and question workspace
 
-<!-- Feature name and a short description -->
+Staff move between the student app and their work area: admins → admin panel `/admin`, sub admins → question workspace `/redaction` (spec: @context/features/admin-1-spec.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- `src/lib/permissions.ts` (`can(role, action)`) + `requirePermission` in `src/server/auth.ts`; `/admin/payments` uses `payments.review` (A7)
+- Proxy: `/admin/*` admin only (sub admin → `/redaction`, student → `/dashboard`); `/redaction/*` staff only (A10)
+- View switcher in the top bar, staff only, rendered on the server: Étudiant | Admin (admin) or Étudiant | Questions (sub admin), badge of pending items, compact icon button below 768px, same item in the user menu (A1, A2, A9)
+- Return to the last page of the other view (`tq_last_student` / `tq_last_work` cookies, validated paths) (A3)
+- Distinct accent per view (`data-view`: indigo admin, teal workspace), top stripe and mode pill, titles prefixed (A4)
+- Shared work shell (sidebar collapsible with its own cookie, drawer below 1024px, no bottom nav, skeleton, loading, error) used by admin and workspace
+- Admin sidebar by sections (Contenu, Ventes, Utilisateurs), unbuilt items disabled with "Bientôt" (A5)
+- Admin home `/admin`: "À traiter" cards (reçus, signalements, brouillons) + shortcuts (A6)
+- Workspace home `/redaction`: my drafts / published / open reports, "Continuer la saisie" (A10)
+- Vitest: `can`, nav filtering, route redirects, last-path validation
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner decisions 2026-12-03: all recommended items; A5 "Bientôt"; A11 `/redaction`; A8 (`Alt + A`) dropped; A12 staff keep the subscription bypass.
+- Sub admins never see admin nav items, not even disabled.
+- The player `(player)` has no top bar: no switcher there.
 
 ## History
 

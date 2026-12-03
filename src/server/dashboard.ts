@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { countTypes, type TypeGroup } from "@/lib/question-types";
 import { computeStreakFromDays } from "@/lib/streak";
 import { getAccessibleStudyYearIds } from "@/server/access";
+import { getStaffCounts, staffBadge } from "@/server/staff";
 import { getYearModules } from "@/server/structure";
 import type {
   ContinueSession,
@@ -77,7 +78,7 @@ export const getShellData = cache(async (userId: string, loadModules: LoadYearMo
     }),
     getAccessibleStudyYearIds(userId),
   ]);
-  const [years, subscriptions, modules, pendingReceipts] = await Promise.all([
+  const [years, subscriptions, modules, staffCounts] = await Promise.all([
     prisma.studyYear.findMany({
       where: { id: { in: yearIds } },
       orderBy: { sortOrder: "asc" },
@@ -85,7 +86,7 @@ export const getShellData = cache(async (userId: string, loadModules: LoadYearMo
     }),
     getActiveSubscriptions(userId, now),
     getModules(yearIds, loadModules),
-    user.role === "ADMIN" ? prisma.paymentProof.count({ where: { status: "PENDING" } }) : 0,
+    getStaffCounts(userId, user.role),
   ]);
 
   const name = user.name ?? user.email.split("@")[0];
@@ -98,7 +99,7 @@ export const getShellData = cache(async (userId: string, loadModules: LoadYearMo
       image: user.image,
       role: user.role,
       emailVerified: user.emailVerified !== null,
-      pendingReceipts,
+      staffBadge: staffBadge(staffCounts),
     },
     years,
     subscriptions,

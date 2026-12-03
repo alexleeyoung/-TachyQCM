@@ -1,9 +1,9 @@
 import Link from "next/link";
 
-export function Logo() {
+export function Logo({ href = "/dashboard" }: { href?: string }) {
   return (
     <Link
-      href="/dashboard"
+      href={href}
       className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {/* Placeholder mark: a heartbeat line that ends in a check */}

@@ -1,0 +1,145 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { homeFor, isEditorRoute, isProtectedRoute, staffAreaRedirect } from "@/lib/auth/routes";
+import { PERMISSIONS, can, type Permission } from "@/lib/permissions";
+import { decodeLastPath, lastPathCookie, lastPathFor, viewOfPath, workAreaFor } from "@/lib/view";
+import { workNavFor } from "@/lib/work-navigation";
+
+const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; deviceId: string } } }));
+
+vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current) }));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn((url: string) => {
+    throw new Error(`REDIRECT:${url}`);
+  }),
+}));
+
+const { requirePermission } = await import("@/server/auth");
+
+const SUB_ADMIN_ALLOWED: Permission[] = ["editor.access", "question.create", "question.editOwn", "reports.handleOwn"];
+
+describe("can", () => {
+  it("lets admins do everything", () => {
+    for (const p of PERMISSIONS) expect(can("ADMIN", p)).toBe(true);
+  });
+
+  it("limits sub admins to their own questions and reports", () => {
+    for (const p of PERMISSIONS) expect(can("SUB_ADMIN", p)).toBe(SUB_ADMIN_ALLOWED.includes(p));
+  });
+
+  it("gives students no staff permission", () => {
+    for (const p of PERMISSIONS) expect(can("USER", p)).toBe(false);
+    expect(can(null, "admin.access")).toBe(false);
+  });
+});
+
+describe("staff routes", () => {
+  it("protects the question workspace", () => {
+    expect(isEditorRoute("/redaction")).toBe(true);
+    expect(isEditorRoute("/redaction/questions")).toBe(true);
+    expect(isEditorRoute("/redactions")).toBe(false);
+    expect(isProtectedRoute("/redaction")).toBe(true);
+  });
+
+  it("keeps /admin for admins: sub admins go to their workspace, students to the dashboard", () => {
+    expect(staffAreaRedirect("/admin/payments", "ADMIN")).toBeNull();
+    expect(staffAreaRedirect("/admin", "SUB_ADMIN")).toBe("/redaction");
+    expect(staffAreaRedirect("/admin/users", "USER")).toBe("/dashboard");
+  });
+
+  it("opens /redaction to staff only", () => {
+    expect(staffAreaRedirect("/redaction", "ADMIN")).toBeNull();
+    expect(staffAreaRedirect("/redaction", "SUB_ADMIN")).toBeNull();
+    expect(staffAreaRedirect("/redaction", "USER")).toBe("/dashboard");
+    expect(staffAreaRedirect("/dashboard", "USER")).toBeNull();
+  });
+
+  it("sends each role home", () => {
+    expect(homeFor("ADMIN")).toBe("/admin");
+    expect(homeFor("SUB_ADMIN")).toBe("/redaction");
+    expect(homeFor("USER")).toBe("/dashboard");
+  });
+});
+
+describe("requirePermission", () => {
+  beforeEach(() => {
+    session.current = null;
+  });
+
+  function signInAs(role: "ADMIN" | "SUB_ADMIN" | "USER") {
+    session.current = { user: { id: "u1", role, deviceId: "d1" } };
+  }
+
+  it("redirects to /login without a session", async () => {
+    await expect(requirePermission("admin.access")).rejects.toThrow("REDIRECT:/login");
+  });
+
+  it("sends a sub admin to the workspace on admin-only pages", async () => {
+    signInAs("SUB_ADMIN");
+    await expect(requirePermission("payments.review")).rejects.toThrow("REDIRECT:/redaction");
+    await expect(requirePermission("editor.access")).resolves.toMatchObject({ role: "SUB_ADMIN" });
+  });
+
+  it("sends a student to the dashboard", async () => {
+    signInAs("USER");
+    await expect(requirePermission("editor.access")).rejects.toThrow("REDIRECT:/dashboard");
+  });
+});
+
+describe("views", () => {
+  it("gives each staff role its work area", () => {
+    expect(workAreaFor("ADMIN")).toBe("admin");
+    expect(workAreaFor("SUB_ADMIN")).toBe("editor");
+    expect(workAreaFor("USER")).toBeNull();
+  });
+
+  it("knows which view a path belongs to", () => {
+    expect(viewOfPath("/dashboard?year=3a")).toBe("student");
+    expect(viewOfPath("/sessions/abc?q=3")).toBe("student");
+    expect(viewOfPath("/admin/payments")).toBe("admin");
+    expect(viewOfPath("/redaction")).toBe("editor");
+    expect(viewOfPath("/login")).toBeNull();
+  });
+
+  it("returns to the remembered page only when it belongs to that view", () => {
+    expect(lastPathFor("student", "/sessions/new/exam?year=3a")).toBe("/sessions/new/exam?year=3a");
+    expect(lastPathFor("admin", "/admin/payments")).toBe("/admin/payments");
+    expect(lastPathFor("admin", "/redaction")).toBe("/admin");
+    expect(lastPathFor("student", "/admin")).toBe("/dashboard");
+    expect(lastPathFor("editor", undefined)).toBe("/redaction");
+  });
+
+  it("refuses other origins and auth pages", () => {
+    expect(lastPathFor("student", "https://evil.example/dashboard")).toBe("/dashboard");
+    expect(lastPathFor("student", "//evil.example/dashboard")).toBe("/dashboard");
+    expect(lastPathFor("student", "/login")).toBe("/dashboard");
+  });
+
+  it("round-trips the remembered path through the cookie", () => {
+    const cookie = lastPathCookie("student", "/dashboard?year=3a");
+    expect(cookie.startsWith("tq_last_student=")).toBe(true);
+    const value = cookie.split(";")[0].split("=").slice(1).join("=");
+    expect(decodeLastPath(value)).toBe("/dashboard?year=3a");
+    expect(lastPathCookie("admin", "/admin").startsWith("tq_last_work=")).toBe(true);
+    expect(decodeLastPath("%E0%A4%A")).toBeUndefined();
+  });
+});
+
+describe("work navigation", () => {
+  const labels = (area: "admin" | "editor", role: "ADMIN" | "SUB_ADMIN") =>
+    workNavFor(area, role).flatMap((s) => s.items.map((i) => i.label));
+
+  it("shows admins every admin section", () => {
+    expect(workNavFor("admin", "ADMIN").map((s) => s.title)).toEqual([undefined, "Contenu", "Ventes", "Utilisateurs"]);
+    expect(labels("admin", "ADMIN")).toContain("Paiements");
+  });
+
+  it("never shows admin items to a sub admin", () => {
+    expect(workNavFor("admin", "SUB_ADMIN")).toEqual([]);
+  });
+
+  it("gives the workspace its own items", () => {
+    expect(labels("editor", "SUB_ADMIN")).toEqual(["Accueil", "Mes questions", "Nouvelle question", "Signalements"]);
+  });
+});

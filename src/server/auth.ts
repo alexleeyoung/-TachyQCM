@@ -6,6 +6,8 @@ import { cache } from "react";
 import { auth } from "@/lib/auth";
 import type { Role } from "@/lib/auth/devices";
 import { hasRole } from "@/lib/auth/roles";
+import { homeFor } from "@/lib/auth/routes";
+import { can, type Permission } from "@/lib/permissions";
 
 export interface SessionUser {
   id: string;
@@ -24,6 +26,13 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
 export async function requireUser(): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  return user;
+}
+
+/** The signed-in user allowed to do `permission`; others go to their own home (sub admin → workspace). */
+export async function requirePermission(permission: Permission): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!can(user.role, permission)) redirect(homeFor(user.role));
   return user;
 }
 

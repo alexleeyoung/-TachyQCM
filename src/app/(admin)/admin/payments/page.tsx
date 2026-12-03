@@ -4,10 +4,10 @@ import { Suspense } from "react";
 import { ProofReviewCard } from "@/components/admin/payments/ProofReviewCard";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requireRole } from "@/server/auth";
+import { requirePermission } from "@/server/auth";
 import { listPendingProofs } from "@/server/payment-proofs";
 
-export const metadata: Metadata = { title: "Reçus de paiement · Admin · TachyQCM" };
+export const metadata: Metadata = { title: "Reçus de paiement" };
 
 export default function AdminPaymentsPage() {
   return (
@@ -24,8 +24,8 @@ export default function AdminPaymentsPage() {
 }
 
 async function PendingQueue() {
-  // Receipts are money: admins only (sub admins are sent to the dashboard)
-  await requireRole("ADMIN");
+  // Receipts are money: admins only (sub admins are sent to their workspace)
+  await requirePermission("payments.review");
   const proofs = await listPendingProofs();
 
   if (proofs.length === 0) {

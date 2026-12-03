@@ -1,0 +1,30 @@
+import type { Role } from "@/lib/auth/devices";
+
+/**
+ * What each role may do (overview → Roles & Permissions). Fixed per role, so it lives
+ * in code, not in a table. Ownership ("own questions only") is checked by the services.
+ */
+const RULES = {
+  "admin.access": ["ADMIN"],
+  "editor.access": ["ADMIN", "SUB_ADMIN"],
+  "structure.manage": ["ADMIN"],
+  "question.create": ["ADMIN", "SUB_ADMIN"],
+  "question.editOwn": ["ADMIN", "SUB_ADMIN"],
+  "question.editAny": ["ADMIN"],
+  "question.publish": ["ADMIN"],
+  "question.import": ["ADMIN"],
+  "codes.generate": ["ADMIN"],
+  "users.manage": ["ADMIN"],
+  "reports.handleOwn": ["ADMIN", "SUB_ADMIN"],
+  "reports.handleAny": ["ADMIN"],
+  "audit.view": ["ADMIN"],
+  "payments.review": ["ADMIN"],
+} as const satisfies Record<string, readonly Role[]>;
+
+export type Permission = keyof typeof RULES;
+
+export const PERMISSIONS = Object.keys(RULES) as Permission[];
+
+export function can(role: Role | null | undefined, permission: Permission): boolean {
+  return role != null && (RULES[permission] as readonly Role[]).includes(role);
+}

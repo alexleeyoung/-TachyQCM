@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, Settings, ShieldCheck, Smartphone } from "lucide-react";
+import { LogOut, Settings, Smartphone } from "lucide-react";
 
 import { signOutAction } from "@/actions/auth";
 import { useShellData } from "@/components/layout/DashboardShellProvider";
+import { VIEW_META, rememberLastPath, switchTarget } from "@/components/layout/ViewSwitcher";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { Role } from "@/lib/auth/devices";
 import { ROLE_LABELS, isStaff } from "@/lib/auth/roles";
+import type { ViewSwitch } from "@/lib/view";
 
 function initials(name: string) {
   return name
@@ -44,9 +47,24 @@ function avatarColor(id: string) {
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }
 
-export function UserMenu() {
+export interface MenuUser {
+  id: string;
+  name: string;
+  email: string;
+  image: string | null;
+  role: Role;
+}
+
+/** Student shell: the user comes from the shell data. */
+export function UserMenu({ viewSwitch }: { viewSwitch?: ViewSwitch }) {
   const { user } = useShellData();
+  return <UserMenuView user={user} viewSwitch={viewSwitch} />;
+}
+
+export function UserMenuView({ user, viewSwitch }: { user: MenuUser; viewSwitch?: ViewSwitch }) {
   const staff = isStaff(user.role);
+  const target = viewSwitch ? switchTarget(viewSwitch) : null;
+  const TargetIcon = target ? VIEW_META[target.view].icon : null;
 
   return (
     <DropdownMenu>
@@ -81,13 +99,13 @@ export function UserMenu() {
             <Smartphone /> Mes appareils
           </Link>
         </DropdownMenuItem>
-        {staff && (
+        {viewSwitch && target && TargetIcon && (
           <DropdownMenuItem asChild>
-            <Link href="/admin">
-              <ShieldCheck /> Panneau admin
-              {user.pendingReceipts > 0 && (
-                <Badge className="ml-auto" aria-label={`${user.pendingReceipts} reçus en attente`}>
-                  {user.pendingReceipts}
+            <Link href={target.href} onClick={() => rememberLastPath(viewSwitch.current)}>
+              <TargetIcon /> {VIEW_META[target.view].menuLabel}
+              {target.badge > 0 && (
+                <Badge className="ml-auto" aria-label={`${target.badge} en attente`}>
+                  {target.badge}
                 </Badge>
               )}
             </Link>
