@@ -218,24 +218,3 @@ export async function createQcmSession(userId: string, input: CreateQcmSessionIn
     { maxWait: 10_000, timeout: 20_000 },
   );
 }
-
-// ------------------------------------------------------------
-// Temporary session page (until the player exists)
-// ------------------------------------------------------------
-
-export async function getSessionSummary(userId: string, sessionId: string) {
-  return prisma.studySession.findFirst({
-    where: { id: sessionId, userId },
-    select: {
-      id: true,
-      name: true,
-      mode: true,
-      timing: true,
-      timeLimitMinutes: true,
-      shuffle: true,
-      questionsCount: true,
-      createdAt: true,
-      studyYear: { select: { name: true, slug: true } },
-    },
-  });
-}

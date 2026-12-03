@@ -1,18 +1,33 @@
-# Current Feature
+# Current Feature: Session Player
 
-<!-- Feature name and a short description -->
+Functional session player at `/sessions/[id]` (spec: @context/features/session-player-spec.md). Owner approved decisions P1–P7 on 2026-12-03.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Focused `(player)` route group for `/sessions/[id]` (no sidebar), replacing the temporary page; 404 for other users' sessions, locked screen for expired years, resume at `lastPosition`, `?q=` in the URL
+- Questions loaded by blocks of 20 without `isCorrect` / `explanation` / `answerText` before correction
+- Practice mode: server grading (shared `gradeAnswer`), answer locked after Valider (P1), animated reveal (green / red / "Bonne réponse" outline), correction panel with "x bonnes réponses sur y" and explanation or empty state; stats and `correctCount` updated once
+- QROC: text → model answer → self-assessment
+- Exam mode: server-time timer with 5 / 1 min warnings, answers changeable until the end (P2), no correction, finish dialog, auto-finish at 0 (P3)
+- Finish (idempotent) → review mode with score card (P4)
+- Clinical case card with sub-stepper, collapsible, sticky on mobile; cases grouped in the map
+- Cross out options (saved, P5), confidence, flag, favorite, note, report
+- Option statistics after answering, ≥ 20 answers only (P7)
+- Question map with filters, legend and estimated time remaining
+- Image viewer with zoom/pan; text size A− / A+ on the device (P6); keyboard shortcuts; swipe on mobile
+- Migration: `SessionQuestion.eliminatedOptions`, `confidence` (`Confidence` enum)
+- Vitest tests for pure logic; `npm run player:check` against the dev DB; lint, test, build pass
 
 ## Notes
 
-<!-- any extra notes-->
+- Mobile-first (375px), light and dark, `motion-safe:` animations, AA contrast, colors never the only signal.
+- shadcn to add: `alert-dialog`, `dialog`, `textarea`, `kbd`, `popover`.
+- Migration on the dev branch only; if the CLI can't reach the dev host, hand the SQL to the owner for the Neon SQL editor.
+- Out of scope: full results page, retry wrong answers, session by exam, `/sessions` list.
 
 ## History
 

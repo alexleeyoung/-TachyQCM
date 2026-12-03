@@ -107,6 +107,13 @@ enum ReportStatus {
   REJECTED
 }
 
+// How sure the student was when answering (optional, session player)
+enum Confidence {
+  SURE
+  UNSURE
+  GUESS
+}
+
 enum AuditAction {
   CREATE
   UPDATE
@@ -551,8 +558,10 @@ model SessionQuestion {
   answerText      String?   @map("answer_text") // QROC answer
   isCorrect       Boolean?  @map("is_correct") // null until answered
   isFlagged       Boolean   @default(false) @map("is_flagged")
-  timeSpentSec    Int?      @map("time_spent_sec")
-  answeredAt      DateTime? @map("answered_at")
+  timeSpentSec      Int?        @map("time_spent_sec")
+  answeredAt        DateTime?   @map("answered_at")
+  eliminatedOptions String[]    @default([]) @map("eliminated_options") // labels crossed out by the student
+  confidence        Confidence?
 
   session  StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   question Question     @relation(fields: [questionId], references: [id], onDelete: Restrict)

@@ -10,7 +10,9 @@ export type RateLimitBucket =
   | "resend-verification"
   | "redeem-code"
   | "payment-proof"
-  | "create-session";
+  | "create-session"
+  | "player"
+  | "report";
 
 type Window = Parameters<typeof Ratelimit.slidingWindow>[1];
 
@@ -18,6 +20,9 @@ const DEFAULT_LIMIT: { limit: number; window: Window } = { limit: 5, window: "15
 // Buckets that are normal to use often (not a guessing guard)
 const LIMITS: Partial<Record<RateLimitBucket, { limit: number; window: Window }>> = {
   "create-session": { limit: 30, window: "1 h" },
+  // Every player write (answers, drafts, flags, position…): stops scripts, never a real student
+  player: { limit: 1200, window: "1 h" },
+  report: { limit: 10, window: "1 h" },
 };
 
 const configured = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);

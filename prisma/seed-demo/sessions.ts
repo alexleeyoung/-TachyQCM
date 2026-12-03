@@ -1,6 +1,7 @@
 import { addSeconds, subDays, subMinutes } from "date-fns";
 
 import type { Prisma, SessionMode, SessionTiming, TypeFilter } from "../../src/generated/prisma/client";
+import { gradeChoice } from "../../src/lib/sessions/grading";
 import type { YearSlug } from "../seed-data/types";
 import type { BuiltQuestion, Content } from "./content";
 import type { SeedContext } from "./context";
@@ -92,8 +93,7 @@ function correctLabels(q: BuiltQuestion) {
 
 /** App grading rule: QCS = the one right option; QCM = selected set equals the correct set. */
 export function grade(q: BuiltQuestion, selected: string[]) {
-  const correct = correctLabels(q);
-  return correct.length === selected.length && correct.every((l) => selected.includes(l));
+  return gradeChoice(correctLabels(q), selected);
 }
 
 /** Builds an answer that is right or wrong on purpose, then checks it with the grading rule. */
