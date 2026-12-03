@@ -1,18 +1,34 @@
-# Current Feature
+# Current Feature: Admin Part 4 – Exams
 
-<!-- Feature name and a short description -->
+List, create, edit and delete exams (module + source + year + period) at `/admin/exams`, plus the exam page `/admin/exams/[id]` that becomes the content team's workbench in Parts 5 and 6 (spec: @context/features/admin-4-spec.md, shared rules: @context/features/admin-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+Owner decision (2026-12-03): build X1–X6, skip X7 (no migration).
+
+- **X1 – Exam list** `/admin/exams` (sidebar "Examens" → `ready: true`): `DataTable` with exam label ("Cardiologie 2024 · P2"), study year, source + kind badge, published / drafts, clinical cases, free-sample tag, created; toolbar search (module, source, year), filters Année d'étude / Module / Source / Année d'examen / Période / Contenu (Vide / Avec brouillons / Complet), sort (Plus récents, Module, Année d'examen, Le moins de questions); server pagination; state in the URL.
+- **X2 – Coverage view** (toggle "Tableau / Couverture"): one module, grid years × periods with question counts; empty cells are "+" buttons that create that exam.
+- **X3 – Create / edit / delete** in a `FormSheet`: study year → module (that year's) → source → exam year (1990 … current year + 1) → period → "Échantillon gratuit". Unique (module, source, year, period) checked live ("Cet examen existe déjà" + link). After creation, land on the exam page. Module locked once the exam has questions. Delete only without questions (soft-deleted count) and cases, else `BlockedDelete`.
+- **X4 – Exam page** `/admin/exams/[id]`: header (label, status counts, source / year / free sample, edit, ⋮ delete / view in the student catalog); content outline in exam order (questions and clinical cases: position, type badge, statement start, course, status, warnings no explanation / open reports); "+ Question" / "+ Cas" disabled "Bientôt"; course coverage side card.
+- **X5 – Publier les brouillons**: every draft of the exam in one action, confirmation with the count, admins only, one `PUBLISH question` audit row each in the same transaction.
+- **X6 – Aperçu étudiant**: read-only player-like view of the exam (options without answers) to proofread.
+- **X7 – `durationMinutes` on `Exam`** (optional, later, migration).
 
 ## Notes
 
-<!-- any extra notes-->
+- Services `src/server/admin/exams.ts` (`listExamsAdmin`, `getExamCoverage(moduleId)`, `createExam`, `updateExam`, `deleteExam`, `getExamOutline(id)`, `publishExamDrafts(id)`); pure `src/lib/admin/exams.ts` (`examAdminLabel`, coverage grid builder, filter URL state; reuse `periodLabel`, `PERIOD_ORDER`); UI `src/components/admin/exams/` (`ExamTable`, `CoverageGrid`, `ExamFormSheet`, `ExamOutline`, `ExamHeader`).
+- Reuse the Part 2 kit (`AdminPage`, `DataTable`, `TableToolbar`, `Pagination`, `FormSheet`, `ConfirmDialog`, `StatusBadge`, `BlockedDelete`, `use-table-params.ts`, `table-url.ts`), `adminAction`, `writeAudit` / `writeAudits`, `rethrowUnique`, and the `expected`-values concurrency pattern.
+- Every create / edit / delete / publish → `updateTag(STRUCTURE_CACHE_TAG)` + `refresh()` (student exam catalog is cached).
+- Audit: `exam` CREATE / UPDATE / DELETE; `PUBLISH question` per question.
+- Course coverage and outline must not leak anything to students; admin pages only (`requirePermission`).
+- Existing links that land here: source `BlockedDelete` → `/admin/exams?source=…`, module "Voir ses examens".
+- Acceptance: duplicates refused with a link; a new exam with published questions shows in the student catalog at once; module of a non-empty exam can't change and a non-empty exam can't be deleted; "Publier les brouillons" publishes exactly the drafts, audited; lint, tests, build pass; `script/check-admin-exams.ts` passes on the dev branch only.
+- Neon dev host often times out from the owner's network: expect retries on the check script.
+- Progress (2026-12-03): X1–X6 implemented. Type-check, lint, 242 Vitest tests (17 new in `tests/admin/exams.test.ts`) and build pass. `npm run admin-exams:check` passes 23 checks on the dev branch (after several Neon `ErrorEvent` timeouts); no leftover data. The check found two things, both fixed: `findExamByKey` passed extra fields to Prisma (now picks the 4 key fields), and `createExam`'s transaction ran over Prisma's 5 s limit on the slow network (now 2 statements, the unique / foreign keys do the checks; update / delete get a 15 s limit). Not checked in the browser yet.
 
 ## History
 

@@ -1,0 +1,108 @@
+"use client";
+
+import Link from "next/link";
+import { ExternalLink, Gift, Pencil, Trash2 } from "lucide-react";
+
+import { DataTable, type Column } from "@/components/admin/kit/DataTable";
+import { RelativeTime } from "@/components/admin/kit/RelativeTime";
+import { RowMenu } from "@/components/admin/kit/RowControls";
+import { SourceKindBadge } from "@/components/admin/kit/SourceKindBadge";
+import { Badge } from "@/components/ui/badge";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { examAdminLabel } from "@/lib/admin/exams";
+import { plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import type { AdminExamRow } from "@/types/admin-exams";
+
+interface ExamTableProps {
+  rows: AdminExamRow[];
+  /** Exams at all (not only the filtered ones): picks the empty-state text. */
+  totalAll: number;
+  now: number;
+  onEdit: (exam: AdminExamRow) => void;
+  onDelete: (exam: AdminExamRow) => void;
+}
+
+function FreeTag() {
+  return (
+    <Badge variant="secondary" className="gap-1 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400">
+      <Gift aria-hidden="true" /> Gratuit
+    </Badge>
+  );
+}
+
+function Count({ n, tone }: { n: number; tone?: string }) {
+  return <span className={cn(n === 0 ? "text-muted-foreground/60" : tone)}>{n}</span>;
+}
+
+export function ExamTable({ rows, totalAll, now, onEdit, onDelete }: ExamTableProps) {
+  const title = (e: AdminExamRow) => (
+    <Link href={`/admin/exams/${e.id}`} className="font-medium hover:text-primary hover:underline">
+      {examAdminLabel(e)}
+    </Link>
+  );
+
+  const columns: Column<AdminExamRow>[] = [
+    {
+      key: "exam",
+      header: "Examen",
+      cell: (e) => (
+        <span className="flex items-center gap-2">
+          {title(e)} {e.isFreeSample && <FreeTag />}
+        </span>
+      ),
+    },
+    { key: "year", header: "Année", cell: (e) => <span className="text-muted-foreground">{e.studyYearName}</span> },
+    {
+      key: "source",
+      header: "Source",
+      cell: (e) => (
+        <span className="flex items-center gap-2">
+          {e.sourceName} <SourceKindBadge kind={e.sourceKind} />
+        </span>
+      ),
+    },
+    { key: "published", header: "Publiées", numeric: true, cell: (e) => <Count n={e.published} /> },
+    { key: "drafts", header: "Brouil.", numeric: true, cell: (e) => <Count n={e.drafts} tone="font-medium text-amber-700 dark:text-amber-400" /> },
+    { key: "cases", header: "Cas", numeric: true, cell: (e) => <Count n={e.cases} /> },
+    { key: "created", header: "Créé", className: "text-xs text-muted-foreground", cell: (e) => <RelativeTime iso={e.createdAt} now={now} /> },
+  ];
+
+  return (
+    <DataTable
+      label="Examens"
+      columns={columns}
+      rows={rows}
+      getRowId={(e) => e.id}
+      empty={{
+        title: totalAll === 0 ? "Aucun examen" : "Aucun examen ne correspond",
+        description: totalAll === 0 ? "Crée le premier examen pour y saisir ses questions." : "Change la recherche ou les filtres.",
+      }}
+      mobileCard={(e) => ({
+        title: title(e),
+        meta: [
+          <span key="source" className="flex items-center gap-2">
+            {e.sourceName} · {e.studyYearName} {e.isFreeSample && <FreeTag />}
+          </span>,
+          `${plural(e.published, "publiée")} · ${plural(e.drafts, "brouillon")} · ${e.cases} cas`,
+        ],
+      })}
+      rowActions={(e) => (
+        <RowMenu name={examAdminLabel(e)}>
+          <DropdownMenuItem asChild>
+            <Link href={`/admin/exams/${e.id}`}>
+              <ExternalLink /> Ouvrir
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onEdit(e)}>
+            <Pencil /> Modifier
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => onDelete(e)}>
+            <Trash2 /> Supprimer
+          </DropdownMenuItem>
+        </RowMenu>
+      )}
+    />
+  );
+}

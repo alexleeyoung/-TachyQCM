@@ -10,21 +10,15 @@ import { ConfirmDialog } from "@/components/admin/kit/ConfirmDialog";
 import { DataTable, type Column } from "@/components/admin/kit/DataTable";
 import { Pagination } from "@/components/admin/kit/Pagination";
 import { ReorderButtons, RowMenu } from "@/components/admin/kit/RowControls";
+import { SourceKindBadge } from "@/components/admin/kit/SourceKindBadge";
 import { TableToolbar } from "@/components/admin/kit/TableToolbar";
 import { SourceSheet } from "@/components/admin/structure/SourceSheet";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { applyOrder, moveItem, type MoveDirection } from "@/lib/admin/reorder";
 import { plural } from "@/lib/format";
 import { SOURCE_KINDS, SOURCE_KIND_LABELS, type SourceKind } from "@/lib/sessions/filters";
 import type { AdminSource, AdminSourcePage } from "@/types/admin-structure";
-
-const KIND_TONES: Record<SourceKind, string> = {
-  EXTERNAT: "bg-sky-500/12 text-sky-700 dark:text-sky-400",
-  INTERNAT: "bg-violet-500/12 text-violet-700 dark:text-violet-400",
-  RESIDANAT: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-};
 
 const SORTS = [
   { value: "order", label: "Ordre d'affichage" },
@@ -83,11 +77,7 @@ export function SourcesTable({ data, canReorder, size }: SourcesTableProps) {
     />
   );
 
-  const kindBadge = (kind: SourceKind) => (
-    <Badge variant="secondary" className={KIND_TONES[kind]}>
-      {SOURCE_KIND_LABELS[kind]}
-    </Badge>
-  );
+  const kindBadge = (kind: SourceKind) => <SourceKindBadge kind={kind} />;
 
   const columns: Column<AdminSource>[] = [
     { key: "order", header: "Ordre", className: "w-20", cell: (s) => reorder(s, optimistic.indexOf(s)) },

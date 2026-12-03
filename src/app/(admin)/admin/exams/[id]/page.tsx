@@ -1,0 +1,89 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Gift } from "lucide-react";
+import { Suspense } from "react";
+
+import { CourseCoverageCard } from "@/components/admin/exams/CourseCoverageCard";
+import { ExamActions } from "@/components/admin/exams/ExamActions";
+import { ExamOutline } from "@/components/admin/exams/ExamOutline";
+import { AdminPage } from "@/components/admin/kit/AdminPage";
+import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
+import { SourceKindBadge } from "@/components/admin/kit/SourceKindBadge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { examAdminLabel } from "@/lib/admin/exams";
+import { plural } from "@/lib/format";
+import { getExamFormOptions, getExamOutline } from "@/server/admin/exams";
+import { requirePermission } from "@/server/auth";
+
+export const metadata: Metadata = { title: "Examen" };
+
+export default function ExamPage({ params }: PageProps<"/admin/exams/[id]">) {
+  return (
+    <Suspense fallback={<ExamPageSkeleton />}>
+      <ExamContent params={params} />
+    </Suspense>
+  );
+}
+
+async function ExamContent({ params }: { params: Promise<{ id: string }> }) {
+  await requirePermission("structure.manage");
+  const { id } = await params;
+  const [outline, options] = await Promise.all([getExamOutline(id), getExamFormOptions()]);
+  if (!outline) notFound();
+  const { exam } = outline;
+  const label = examAdminLabel(exam);
+
+  return (
+    <AdminPage
+      breadcrumb={[{ label: "Contenu" }, { label: "Examens", href: "/admin/exams" }, { label }]}
+      title={label}
+      summary={
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {exam.sourceName} <SourceKindBadge kind={exam.sourceKind} /> · {exam.studyYearName}
+          {exam.isFreeSample && (
+            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+              · <Gift className="size-3.5" aria-hidden="true" /> Échantillon gratuit
+            </span>
+          )}
+        </span>
+      }
+      actions={<ExamActions exam={exam} options={options} sessionsCount={outline.sessionsCount} />}
+    >
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <span className="inline-flex items-center gap-1.5 tabular-nums">
+          <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
+          {exam.published} publiée{exam.published > 1 ? "s" : ""}
+        </span>
+        <span className="inline-flex items-center gap-1.5 tabular-nums">
+          <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
+          {plural(exam.drafts, "brouillon")}
+        </span>
+        <span className="text-muted-foreground tabular-nums">
+          {exam.cases} cas clinique{exam.cases > 1 ? "s" : ""}
+          {outline.sessionsCount > 0 && ` · dans ${plural(outline.sessionsCount, "session")} d'étudiants`}
+        </span>
+      </p>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <ExamOutline items={outline.items} deleted={exam.deleted} />
+        <CourseCoverageCard moduleName={exam.moduleName} courses={outline.courses} />
+      </div>
+    </AdminPage>
+  );
+}
+
+function ExamPageSkeleton() {
+  return (
+    <div className="mx-auto grid w-full max-w-6xl gap-6" aria-busy="true">
+      <span className="sr-only">Chargement de l&apos;examen…</span>
+      <div className="grid gap-2" aria-hidden="true">
+        <Skeleton className="h-3 w-40" />
+        <Skeleton className="h-8 w-72" />
+        <Skeleton className="h-4 w-56" />
+      </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <DataTableSkeleton label="le contenu" rows={8} />
+        <Skeleton className="h-64 rounded-2xl" aria-hidden="true" />
+      </div>
+    </div>
+  );
+}

@@ -42,7 +42,7 @@ export const ADMIN_NAV: WorkNavSection[] = [
     title: "Contenu",
     items: [
       { label: "Structure", href: "/admin/structure", icon: FolderTree, permission: "structure.manage", ready: true },
-      { label: "Examens", href: "/admin/exams", icon: FileStack, permission: "structure.manage", ready: false },
+      { label: "Examens", href: "/admin/exams", icon: FileStack, permission: "structure.manage", ready: true },
       { label: "Questions", href: "/admin/questions", icon: ClipboardList, permission: "question.editAny", ready: false },
       { label: "Import", href: "/admin/import", icon: Upload, permission: "question.import", ready: false },
     ],
