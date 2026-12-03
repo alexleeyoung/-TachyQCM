@@ -2,10 +2,15 @@
 
 import { redirect } from "next/navigation";
 
-import { createExamSessionSchema, createQcmSessionSchema, questionFiltersSchema } from "@/lib/validations/session";
+import {
+  createExamSessionSchema,
+  createQcmSessionSchema,
+  examMistakesSchema,
+  questionFiltersSchema,
+} from "@/lib/validations/session";
 import { requireUser } from "@/server/auth";
 import { rateLimit } from "@/server/rate-limit";
-import { createExamSession, createQcmSession, previewQcmSession } from "@/server/sessions";
+import { createExamMistakesSession, createExamSession, createQcmSession, previewQcmSession } from "@/server/sessions";
 import type { ActionResult, PreviewResult } from "@/types/session";
 
 const REFUSED = {
@@ -76,6 +81,34 @@ export async function createExamSessionAction(input: unknown): Promise<ActionRes
     sessionId = result.sessionId;
   } catch (error) {
     console.error("[create-exam-session] failed", error);
+    return { success: false, error: "La création a échoué. Réessaie." };
+  }
+  redirect(`/sessions/${sessionId}`);
+}
+
+const MISTAKES_REFUSED = {
+  ...EXAM_REFUSED,
+  exams: "Cet examen n'appartient pas à cette année. Recharge la page.",
+  empty: "Plus aucune erreur dans cet examen : bravo !",
+} as const;
+
+/** "Refaire mes erreurs" of one exam: creates the session, then opens it. Returns only on failure. */
+export async function createExamMistakesSessionAction(input: unknown): Promise<ActionResult<never>> {
+  const user = await requireUser();
+  const parsed = examMistakesSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: "Examen invalide." };
+
+  if (!(await rateLimit("create-session", `user:${user.id}`))) {
+    return { success: false, error: "Trop de sessions créées. Réessaie dans une heure." };
+  }
+
+  let sessionId: string;
+  try {
+    const result = await createExamMistakesSession(user.id, parsed.data);
+    if (!result.ok) return { success: false, error: MISTAKES_REFUSED[result.reason] };
+    sessionId = result.sessionId;
+  } catch (error) {
+    console.error("[create-mistakes-session] failed", error);
     return { success: false, error: "La création a échoué. Réessaie." };
   }
   redirect(`/sessions/${sessionId}`);

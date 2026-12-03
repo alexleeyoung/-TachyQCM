@@ -1,18 +1,36 @@
-# Current Feature
+# Current Feature: Session par examen – Part 4 (my progress per exam and extras)
 
-<!-- Feature name and a short description -->
+Makes the `/sessions/new/exam` catalog personal: the student sees which exams they have done, how well, and what to do next (spec: @context/features/examen-session-4-spec.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **X1 – Progress per exam**: `getExamProgress(userId, yearId)` in `src/server/sessions.ts` (per user, not cached, one grouped `$queryRaw` over the student's `SessionQuestion` rows joined to `questions.exam_id`): `answered` (distinct questions answered at least once, any session, BY_QCM included), `correct` (distinct questions whose latest answer is correct), `lastAnsweredAt`, `openSessionId` (latest unfinished BY_EXAM session whose exam set is exactly this exam).
+- Card status from `answered / questionCount`: **Jamais fait** (no badge), **En cours** ("En cours · 23/45" + thin progress bar), **Fait** (score badge "72 %", red / orange / green with the mastery-dot thresholds).
+- Progress loads in parallel with the cached catalog in its own `<Suspense>`: cards show at once, skeleton badge meanwhile, no layout shift.
+- Part 3 filters get a **Statut** filter (Jamais fait / En cours / Fait) and the sorts "Jamais faits d'abord" and "Mon score le plus bas".
+- **X2 – Reprendre**: when `openSessionId` is set, a "Reprendre" button opens that session at its `lastPosition` instead of creating a new one.
+- **X3 – Refaire mes erreurs**: menu item when the exam is started and has wrong answers; `createExamMistakesSession` creates a BY_EXAM session (with its `SessionExam` row) of this exam's questions whose latest answer is wrong, clinical cases whole, exam order; same checks and transaction as Part 1; `createExamMistakesSessionAction` (bucket `create-session`).
+- **X4 – Voir mes résultats**: link to the latest completed session of this exam (player review mode until the results page exists).
+- **X5 – Quick picks** (fill the tray, still editable): "📅 Dernière année complète" (every exam of the newest exam year for the selected modules, up to 10), "🆕 Examens jamais faits" (up to 3, newest first), "🔁 Mêmes périodes" (every exam of one period across years, period picked in a small menu).
+- **X6 – "Nouveau" badge**: exams created in the last 30 days; a "Nouveaux examens" filter chip when there are any.
+- **X7 – Sidebar deep link (optional)**: each module gets an "Examens" link → `/sessions/new/exam?year=…&modules=<id>`.
+- Pure logic in `src/lib/sessions/exams.ts` (`examStatus`, quick-pick selection, "nouveau" rule) with Vitest tests.
+- Extend `npm run exam-sessions:check`: progress counts against real answers, mistakes session = wrong latest answers, Reprendre id.
+- `npm run lint`, `npm test`, `npm run build` pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner decision (2026-12-03): build **X1–X6**, **skip X7** (sidebar unchanged).
+- Implementation decisions: partially answered exams with no open by-exam session (answers from QCM sessions) also show "En cours"; a "Refaire mes erreurs" session is a single-exam BY_EXAM session, so it counts for Reprendre / Voir mes résultats; quick picks replace the tray (toast with "Annuler"); progress is passed to the client as an unawaited promise (cards render at once, skeleton badges meanwhile); while it loads, an active Statut filter shows card skeletons instead of "Aucun examen"; exam grid moved from 3 columns at `xl` to `2xl` (cards were too narrow for the badge).
+- Dashboard rows of BY_EXAM sessions keep opening the player (unchanged).
+- "Exam set is exactly this exam" for `openSessionId`: a session with exactly one `SessionExam` row = this exam (multi-exam sessions don't count as "en cours" for one card).
+- Score colors reuse the mastery-dot thresholds from the QCM builder.
+- Out of scope (spec "Later" L1–L6): class average, difficulty tag, examen blanc, free-sample exams, exam calendar, offline PWA.
+- Known from Part 3: seed has 12 exams in 3A and 5 exam years; `demo@` is at its device limit (use `expiring@` in the browser).
 
 ## History
 

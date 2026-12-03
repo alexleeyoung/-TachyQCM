@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 interface FacetChipProps {
   pressed: boolean;
   onClick: () => void;
-  /** Exams it would show under the other filters. */
-  count: number;
+  /** Exams it would show under the other filters; null while unknown (progress loading). */
+  count: number | null;
   children: ReactNode;
 }
 
@@ -29,10 +29,14 @@ export function FacetChip({ pressed, onClick, count, children }: FacetChipProps)
     >
       {pressed && <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}
       {children}
-      <span className={cn("text-xs tabular-nums", pressed ? "text-primary/80" : "text-muted-foreground")}>
-        {count}
-        <span className="sr-only"> examens</span>
-      </span>
+      {count === null ? (
+        <span className="size-1.5 rounded-full bg-muted-foreground/50 motion-safe:animate-pulse" aria-hidden="true" />
+      ) : (
+        <span className={cn("text-xs tabular-nums", pressed ? "text-primary/80" : "text-muted-foreground")}>
+          {count}
+          <span className="sr-only"> examens</span>
+        </span>
+      )}
     </button>
   );
 }

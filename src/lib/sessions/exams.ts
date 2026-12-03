@@ -87,6 +87,139 @@ export function buildExamSessionName(exams: NamingExam[]): string {
   return truncate(name, SESSION_NAME_MAX);
 }
 
+/** "Erreurs · Cardiologie · Externat Alger 2024 P2" */
+export function buildMistakesSessionName(exam: NamingExam): string {
+  return truncate(`Erreurs · ${buildExamSessionName([exam])}`, SESSION_NAME_MAX);
+}
+
+// ------------------------------------------------------------
+// The student's progress per exam (Part 4)
+// ------------------------------------------------------------
+
+/** One exam the student has touched (answers, or a by-exam session of this exam alone). */
+export interface ExamProgress {
+  examId: string;
+  /** Distinct questions of the exam answered at least once (any session, BY_QCM included). */
+  answered: number;
+  /** Distinct questions whose latest answer is correct. */
+  correct: number;
+  /** Distinct questions whose latest answer is wrong. */
+  wrong: number;
+  /** ISO date, null when nothing is answered. */
+  lastAnsweredAt: string | null;
+  /** Latest unfinished BY_EXAM session made of this exam alone. */
+  openSessionId: string | null;
+  /** Latest completed BY_EXAM session made of this exam alone. */
+  lastCompletedSessionId: string | null;
+}
+
+/** Jamais fait / En cours / Fait. */
+export type ExamStatus = "todo" | "started" | "done";
+export const EXAM_STATUSES: ExamStatus[] = ["todo", "started", "done"];
+export const EXAM_STATUS_LABELS: Record<ExamStatus, string> = {
+  todo: "Jamais fait",
+  started: "En cours",
+  done: "Fait",
+};
+
+/**
+ * From answered / questionCount: nothing answered = todo, every question answered
+ * at least once = done, anything between = started (also when the answers come
+ * from QCM sessions: "Reprendre" only shows when a by-exam session is open).
+ */
+export function examStatus(progress: Pick<ExamProgress, "answered"> | undefined, questionCount: number): ExamStatus {
+  const answered = progress?.answered ?? 0;
+  if (answered === 0) return "todo";
+  return answered >= questionCount ? "done" : "started";
+}
+
+/** Score in % of the exam's questions whose latest answer is correct (capped at 100). */
+export function examScore(progress: Pick<ExamProgress, "correct"> | undefined, questionCount: number): number {
+  if (!progress || questionCount === 0) return 0;
+  return Math.min(100, Math.round((progress.correct / questionCount) * 100));
+}
+
+/** What the catalog shows about one exam for this student. */
+export interface ExamMine {
+  status: ExamStatus;
+  answered: number;
+  /** Only for "done". */
+  score: number | null;
+  wrong: number;
+  openSessionId: string | null;
+  lastCompletedSessionId: string | null;
+}
+
+export function examMine(progress: ExamProgress | undefined, questionCount: number): ExamMine {
+  const status = examStatus(progress, questionCount);
+  return {
+    status,
+    answered: Math.min(progress?.answered ?? 0, questionCount),
+    score: status === "done" ? examScore(progress, questionCount) : null,
+    wrong: progress?.wrong ?? 0,
+    openSessionId: progress?.openSessionId ?? null,
+    lastCompletedSessionId: progress?.lastCompletedSessionId ?? null,
+  };
+}
+
+/** A catalog exam as this student's page shows it. `mine` is null while the progress loads (or failed). */
+export type ExamView = CatalogExam & { isNew: boolean; mine: ExamMine | null };
+
+/** "Nouveau": created in the last 30 days. */
+export const NEW_EXAM_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function isNewExam(exam: Pick<CatalogExam, "createdAt">, now: Date): boolean {
+  const created = new Date(exam.createdAt).getTime();
+  return Number.isFinite(created) && now.getTime() - created < NEW_EXAM_DAYS * DAY_MS;
+}
+
+// ------------------------------------------------------------
+// Quick picks: one tap fills the tray (still editable)
+// ------------------------------------------------------------
+
+/** Newest first, then P1 … Synthèse, then source. */
+function compareNewest(a: CatalogExam, b: CatalogExam): number {
+  return b.examYear - a.examYear || comparePeriods(a.period, b.period) || a.source.name.localeCompare(b.source.name, "fr");
+}
+
+const inModules = (moduleIds: string[]) => (e: CatalogExam) => moduleIds.length === 0 || moduleIds.includes(e.moduleId);
+
+/** 📅 Every exam of the newest exam year of these modules (none = all), up to `max`. */
+export function pickLatestYear(exams: CatalogExam[], moduleIds: string[], max: number): string[] {
+  const pool = exams.filter(inModules(moduleIds));
+  if (pool.length === 0) return [];
+  const newest = Math.max(...pool.map((e) => e.examYear));
+  return pool
+    .filter((e) => e.examYear === newest)
+    .sort(compareNewest)
+    .slice(0, max)
+    .map((e) => e.id);
+}
+
+/** 🆕 Up to `count` exams never done, newest first. */
+export function pickNeverDone(
+  exams: CatalogExam[],
+  statusOf: (examId: string) => ExamStatus | undefined,
+  moduleIds: string[],
+  count = 3,
+): string[] {
+  return exams
+    .filter((e) => inModules(moduleIds)(e) && statusOf(e.id) === "todo")
+    .sort(compareNewest)
+    .slice(0, count)
+    .map((e) => e.id);
+}
+
+/** 🔁 Every exam of one period across years ("Toutes les P2"), newest first, up to `max`. */
+export function pickSamePeriod(exams: CatalogExam[], period: ExamPeriod, moduleIds: string[], max: number): string[] {
+  return exams
+    .filter((e) => e.period === period && inModules(moduleIds)(e))
+    .sort(compareNewest)
+    .slice(0, max)
+    .map((e) => e.id);
+}
+
 /** Estimated minutes for these exams (1.5 min per question, 3 per clinical-case question). */
 export function estimateExamMinutes(exams: Pick<CatalogExam, "questionCount" | "typeCounts">[]): number {
   const total = exams.reduce((n, e) => n + e.questionCount, 0);

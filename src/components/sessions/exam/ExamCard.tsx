@@ -9,7 +9,10 @@ import { Highlight } from "@/components/sessions/exam/Highlight";
 import { TypeBar } from "@/components/sessions/new/TypeBar";
 import { moduleDot } from "@/components/sessions/new/module-style";
 import { normalizeSearch } from "@/lib/sessions/exam-filters";
-import { estimateExamMinutes, examLabel, periodLabel, type CatalogExam } from "@/lib/sessions/exams";
+import { ExamCardActions } from "@/components/sessions/exam/ExamCardActions";
+import { ExamStatusBadge } from "@/components/sessions/exam/ExamStatusBadge";
+import type { ProgressState } from "@/components/sessions/exam/use-exam-progress";
+import { EXAM_STATUS_LABELS, estimateExamMinutes, examLabel, periodLabel, type ExamView } from "@/lib/sessions/exams";
 import { SOURCE_KIND_LABELS, formatDuration } from "@/lib/sessions/filters";
 import { plural } from "@/lib/format";
 import { MAX_SESSION_EXAMS } from "@/lib/validations/session";
@@ -17,7 +20,9 @@ import { cn } from "@/lib/utils";
 import type { CatalogModule } from "@/types/session";
 
 interface ExamCardProps {
-  exam: CatalogExam;
+  yearId: string;
+  exam: ExamView;
+  progressState: ProgressState;
   module: CatalogModule;
   /** 1-based position in "Mes examens", null when not chosen. */
   order: number | null;
@@ -31,19 +36,27 @@ interface ExamCardProps {
 }
 
 /** One past exam. The whole card toggles it; "Contenu" opens the courses it covers. */
-export function ExamCard({ exam, module, order, disabled, showModule, terms, onToggle }: ExamCardProps) {
+export function ExamCard({ yearId, exam, progressState, module, order, disabled, showModule, terms, onToggle }: ExamCardProps) {
   const selected = order !== null;
   const courses = module.courses.filter((c) => exam.courseIds.includes(c.id));
   // Searched courses are hidden in "Contenu": show why the card matched
   const matchedCourses = terms.length > 0 ? courses.filter((c) => terms.some((t) => normalizeSearch(c.name).includes(t))) : [];
   const minutes = estimateExamMinutes([exam]);
+  const label = examLabel(exam);
+  const status = !exam.mine
+    ? ""
+    : exam.mine.status === "done"
+      ? `, ${EXAM_STATUS_LABELS.done} : ${exam.mine.score} %`
+      : exam.mine.status === "started"
+        ? `, ${EXAM_STATUS_LABELS.started} : ${exam.mine.answered} sur ${exam.questionCount}`
+        : `, ${EXAM_STATUS_LABELS.todo}`;
 
   const toggle = (
     <button
       type="button"
       aria-pressed={selected}
       aria-disabled={disabled || undefined}
-      aria-label={`${examLabel(exam)}, ${module.name}, ${plural(exam.questionCount, "question")}`}
+      aria-label={`${label}, ${module.name}, ${plural(exam.questionCount, "question")}${exam.isNew ? ", nouveau" : ""}${status}`}
       onClick={() => !disabled && onToggle(exam.id)}
       className={cn(
         "grid w-full gap-3 rounded-t-2xl p-4 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -51,15 +64,20 @@ export function ExamCard({ exam, module, order, disabled, showModule, terms, onT
       )}
     >
       <span className="flex items-start justify-between gap-3">
-        <span className="flex items-baseline gap-2">
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className="text-2xl font-semibold tracking-tight tabular-nums">
             <Highlight text={String(exam.examYear)} terms={terms} />
           </span>
           <Badge variant="secondary" className="font-semibold">
             <Highlight text={periodLabel(exam.period)} terms={terms} />
           </Badge>
+          {exam.isNew && <Badge className="bg-primary/10 text-primary">Nouveau</Badge>}
         </span>
-        <span
+        <span className="flex shrink-0 items-center gap-2">
+          <span aria-hidden="true" className="contents">
+            <ExamStatusBadge mine={exam.mine} questionCount={exam.questionCount} state={progressState} />
+          </span>
+          <span
           aria-hidden="true"
           className={cn(
             "flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-semibold tabular-nums transition-colors duration-150",
@@ -67,6 +85,7 @@ export function ExamCard({ exam, module, order, disabled, showModule, terms, onT
           )}
         >
           {selected ? <span className="motion-safe:animate-pop-in">{order}</span> : null}
+          </span>
         </span>
       </span>
 
@@ -133,12 +152,15 @@ export function ExamCard({ exam, module, order, disabled, showModule, terms, onT
       )}
 
       <Collapsible className="border-t border-border/60">
-        <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 rounded-b-2xl px-4 py-2 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-          <span>Contenu · {courses.length} cours</span>
-          <ChevronDown className="size-4 transition-transform duration-200 group-data-[state=open]:rotate-180" aria-hidden="true" />
-        </CollapsibleTrigger>
+        <div className="flex items-center gap-1 pr-2">
+          <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-bl-2xl px-4 py-2 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+            <span>Contenu · {courses.length} cours</span>
+            <ChevronDown className="size-4 transition-transform duration-200 group-data-[state=open]:rotate-180" aria-hidden="true" />
+          </CollapsibleTrigger>
+          {exam.mine && <ExamCardActions yearId={yearId} examId={exam.id} label={label} mine={exam.mine} />}
+        </div>
         <CollapsibleContent>
-          <ul className="flex flex-wrap gap-1.5 px-4 pb-3" aria-label={`Cours de ${examLabel(exam)}`}>
+          <ul className="flex flex-wrap gap-1.5 px-4 pb-3" aria-label={`Cours de ${label}`}>
             {courses.map((course) => (
               <li key={course.id} className="max-w-full truncate rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">
                 <Highlight text={course.name} terms={terms} />

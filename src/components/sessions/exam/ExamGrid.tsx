@@ -9,7 +9,8 @@ import { ExamCard } from "@/components/sessions/exam/ExamCard";
 import { moduleDot } from "@/components/sessions/new/module-style";
 import { plural } from "@/lib/format";
 import type { ExamRelaxKey, ExamRelaxSuggestion } from "@/lib/sessions/exam-filters";
-import type { CatalogExam } from "@/lib/sessions/exams";
+import type { ProgressState } from "@/components/sessions/exam/use-exam-progress";
+import type { ExamView } from "@/lib/sessions/exams";
 import { cn } from "@/lib/utils";
 import type { CatalogModule } from "@/types/session";
 
@@ -21,10 +22,12 @@ export const EXAMS_FLAT = 24;
 const FLAT = "__flat";
 
 interface ExamGridProps {
+  yearId: string;
+  progressState: ProgressState;
   /** Every module of the catalog, in the year's order. */
   modules: CatalogModule[];
   /** Exams to show: already filtered and sorted. */
-  exams: CatalogExam[];
+  exams: ExamView[];
   /** Grouped by module ("Par module"), else one flat grid. */
   grouped: boolean;
   /** Normalized search words to highlight. */
@@ -35,16 +38,18 @@ interface ExamGridProps {
   onToggle: (examId: string) => void;
 }
 
-export function ExamGrid({ modules, exams, grouped, terms, selected, full, onToggle }: ExamGridProps) {
+export function ExamGrid({ yearId, progressState, modules, exams, grouped, terms, selected, full, onToggle }: ExamGridProps) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const expand = (key: string) => setExpanded((prev) => new Set(prev).add(key));
 
-  const card = (exam: CatalogExam, module: CatalogModule) => {
+  const card = (exam: ExamView, module: CatalogModule) => {
     const index = selected.indexOf(exam.id);
     return (
       <li key={exam.id}>
         <ExamCard
+          yearId={yearId}
           exam={exam}
+          progressState={progressState}
           module={module}
           order={index === -1 ? null : index + 1}
           disabled={full && index === -1}
@@ -61,7 +66,7 @@ export function ExamGrid({ modules, exams, grouped, terms, selected, full, onTog
     const shown = expanded.has(FLAT) ? exams : exams.slice(0, EXAMS_FLAT);
     return (
       <div className="grid gap-3">
-        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Examens">
+        <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3" aria-label="Examens">
           {shown.flatMap((exam) => {
             const examModule = moduleById.get(exam.moduleId);
             return examModule ? [card(exam, examModule)] : [];
@@ -88,7 +93,7 @@ export function ExamGrid({ modules, exams, grouped, terms, selected, full, onTog
               {module.name}
               <span className="text-sm font-normal text-muted-foreground tabular-nums">· {plural(moduleExams.length, "examen")}</span>
             </h2>
-            <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{shown.map((exam) => card(exam, module))}</ul>
+            <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{shown.map((exam) => card(exam, module))}</ul>
             <MoreButton hidden={moduleExams.length - shown.length} onClick={() => expand(module.id)} />
           </section>
         );

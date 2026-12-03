@@ -13,6 +13,7 @@ import { catalogIds, examStateFromParams } from "@/lib/sessions/exam-filters";
 import { resolveYear } from "@/lib/years";
 import { requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
+import { getExamProgress } from "@/server/sessions";
 import { getYearExams, getYearModules } from "@/server/structure";
 import type { CatalogModule } from "@/types/session";
 
@@ -39,7 +40,7 @@ async function loadYear(searchParams: SearchParams) {
   const [params, user] = await Promise.all([searchParams, requireUser()]);
   const shell = await getShellData(user.id);
   const slug = typeof params.year === "string" ? params.year : undefined;
-  return { params, year: resolveYear(shell.years, slug) ?? null };
+  return { params, userId: user.id, year: resolveYear(shell.years, slug) ?? null };
 }
 
 async function Header({ searchParams }: { searchParams: SearchParams }) {
@@ -48,9 +49,12 @@ async function Header({ searchParams }: { searchParams: SearchParams }) {
 }
 
 async function Builder({ searchParams }: { searchParams: SearchParams }) {
-  const { params, year } = await loadYear(searchParams);
+  const { params, userId, year } = await loadYear(searchParams);
   if (!year) return <NoActiveYearCard />;
 
+  // Per student and never cached: not awaited, so the cards render at once and
+  // the badges appear when it resolves (streamed to the client)
+  const progress = getExamProgress(userId, year.id);
   // Both cached per year and shared by every student (STRUCTURE_CACHE_TAG)
   const [yearModules, exams] = await Promise.all([getYearModules(year.id), getYearExams(year.id)]);
   if (exams.length === 0) return <NoExams yearSlug={year.slug} />;
@@ -65,7 +69,16 @@ async function Builder({ searchParams }: { searchParams: SearchParams }) {
 
   // A new year (top-bar switcher) remounts the builder with a fresh state
   return (
-    <ExamSessionBuilder key={year.id} yearId={year.id} yearSlug={year.slug} modules={modules} exams={exams} initial={initial} />
+    <ExamSessionBuilder
+      key={year.id}
+      yearId={year.id}
+      yearSlug={year.slug}
+      modules={modules}
+      exams={exams}
+      initial={initial}
+      progress={progress}
+      now={new Date().toISOString()}
+    />
   );
 }
 

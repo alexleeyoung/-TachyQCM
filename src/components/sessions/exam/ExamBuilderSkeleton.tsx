@@ -16,11 +16,7 @@ export function ExamBuilderBodySkeleton() {
         </div>
         <div className="grid gap-3">
           <Skeleton className="h-5 w-40" />
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {Array.from({ length: 6 }, (_, i) => (
-              <Skeleton key={i} className="h-44 rounded-2xl" />
-            ))}
-          </div>
+          <ExamCardsSkeleton />
         </div>
       </div>
       <Card className="hidden lg:flex">
@@ -32,6 +28,17 @@ export function ExamBuilderBodySkeleton() {
           <Skeleton className="h-11 rounded-xl" />
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+/** Grid of card placeholders (also while a Statut filter waits for the progress). */
+export function ExamCardsSkeleton() {
+  return (
+    <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3" aria-hidden="true">
+      {Array.from({ length: 6 }, (_, i) => (
+        <Skeleton key={i} className="h-44 rounded-2xl" />
+      ))}
     </div>
   );
 }

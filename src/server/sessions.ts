@@ -2,14 +2,20 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { drawSessionQuestions } from "@/lib/sessions/draw";
-import { buildExamSessionName } from "@/lib/sessions/exams";
+import { buildExamSessionName, buildMistakesSessionName, type ExamProgress } from "@/lib/sessions/exams";
 import type { QuestionFilters, QuestionGroup, SourceKind } from "@/lib/sessions/filters";
 import { MASTERY_MIN_ANSWERS, hotCourseIds, type CourseExamCount } from "@/lib/sessions/insights";
 import { buildSessionName, dedupeName } from "@/lib/sessions/naming";
-import type { CreateExamSessionInput, CreateQcmSessionInput, QuestionFiltersInput } from "@/lib/validations/session";
+import type {
+  CreateExamSessionInput,
+  CreateQcmSessionInput,
+  ExamMistakesInput,
+  QuestionFiltersInput,
+} from "@/lib/validations/session";
 import { getAccessibleStudyYearIds } from "@/server/access";
 import {
   countSelectedQuestions,
+  listExamMistakeQuestionIds,
   listExamQuestionIds,
   listSelectedQuestions,
   type SelectionCount,
@@ -236,17 +242,10 @@ export async function createQcmSession(userId: string, input: CreateQcmSessionIn
 
 export type CreateExamOutcome = { ok: true; sessionId: string } | { ok: false; reason: "year" | "exams" | "empty" };
 
-/**
- * Business Rule 4 for BY_EXAM: the year is accessible, every exam belongs to it,
- * count first (0 → nothing created), then the session with its SessionExam and
- * SessionQuestion rows in one nested write (all or nothing).
- */
-export async function createExamSession(userId: string, input: CreateExamSessionInput): Promise<CreateExamOutcome> {
-  const accessible = await getAccessibleStudyYearIds(userId);
-  if (!accessible.includes(input.yearId)) return { ok: false, reason: "year" };
-
+/** The exams, in the given order, when every one of them belongs to this year; else null. */
+async function findYearExams(yearId: string, examIds: string[]) {
   const found = await prisma.exam.findMany({
-    where: { id: { in: input.examIds }, module: { studyYearId: input.yearId } },
+    where: { id: { in: examIds }, module: { studyYearId: yearId } },
     select: {
       id: true,
       moduleId: true,
@@ -256,35 +255,161 @@ export async function createExamSession(userId: string, input: CreateExamSession
       source: { select: { name: true } },
     },
   });
-  if (found.length !== input.examIds.length) return { ok: false, reason: "exams" };
+  if (found.length !== examIds.length) return null;
   const byId = new Map(found.map((e) => [e.id, e]));
-  const exams = input.examIds.map((id) => byId.get(id)!);
+  return examIds.map((id) => ({ ...byId.get(id)!, moduleName: byId.get(id)!.module.name }));
+}
+
+interface ExamSessionRows {
+  yearId: string;
+  name: string;
+  timing: CreateExamSessionInput["timing"];
+  timeLimitMinutes: number | null;
+  examIds: string[];
+  examYears: number[];
+  questionIds: string[];
+}
+
+/** The session with its SessionExam and SessionQuestion rows in one nested write (all or nothing). */
+async function insertExamSession(userId: string, rows: ExamSessionRows): Promise<string> {
+  const session = await prisma.studySession.create({
+    data: {
+      userId,
+      studyYearId: rows.yearId,
+      name: await uniqueName(userId, rows.name),
+      mode: "BY_EXAM",
+      timing: rows.timing,
+      timeLimitMinutes: rows.timing === "EXAM" ? rows.timeLimitMinutes : null,
+      examYearFrom: Math.min(...rows.examYears),
+      examYearTo: Math.max(...rows.examYears),
+      shuffle: false,
+      questionsCount: rows.questionIds.length,
+      exams: { createMany: { data: rows.examIds.map((examId) => ({ examId })) } },
+      questions: { createMany: { data: rows.questionIds.map((questionId, i) => ({ questionId, position: i + 1 })) } },
+    },
+    select: { id: true },
+  });
+  return session.id;
+}
+
+/**
+ * Business Rule 4 for BY_EXAM: the year is accessible, every exam belongs to it,
+ * count first (0 → nothing created), then the session with its SessionExam and
+ * SessionQuestion rows in one nested write (all or nothing).
+ */
+export async function createExamSession(userId: string, input: CreateExamSessionInput): Promise<CreateExamOutcome> {
+  const accessible = await getAccessibleStudyYearIds(userId);
+  if (!accessible.includes(input.yearId)) return { ok: false, reason: "year" };
+
+  const exams = await findYearExams(input.yearId, input.examIds);
+  if (!exams) return { ok: false, reason: "exams" };
 
   // Read before writing: only the inserts are inside the transaction
   const questionIds = await listExamQuestionIds(input.examIds);
   if (questionIds.length === 0) return { ok: false, reason: "empty" };
 
-  const base =
-    input.name || buildExamSessionName(exams.map((e) => ({ ...e, moduleName: e.module.name })));
-  const name = await uniqueName(userId, base);
-  const years = exams.map((e) => e.examYear);
-
-  const session = await prisma.studySession.create({
-    data: {
-      userId,
-      studyYearId: input.yearId,
-      name,
-      mode: "BY_EXAM",
-      timing: input.timing,
-      timeLimitMinutes: input.timing === "EXAM" ? input.timeLimitMinutes : null,
-      examYearFrom: Math.min(...years),
-      examYearTo: Math.max(...years),
-      shuffle: false,
-      questionsCount: questionIds.length,
-      exams: { createMany: { data: input.examIds.map((examId) => ({ examId })) } },
-      questions: { createMany: { data: questionIds.map((questionId, i) => ({ questionId, position: i + 1 })) } },
-    },
-    select: { id: true },
+  const sessionId = await insertExamSession(userId, {
+    yearId: input.yearId,
+    name: input.name || buildExamSessionName(exams),
+    timing: input.timing,
+    timeLimitMinutes: input.timeLimitMinutes ?? null,
+    examIds: input.examIds,
+    examYears: exams.map((e) => e.examYear),
+    questionIds,
   });
-  return { ok: true, sessionId: session.id };
+  return { ok: true, sessionId };
+}
+
+/**
+ * "Refaire mes erreurs" of one exam: same checks as createExamSession, then a
+ * BY_EXAM session (with its SessionExam row) of the questions whose latest answer
+ * is wrong, clinical cases whole, in the exam's order. Practice mode.
+ */
+export async function createExamMistakesSession(userId: string, input: ExamMistakesInput): Promise<CreateExamOutcome> {
+  const accessible = await getAccessibleStudyYearIds(userId);
+  if (!accessible.includes(input.yearId)) return { ok: false, reason: "year" };
+
+  const exams = await findYearExams(input.yearId, [input.examId]);
+  if (!exams) return { ok: false, reason: "exams" };
+
+  const questionIds = await listExamMistakeQuestionIds(userId, input.examId);
+  if (questionIds.length === 0) return { ok: false, reason: "empty" };
+
+  const sessionId = await insertExamSession(userId, {
+    yearId: input.yearId,
+    name: buildMistakesSessionName(exams[0]),
+    timing: "PRACTICE",
+    timeLimitMinutes: null,
+    examIds: [input.examId],
+    examYears: [exams[0].examYear],
+    questionIds,
+  });
+  return { ok: true, sessionId };
+}
+
+// ------------------------------------------------------------
+// The student's progress per exam (catalog badges, Reprendre, résultats)
+// ------------------------------------------------------------
+
+interface ExamProgressRow extends Omit<ExamProgress, "lastAnsweredAt"> {
+  lastAnsweredAt: Date | null;
+}
+
+/**
+ * Per student, never cached: one grouped query. Answers count from every session
+ * (BY_QCM included), latest answer per question; only published questions, like
+ * the catalog's question counts. Sessions count when made of this exam alone.
+ */
+export async function getExamProgress(userId: string, yearId: string): Promise<ExamProgress[]> {
+  const rows = await prisma.$queryRaw<ExamProgressRow[]>`
+    WITH latest AS (
+      SELECT DISTINCT ON (sq.question_id) sq.question_id, q.exam_id, sq.is_correct, sq.answered_at
+      FROM session_questions sq
+      JOIN study_sessions s ON s.id = sq.session_id
+      JOIN questions q ON q.id = sq.question_id
+      JOIN exams e ON e.id = q.exam_id
+      JOIN modules m ON m.id = e.module_id
+      WHERE s.user_id = ${userId} AND sq.answered_at IS NOT NULL
+        AND m.study_year_id = ${yearId} AND q.status = 'PUBLISHED' AND q.deleted_at IS NULL
+      ORDER BY sq.question_id, sq.answered_at DESC
+    ),
+    answers AS (
+      SELECT exam_id,
+             COUNT(*)::int AS answered,
+             (COUNT(*) FILTER (WHERE is_correct))::int AS correct,
+             (COUNT(*) FILTER (WHERE is_correct = false))::int AS wrong,
+             MAX(answered_at) AS last_answered_at
+      FROM latest GROUP BY exam_id
+    ),
+    single AS (
+      SELECT s.id, s.completed_at, s.updated_at, MIN(se.exam_id) AS exam_id
+      FROM study_sessions s
+      JOIN session_exams se ON se.session_id = s.id
+      WHERE s.user_id = ${userId} AND s.study_year_id = ${yearId} AND s.mode = 'BY_EXAM'
+      GROUP BY s.id
+      HAVING COUNT(*) = 1
+    ),
+    unfinished AS (
+      SELECT DISTINCT ON (exam_id) exam_id, id FROM single
+      WHERE completed_at IS NULL ORDER BY exam_id, updated_at DESC
+    ),
+    finished AS (
+      SELECT DISTINCT ON (exam_id) exam_id, id FROM single
+      WHERE completed_at IS NOT NULL ORDER BY exam_id, completed_at DESC
+    ),
+    touched AS (
+      SELECT exam_id FROM answers UNION SELECT exam_id FROM unfinished UNION SELECT exam_id FROM finished
+    )
+    SELECT t.exam_id AS "examId",
+           COALESCE(a.answered, 0) AS "answered",
+           COALESCE(a.correct, 0) AS "correct",
+           COALESCE(a.wrong, 0) AS "wrong",
+           a.last_answered_at AS "lastAnsweredAt",
+           u.id AS "openSessionId",
+           f.id AS "lastCompletedSessionId"
+    FROM touched t
+    LEFT JOIN answers a ON a.exam_id = t.exam_id
+    LEFT JOIN unfinished u ON u.exam_id = t.exam_id
+    LEFT JOIN finished f ON f.exam_id = t.exam_id`;
+  return rows.map((r) => ({ ...r, lastAnsweredAt: r.lastAnsweredAt?.toISOString() ?? null }));
 }

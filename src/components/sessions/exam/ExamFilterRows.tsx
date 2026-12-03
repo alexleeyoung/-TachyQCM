@@ -1,16 +1,18 @@
 "use client";
 
+import { Sparkles } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { FacetChip } from "@/components/sessions/exam/FacetChip";
 import {
   CONTENT_LABELS,
   EXAM_CONTENTS,
+  FRESH_LABEL,
   type ExamFacets,
   type ExamFilterToggle,
   type ExamFilters,
 } from "@/lib/sessions/exam-filters";
-import { periodLabel, type ExamPeriod } from "@/lib/sessions/exams";
+import { EXAM_STATUSES, EXAM_STATUS_LABELS, periodLabel, type ExamPeriod } from "@/lib/sessions/exams";
 import { SOURCE_KIND_LABELS, type SourceKind } from "@/lib/sessions/filters";
 
 /** Year chips shown before "Plus". */
@@ -22,6 +24,8 @@ export interface ExamFilterOptions {
   years: number[];
   periods: ExamPeriod[];
   sourceKinds: SourceKind[];
+  /** At least one exam is "Nouveau": the chip shows. */
+  hasNew: boolean;
 }
 
 export interface ExamFilterRowsProps {
@@ -29,10 +33,12 @@ export interface ExamFilterRowsProps {
   filters: ExamFilters;
   facets: ExamFacets;
   onToggle: (toggle: ExamFilterToggle) => void;
+  /** The student's progress has arrived (Statut counts are unknown before). */
+  progressReady: boolean;
 }
 
-/** Année, Période, Source, Contenu; shared by the inline bar and the mobile sheet. */
-export function ExamFilterRows({ options, filters, facets, onToggle }: ExamFilterRowsProps) {
+/** Statut, Année, Période, Source, Contenu; shared by the inline bar and the mobile sheet. */
+export function ExamFilterRows({ options, filters, facets, onToggle, progressReady }: ExamFilterRowsProps) {
   const [allYears, setAllYears] = useState(false);
   const hiddenYears = options.years.slice(YEARS_SHOWN);
   // A chosen year past the 8 newest keeps the row open
@@ -41,6 +47,28 @@ export function ExamFilterRows({ options, filters, facets, onToggle }: ExamFilte
 
   return (
     <div className="grid gap-3">
+      <FilterRow label="Statut">
+        {EXAM_STATUSES.map((status) => (
+          <FacetChip
+            key={status}
+            pressed={filters.status.includes(status)}
+            count={progressReady ? (facets.byStatus.get(status) ?? 0) : null}
+            onClick={() => onToggle({ key: "status", value: status })}
+          >
+            {EXAM_STATUS_LABELS[status]}
+          </FacetChip>
+        ))}
+        {options.hasNew && (
+          <FacetChip
+            pressed={filters.fresh.includes("NEW")}
+            count={facets.byFresh.get("NEW") ?? 0}
+            onClick={() => onToggle({ key: "fresh", value: "NEW" })}
+          >
+            <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+            {FRESH_LABEL}
+          </FacetChip>
+        )}
+      </FilterRow>
       <FilterRow label="Année">
         {years.map((year) => (
           <FacetChip

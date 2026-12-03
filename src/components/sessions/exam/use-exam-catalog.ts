@@ -13,7 +13,7 @@ import {
   type ExamFilters,
   type ExamSort,
 } from "@/lib/sessions/exam-filters";
-import { PERIOD_ORDER, type CatalogExam } from "@/lib/sessions/exams";
+import { PERIOD_ORDER, type ExamView } from "@/lib/sessions/exams";
 import { SOURCE_KINDS } from "@/lib/sessions/filters";
 import type { CatalogModule } from "@/types/session";
 
@@ -31,7 +31,7 @@ interface CatalogView {
  * Everything the page shows from the year's catalog, computed on the client:
  * no server call while searching, filtering or sorting.
  */
-export function useExamCatalog(exams: CatalogExam[], modules: CatalogModule[], view: CatalogView) {
+export function useExamCatalog(exams: ExamView[], modules: CatalogModule[], view: CatalogView) {
   const { filters, sort, examIds } = view;
 
   // Static for the year
@@ -41,6 +41,7 @@ export function useExamCatalog(exams: CatalogExam[], modules: CatalogModule[], v
       years: [...new Set(exams.map((e) => e.examYear))].sort((a, b) => b - a),
       periods: PERIOD_ORDER.filter((p) => exams.some((e) => e.period === p)),
       sourceKinds: SOURCE_KINDS.filter((k) => exams.some((e) => e.source.kind === k)),
+      hasNew: exams.some((e) => e.isNew),
     }),
     [exams],
   );

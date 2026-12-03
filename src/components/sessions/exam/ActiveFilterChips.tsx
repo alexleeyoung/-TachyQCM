@@ -3,8 +3,8 @@
 import { X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { CONTENT_LABELS, type ExamFilterToggle, type ExamFilters } from "@/lib/sessions/exam-filters";
-import { periodLabel } from "@/lib/sessions/exams";
+import { CONTENT_LABELS, FRESH_LABEL, type ExamFilterToggle, type ExamFilters } from "@/lib/sessions/exam-filters";
+import { EXAM_STATUS_LABELS, periodLabel } from "@/lib/sessions/exams";
 import { SOURCE_KIND_LABELS } from "@/lib/sessions/filters";
 
 interface ActiveFilterChipsProps {
@@ -32,6 +32,12 @@ export function ActiveFilterChips({ shown, total, filters, query, moduleNames, o
   const search = query.trim();
   const chips: ActiveChip[] = [
     ...(search ? [{ id: "q", label: `« ${search} »`, onRemove: onClearQuery }] : []),
+    ...filters.status.map((value) => ({
+      id: `st-${value}`,
+      label: EXAM_STATUS_LABELS[value],
+      onRemove: () => onToggle({ key: "status", value }),
+    })),
+    ...filters.fresh.map((value) => ({ id: "new", label: FRESH_LABEL, onRemove: () => onToggle({ key: "fresh", value }) })),
     ...filters.moduleIds.map((value) => ({
       id: `m-${value}`,
       label: moduleNames.get(value) ?? value,

@@ -5,7 +5,16 @@
 // Rule shared with the QCM builder: nothing chosen = no restriction,
 // several values = OR inside a filter, filters combine with AND.
 
-import { PERIOD_LABELS, PERIOD_ORDER, comparePeriods, type CatalogExam, type ExamPeriod } from "@/lib/sessions/exams";
+import {
+  EXAM_STATUSES,
+  PERIOD_LABELS,
+  PERIOD_ORDER,
+  comparePeriods,
+  type CatalogExam,
+  type ExamMine,
+  type ExamPeriod,
+  type ExamStatus,
+} from "@/lib/sessions/exams";
 import { SOURCE_KINDS, SOURCE_KIND_LABELS, type SourceKind } from "@/lib/sessions/filters";
 import { first, list, oneOf, type Params } from "@/lib/sessions/url";
 import { MAX_SESSION_EXAMS } from "@/lib/validations/session";
@@ -21,18 +30,39 @@ export const CONTENT_LABELS: Record<ExamContent, string> = {
   QROC: "Avec QROC",
 };
 
+/** "Nouveaux examens" chip (a list so it works like every other filter). */
+export type ExamFresh = "NEW";
+export const FRESH_LABEL = "Nouveaux examens";
+
 export interface ExamFilters {
   moduleIds: string[];
   years: number[];
   periods: ExamPeriod[];
   sourceKinds: SourceKind[];
   content: ExamContent[];
+  /** The student's progress: Jamais fait / En cours / Fait. */
+  status: ExamStatus[];
+  fresh: ExamFresh[];
 }
 
-export type ExamFilterKey = keyof ExamFilters;
-export const EXAM_FILTER_KEYS: ExamFilterKey[] = ["moduleIds", "years", "periods", "sourceKinds", "content"];
+/**
+ * A catalog exam with what only this student's page knows: "Nouveau" and the
+ * progress (`mine` null/undefined while it loads: a status filter then matches nothing).
+ */
+export type FilterExam = CatalogExam & { isNew?: boolean; mine?: ExamMine | null };
 
-export const EMPTY_EXAM_FILTERS: ExamFilters = { moduleIds: [], years: [], periods: [], sourceKinds: [], content: [] };
+export type ExamFilterKey = keyof ExamFilters;
+export const EXAM_FILTER_KEYS: ExamFilterKey[] = ["moduleIds", "years", "periods", "sourceKinds", "content", "status", "fresh"];
+
+export const EMPTY_EXAM_FILTERS: ExamFilters = {
+  moduleIds: [],
+  years: [],
+  periods: [],
+  sourceKinds: [],
+  content: [],
+  status: [],
+  fresh: [],
+};
 
 /** One chip tapped: adds the value to its filter, or removes it. */
 export type ExamFilterToggle =
@@ -40,7 +70,9 @@ export type ExamFilterToggle =
   | { key: "years"; value: number }
   | { key: "periods"; value: ExamPeriod }
   | { key: "sourceKinds"; value: SourceKind }
-  | { key: "content"; value: ExamContent };
+  | { key: "content"; value: ExamContent }
+  | { key: "status"; value: ExamStatus }
+  | { key: "fresh"; value: ExamFresh };
 
 function toggleIn<T>(values: T[], value: T): T[] {
   return values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
@@ -58,6 +90,10 @@ export function toggleExamFilter(f: ExamFilters, t: ExamFilterToggle): ExamFilte
       return { ...f, sourceKinds: toggleIn(f.sourceKinds, t.value) };
     case "content":
       return { ...f, content: toggleIn(f.content, t.value) };
+    case "status":
+      return { ...f, status: toggleIn(f.status, t.value) };
+    case "fresh":
+      return { ...f, fresh: toggleIn(f.fresh, t.value) };
   }
 }
 
@@ -70,7 +106,7 @@ export function hasContent(exam: CatalogExam, content: ExamContent): boolean {
   return content === "CASES" ? exam.caseCount > 0 : exam.typeCounts.QROC > 0;
 }
 
-function passes(exam: CatalogExam, f: ExamFilters, key: ExamFilterKey): boolean {
+function passes(exam: FilterExam, f: ExamFilters, key: ExamFilterKey): boolean {
   switch (key) {
     case "moduleIds":
       return f.moduleIds.length === 0 || f.moduleIds.includes(exam.moduleId);
@@ -82,11 +118,15 @@ function passes(exam: CatalogExam, f: ExamFilters, key: ExamFilterKey): boolean 
       return f.sourceKinds.length === 0 || f.sourceKinds.includes(exam.source.kind);
     case "content":
       return f.content.length === 0 || f.content.some((c) => hasContent(exam, c));
+    case "status":
+      return f.status.length === 0 || (!!exam.mine && f.status.includes(exam.mine.status));
+    case "fresh":
+      return f.fresh.length === 0 || exam.isNew === true;
   }
 }
 
 /** Does the exam pass every filter (except `skip`, for facet counts)? */
-export function matchesExamFilters(exam: CatalogExam, f: ExamFilters, skip?: ExamFilterKey): boolean {
+export function matchesExamFilters(exam: FilterExam, f: ExamFilters, skip?: ExamFilterKey): boolean {
   return EXAM_FILTER_KEYS.every((key) => key === skip || passes(exam, f, key));
 }
 
@@ -136,7 +176,7 @@ export function matchesSearch(text: string, terms: string[]): boolean {
   return terms.every((term) => text.includes(term));
 }
 
-export type ExamMatcher = (exam: CatalogExam) => boolean;
+export type ExamMatcher = (exam: FilterExam) => boolean;
 
 /** Matcher for a query, or undefined when there is nothing to search. */
 export function searchMatcher(index: Map<string, string>, terms: string[]): ExamMatcher | undefined {
@@ -192,13 +232,16 @@ export interface ExamFacets {
   byPeriod: Map<ExamPeriod, number>;
   bySource: Map<SourceKind, number>;
   byContent: Map<ExamContent, number>;
+  /** Empty while the progress loads. */
+  byStatus: Map<ExamStatus, number>;
+  byFresh: Map<ExamFresh, number>;
 }
 
 function increment<K>(map: Map<K, number>, key: K) {
   map.set(key, (map.get(key) ?? 0) + 1);
 }
 
-export function computeExamFacets(exams: CatalogExam[], f: ExamFilters, matches?: ExamMatcher): ExamFacets {
+export function computeExamFacets(exams: FilterExam[], f: ExamFilters, matches?: ExamMatcher): ExamFacets {
   const facets: ExamFacets = {
     total: 0,
     byModule: new Map(),
@@ -206,6 +249,8 @@ export function computeExamFacets(exams: CatalogExam[], f: ExamFilters, matches?
     byPeriod: new Map(),
     bySource: new Map(),
     byContent: new Map(),
+    byStatus: new Map(),
+    byFresh: new Map(),
   };
 
   for (const exam of exams) {
@@ -222,6 +267,8 @@ export function computeExamFacets(exams: CatalogExam[], f: ExamFilters, matches?
     if (counts("periods")) increment(facets.byPeriod, exam.period);
     if (counts("sourceKinds")) increment(facets.bySource, exam.source.kind);
     if (counts("content")) for (const c of EXAM_CONTENTS) if (hasContent(exam, c)) increment(facets.byContent, c);
+    if (counts("status") && exam.mine) increment(facets.byStatus, exam.mine.status);
+    if (counts("fresh") && exam.isNew) increment(facets.byFresh, "NEW");
   }
   return facets;
 }
@@ -231,8 +278,8 @@ export function computeExamFacets(exams: CatalogExam[], f: ExamFilters, matches?
 // ------------------------------------------------------------
 
 /** "module" keeps Part 2's grouping by module; the others show one flat grid. */
-export type ExamSort = "recent" | "oldest" | "period" | "questions" | "module";
-export const EXAM_SORTS: ExamSort[] = ["recent", "oldest", "period", "questions", "module"];
+export type ExamSort = "recent" | "oldest" | "period" | "questions" | "module" | "todo" | "score";
+export const EXAM_SORTS: ExamSort[] = ["recent", "oldest", "period", "questions", "module", "todo", "score"];
 export const DEFAULT_EXAM_SORT: ExamSort = "recent";
 export const SORT_LABELS: Record<ExamSort, string> = {
   recent: "Plus récents",
@@ -240,9 +287,11 @@ export const SORT_LABELS: Record<ExamSort, string> = {
   period: "Par période",
   questions: "Plus de questions",
   module: "Par module",
+  todo: "Jamais faits d'abord",
+  score: "Mon score le plus bas",
 };
 
-type Compare = (a: CatalogExam, b: CatalogExam) => number;
+type Compare = (a: FilterExam, b: FilterExam) => number;
 
 const bySource: Compare = (a, b) => a.source.name.localeCompare(b.source.name, "fr");
 const newest: Compare = (a, b) => b.examYear - a.examYear || comparePeriods(a.period, b.period) || bySource(a, b);
@@ -254,9 +303,23 @@ const COMPARE: Record<ExamSort, Compare> = {
   oldest: (a, b) => a.examYear - b.examYear || comparePeriods(a.period, b.period) || bySource(a, b),
   period: (a, b) => comparePeriods(a.period, b.period) || b.examYear - a.examYear || bySource(a, b),
   questions: (a, b) => b.questionCount - a.questionCount || newest(a, b),
+  todo: (a, b) => statusRank(a) - statusRank(b) || newest(a, b),
+  score: (a, b) => scoreRank(a) - scoreRank(b) || newest(a, b),
 };
 
-export function sortExams(exams: CatalogExam[], sort: ExamSort): CatalogExam[] {
+/** Jamais fait, En cours, Fait; unknown (still loading) last. */
+function statusRank(e: FilterExam): number {
+  return e.mine ? EXAM_STATUSES.indexOf(e.mine.status) : EXAM_STATUSES.length;
+}
+
+/** Done exams by score (lowest first), then started, then never done, then unknown. */
+function scoreRank(e: FilterExam): number {
+  if (!e.mine) return 400;
+  if (e.mine.score !== null) return e.mine.score;
+  return e.mine.status === "started" ? 200 : 300;
+}
+
+export function sortExams<E extends FilterExam>(exams: E[], sort: ExamSort): E[] {
   return [...exams].sort(COMPARE[sort]);
 }
 
@@ -278,12 +341,14 @@ const RELAX_LABELS: Record<ExamRelaxKey, string> = {
   periods: "Retirer Période",
   sourceKinds: "Retirer Source",
   content: "Retirer Contenu",
+  status: "Retirer Statut",
+  fresh: `Retirer ${FRESH_LABEL}`,
   search: "Effacer la recherche",
 };
 
 /** Up to `max` fixes, each removing one active filter (or the search), best first. */
 export function examRelaxSuggestions(
-  exams: CatalogExam[],
+  exams: FilterExam[],
   f: ExamFilters,
   matches?: ExamMatcher,
   max = 3,
@@ -340,6 +405,8 @@ export function examStateFromParams(params: Params, catalog: ExamCatalogIds): Ex
       periods: oneOf<ExamPeriod>(PERIOD_ORDER, list(params.periods)),
       sourceKinds: oneOf<SourceKind>(SOURCE_KINDS, list(params.src)),
       content: oneOf<ExamContent>(EXAM_CONTENTS, list(params.content)),
+      status: oneOf<ExamStatus>(EXAM_STATUSES, list(params.status)),
+      fresh: first(params.new) === "1" ? ["NEW"] : [],
     },
     sort: oneOf<ExamSort>(EXAM_SORTS, [first(params.sort) ?? ""])[0] ?? DEFAULT_EXAM_SORT,
     query: (first(params.q) ?? "").slice(0, SEARCH_MAX_LENGTH),
@@ -356,6 +423,8 @@ export function examStateToSearch(yearSlug: string, s: ExamUrlState): string {
   if (f.periods.length > 0) params.set("periods", f.periods.join(","));
   if (f.sourceKinds.length > 0) params.set("src", f.sourceKinds.join(","));
   if (f.content.length > 0) params.set("content", f.content.join(","));
+  if (f.status.length > 0) params.set("status", f.status.join(","));
+  if (f.fresh.length > 0) params.set("new", "1");
   if (s.sort !== DEFAULT_EXAM_SORT) params.set("sort", s.sort);
   if (s.query.trim() !== "") params.set("q", s.query.trim());
   if (s.examIds.length > 0) params.set("exams", s.examIds.join(","));

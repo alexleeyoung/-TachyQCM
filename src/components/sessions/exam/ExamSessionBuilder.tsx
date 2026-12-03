@@ -5,17 +5,20 @@ import { toast } from "sonner";
 
 import { createExamSessionAction } from "@/actions/sessions";
 import { ActiveFilterChips } from "@/components/sessions/exam/ActiveFilterChips";
+import { ExamCardsSkeleton } from "@/components/sessions/exam/ExamBuilderSkeleton";
 import { ExamFilterBar } from "@/components/sessions/exam/ExamFilterBar";
 import { ExamGrid, ExamNoMatch } from "@/components/sessions/exam/ExamGrid";
 import { ExamModuleChips } from "@/components/sessions/exam/ExamModuleChips";
+import { ExamQuickPicks } from "@/components/sessions/exam/ExamQuickPicks";
 import { ExamMobileBar, ExamSummaryPanel, type ExamSummaryProps } from "@/components/sessions/exam/ExamStartBar";
 import type { TrayItem } from "@/components/sessions/exam/ExamTray";
 import { useExamCatalog } from "@/components/sessions/exam/use-exam-catalog";
+import { useExamProgress } from "@/components/sessions/exam/use-exam-progress";
 import { SessionNameField } from "@/components/sessions/new/SessionNameField";
 import { plural } from "@/lib/format";
 import { examBuilderReducer, initialExamBuilderState, isSelectionFull } from "@/lib/sessions/exam-builder-state";
 import { examStateToSearch, type ExamFilterToggle, type ExamUrlState } from "@/lib/sessions/exam-filters";
-import { buildExamSessionName, estimateExamMinutes, type CatalogExam } from "@/lib/sessions/exams";
+import { buildExamSessionName, estimateExamMinutes, type CatalogExam, type ExamProgress } from "@/lib/sessions/exams";
 import { MAX_TIME_LIMIT_MINUTES } from "@/lib/validations/session";
 import type { CatalogModule } from "@/types/session";
 
@@ -27,12 +30,18 @@ interface ExamSessionBuilderProps {
   exams: CatalogExam[];
   /** Filters, sort, search and selection read from the URL (already validated). */
   initial: ExamUrlState;
+  /** The student's progress per exam, streamed after the catalog (not cached). */
+  progress: Promise<ExamProgress[]>;
+  /** Server time (ISO), for the "Nouveau" badge: same result on the server and the client. */
+  now: string;
 }
 
 /** Everything is computed here from the catalog: only Commencer calls the server. */
-export function ExamSessionBuilder({ yearId, yearSlug, modules, exams, initial }: ExamSessionBuilderProps) {
+export function ExamSessionBuilder({ yearId, yearSlug, modules, exams, initial, progress, now }: ExamSessionBuilderProps) {
   const [state, dispatch] = useReducer(examBuilderReducer, initial, initialExamBuilderState);
-  const catalog = useExamCatalog(exams, modules, state);
+  const { views, state: progressState } = useExamProgress(exams, progress, now);
+  const progressReady = progressState === "ready";
+  const catalog = useExamCatalog(views, modules, state);
 
   const examById = useMemo(() => new Map(exams.map((e) => [e.id, e])), [exams]);
   const moduleById = useMemo(() => new Map(modules.map((m) => [m.id, m])), [modules]);
@@ -67,6 +76,20 @@ export function ExamSessionBuilder({ yearId, yearSlug, modules, exams, initial }
     dispatch({ type: "clearExams" });
     toast("Sélection effacée", {
       description: `${plural(previous.length, "examen")} retiré${previous.length > 1 ? "s" : ""}.`,
+      action: { label: "Annuler", onClick: () => dispatch({ type: "restoreExams", examIds: previous }) },
+      duration: 5000,
+    });
+  }
+
+  function quickPick(examIds: string[], label: string) {
+    if (examIds.length === 0) {
+      toast.info(`${label} : aucun examen à ajouter.`);
+      return;
+    }
+    const previous = state.examIds;
+    dispatch({ type: "restoreExams", examIds });
+    toast(`${label}`, {
+      description: `${plural(examIds.length, "examen")} dans ta sélection.`,
       action: { label: "Annuler", onClick: () => dispatch({ type: "restoreExams", examIds: previous }) },
       duration: 5000,
     });
@@ -113,6 +136,13 @@ export function ExamSessionBuilder({ yearId, yearSlug, modules, exams, initial }
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
         <div className="grid min-w-0 gap-6">
           <SessionNameField value={state.name} generated={generatedName} onChange={(name) => dispatch({ type: "name", name })} />
+          <ExamQuickPicks
+            exams={views}
+            moduleIds={state.filters.moduleIds}
+            periods={catalog.options.periods}
+            progressReady={progressReady}
+            onPick={quickPick}
+          />
           <ExamModuleChips
             modules={modules}
             counts={catalog.facets.byModule}
@@ -131,6 +161,7 @@ export function ExamSessionBuilder({ yearId, yearSlug, modules, exams, initial }
               filters={state.filters}
               facets={catalog.facets}
               onToggle={toggleFilter}
+              progressReady={progressReady}
             />
             <ActiveFilterChips
               shown={catalog.visible.length}
@@ -143,10 +174,18 @@ export function ExamSessionBuilder({ yearId, yearSlug, modules, exams, initial }
               onClearAll={clearAll}
             />
           </div>
-          {catalog.visible.length === 0 ? (
+          {progressState === "loading" && state.filters.status.length > 0 ? (
+            // A Statut filter can't match before the progress arrives: no false "Aucun examen"
+            <div aria-busy="true">
+              <span className="sr-only">Chargement de ta progression…</span>
+              <ExamCardsSkeleton />
+            </div>
+          ) : catalog.visible.length === 0 ? (
             <ExamNoMatch suggestions={catalog.suggestions} onRelax={(key) => dispatch({ type: "relax", key })} onClearAll={clearAll} />
           ) : (
             <ExamGrid
+              yearId={yearId}
+              progressState={progressState}
               modules={modules}
               exams={catalog.visible}
               grouped={state.sort === "module"}

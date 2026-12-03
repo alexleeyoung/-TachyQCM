@@ -122,6 +122,29 @@ export async function listExamQuestionIds(examIds: string[]): Promise<string[]> 
   return rows.map((r) => r.id);
 }
 
+/**
+ * "Refaire mes erreurs": published questions of one exam whose latest answer by
+ * this student is wrong, each clinical case completed, in the exam's order.
+ */
+export async function listExamMistakeQuestionIds(userId: string, examId: string): Promise<string[]> {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    WITH wrong AS (
+      SELECT q.id, q.clinical_case_id
+      FROM questions q
+      WHERE q.exam_id = ${examId} AND ${PUBLISHED} AND ${latestAnswer(userId)} = false
+    )
+    SELECT q.id
+    FROM questions q
+    LEFT JOIN clinical_cases cc ON cc.id = q.clinical_case_id
+    WHERE q.exam_id = ${examId} AND ${PUBLISHED}
+      AND (q.id IN (SELECT id FROM wrong)
+           OR q.clinical_case_id IN (SELECT clinical_case_id FROM wrong WHERE clinical_case_id IS NOT NULL))
+    ORDER BY COALESCE(cc.position, q.position),
+             CASE WHEN q.clinical_case_id IS NULL THEN 0 ELSE q.position END,
+             q.id`;
+  return rows.map((r) => r.id);
+}
+
 /** The selected questions with what the draw needs to order them. */
 export async function listSelectedQuestions(
   client: Prisma.TransactionClient | typeof prisma,

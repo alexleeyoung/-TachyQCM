@@ -71,3 +71,8 @@ export const createExamSessionSchema = z
   });
 
 export type CreateExamSessionInput = z.infer<typeof createExamSessionSchema>;
+
+/** "Refaire mes erreurs" of one exam (Practice mode, no options). */
+export const examMistakesSchema = z.object({ yearId: id, examId: id });
+
+export type ExamMistakesInput = z.infer<typeof examMistakesSchema>;
