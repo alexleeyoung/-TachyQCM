@@ -13,7 +13,7 @@ import { SessionOptions } from "@/components/sessions/new/SessionOptions";
 import { cn } from "@/lib/utils";
 import type { BuilderModule } from "@/types/session";
 
-interface StartProps {
+export interface StartProps {
   onStart: () => void;
   canStart: boolean;
   starting: boolean;
@@ -31,7 +31,7 @@ export interface SummaryProps {
   start: StartProps;
 }
 
-function StartButton({ onStart, canStart, starting, count, className }: StartProps & { className?: string }) {
+export function StartButton({ onStart, canStart, starting, count, className }: StartProps & { className?: string }) {
   return (
     <Button size="lg" className={cn("h-11 rounded-xl text-base font-semibold", className)} onClick={onStart} disabled={!canStart} loading={starting}>
       <Play className="fill-current" aria-hidden="true" />

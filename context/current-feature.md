@@ -1,18 +1,34 @@
-# Current Feature
+# Current Feature: Session par examen – Part 2 (exam catalog page)
 
-<!-- Feature name and a short description -->
+Build `/sessions/new/exam` ("Session par examen"): for the year selected in the top bar, the student filters by module, picks up to 10 exams from cards, orders them in a "Mes examens" tray, chooses the mode and starts the session in the player (spec: @context/features/examen-session-2-spec.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Route `src/app/(student)/sessions/new/exam/page.tsx` (server component: year check, `getYearModules`, `getYearExams`) + `loading.tsx` skeleton (chips, 6 card skeletons, tray).
+- **Module chips**: "Tous" + one chip per module of the year (icon/color from `module-style.ts`, exam count), multi-select, none = all. Unselecting a module keeps its exams in the tray. Switching year resets the page.
+- **Exam cards** (from `CatalogExam`): exam year big, period badge, source name + kind tag, question count, composition bar by type (`TYPE_FILTER_META` colors) + "N cas cliniques", estimated time, expandable "Contenu" (course chips, separate button). Selected: primary ring, check, tray number. Whole card is a `button` with `aria-pressed`. At 10 selected, others disabled with tooltip "10 examens maximum".
+- **Grouping**: by module (`sortOrder`), then catalog order; more than 9 exams → show 9 + "Voir les N autres".
+- **"Mes examens" tray**: numbered list in session order, `×` remove, up/down reorder buttons; totals (exams, questions, clinical cases, estimated time); "Effacer" with a 5 s "Annuler" toast.
+- **Name / mode / start**: optional name with live `buildExamSessionName` placeholder; Entraînement (default) / Examen with time limit pre-filled from the estimate (1–600 min); "Commencer (N)" with `loading`, disabled when empty; action errors as French toasts. No shuffle.
+- **Layout**: desktop ≥ 1024px two columns with sticky tray; tablet two cards per row; mobile 375px one column, horizontal chip scroll, sticky bottom bar above the bottom nav ("2 examens · 88 questions · Commencer") opening a bottom sheet with the tray, mode and time limit.
+- **States**: no exam in the year → empty state "Aucun examen disponible pour cette année pour l'instant" + link to "Session par QCM"; no accessible year → `NoActiveYearCard`.
+- Fix the known gap: dashboard `NewSessionCards` links carry `?year=` (both cards).
+- Pure reducer `src/lib/sessions/exam-builder-state.ts` (toggle, max 10, reorder, remove, clear/undo) with Vitest tests.
+- Components in `src/components/sessions/exam/`: `ExamSessionBuilder`, `ExamModuleChips`, `ExamCard`, `ExamGrid`, `ExamTray`, `ExamStartBar`.
+- `npm run lint`, `npm test`, `npm run build` pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- Needs Part 1 (`getYearExams`, `createExamSessionAction`, `buildExamSessionName`, `estimateExamMinutes`); decisions E1–E7 are in `examen-session-1-spec.md`.
+- Reuse the QCM builder's pieces where they fit (`BuilderLayout`, `BuilderSection`, `SessionNameField`, `SessionOptions`, sticky mobile bar) so both builders look like one product.
+- No server query per interaction: counts, time and name are computed on the client from the catalog; only "Commencer" calls the server.
+- No new dependency: already installed shadcn components are enough.
+- Acceptance: only the selected year's modules/exams (exams without published questions hidden); tap + keyboard selection; tray numbers follow order; totals match the catalog and the created session has exactly that many questions in tray order; Commencer opens the player on question 1; mobile 375px has no horizontal scroll except the chip row; dark mode readable.
+- Out of scope: search, filters, sort and URL state (Part 3); progress and status per exam (Part 4).
 
 ## History
 

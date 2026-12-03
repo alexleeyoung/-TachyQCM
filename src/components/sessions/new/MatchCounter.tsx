@@ -4,18 +4,13 @@ import { SearchX, Wand2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/shared/Spinner";
+import { TypeBar } from "@/components/sessions/new/TypeBar";
 import { useAnimatedNumber } from "@/components/sessions/new/use-animated-number";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import type { QuestionKind } from "@/lib/question-types";
 import { QUESTION_KINDS, type RelaxKey, type RelaxSuggestion } from "@/lib/sessions/filters";
 import { cn } from "@/lib/utils";
 
-const BAR_FILL: Record<QuestionKind, string> = {
-  QCM: "fill-qcm",
-  QCS: "fill-qcs",
-  QROC: "fill-qroc",
-  CAS_CLINIQUE: "fill-cas-clinique",
-};
 const LEGEND_DOT: Record<QuestionKind, string> = {
   QCM: "bg-qcm",
   QCS: "bg-qcs",
@@ -79,16 +74,9 @@ export function MatchCounter({ hasCourses, total, byType, pending, error, sugges
 
 function CompositionBar({ total, byType }: { total: number; byType: Partial<Record<QuestionKind, number>> }) {
   const parts = QUESTION_KINDS.filter((k) => (byType[k] ?? 0) > 0);
-  const widths = parts.map((k) => ((byType[k] ?? 0) / total) * 100);
-  const offsets = widths.map((_, i) => widths.slice(0, i).reduce((a, b) => a + b, 0));
   return (
     <div className="grid gap-2">
-      <svg viewBox="0 0 100 6" preserveAspectRatio="none" className="h-2 w-full overflow-hidden rounded-full" aria-hidden="true">
-        <rect width="100" height="6" className="fill-muted" />
-        {parts.map((kind, i) => (
-          <rect key={kind} x={offsets[i]} width={widths[i]} height="6" className={BAR_FILL[kind]} />
-        ))}
-      </svg>
+      <TypeBar total={total} byType={byType} />
       <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {parts.map((kind) => (
           <li key={kind} className="flex items-center gap-1.5">

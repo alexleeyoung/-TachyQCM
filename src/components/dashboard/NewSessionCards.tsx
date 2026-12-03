@@ -1,8 +1,7 @@
-import Link from "next/link";
-import { ArrowRight, FileText, ListChecks, type LucideIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { FileText, ListChecks, type LucideIcon } from "lucide-react";
+import { Suspense } from "react";
 import { Card } from "@/components/ui/card";
-import { LinkPendingIcon } from "@/components/shared/LinkPending";
+import { NewSessionLink, NewSessionYearLink } from "@/components/dashboard/NewSessionLink";
 import { cn } from "@/lib/utils";
 
 interface SessionAction {
@@ -61,14 +60,9 @@ export function NewSessionCards() {
               <p className="text-sm text-muted-foreground">{action.description}</p>
             </div>
           </div>
-          <Button asChild size="lg" className="w-full rounded-xl sm:w-fit sm:self-end">
-            <Link href={action.href}>
-              {action.cta}{" "}
-              <LinkPendingIcon>
-                <ArrowRight />
-              </LinkPendingIcon>
-            </Link>
-          </Button>
+          <Suspense fallback={<NewSessionLink href={action.href} label={action.cta} />}>
+            <NewSessionYearLink href={action.href} label={action.cta} />
+          </Suspense>
         </Card>
       ))}
     </section>

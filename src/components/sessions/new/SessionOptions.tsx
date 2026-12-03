@@ -32,7 +32,7 @@ interface SessionOptionsProps {
 
 export function SessionOptions(props: SessionOptionsProps) {
   const { total, limit, effective, estimate, timing, timeLimit, shuffle } = props;
-  const ids = { count: useId(), time: useId(), shuffle: useId() };
+  const ids = { count: useId(), shuffle: useId() };
   const disabled = total === 0;
 
   return (
@@ -70,52 +70,7 @@ export function SessionOptions(props: SessionOptionsProps) {
         </div>
       </div>
 
-      <div className="grid gap-2">
-        <p className="text-sm font-medium">Mode</p>
-        <ToggleGroup
-          type="single"
-          value={timing}
-          onValueChange={(v) => v && props.onTiming(v as Timing)}
-          spacing={0}
-          variant="outline"
-          className="grid w-full grid-cols-2"
-          aria-label="Mode de la session"
-        >
-          <ToggleGroupItem value="PRACTICE" className="h-10 data-[state=on]:bg-primary/8 data-[state=on]:text-primary">
-            <BookOpenCheck aria-hidden="true" />
-            Entraînement
-          </ToggleGroupItem>
-          <ToggleGroupItem value="EXAM" className="h-10 data-[state=on]:bg-primary/8 data-[state=on]:text-primary">
-            <Timer aria-hidden="true" />
-            Examen
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <p className="text-xs text-muted-foreground">
-          {timing === "PRACTICE"
-            ? "La correction s'affiche après chaque réponse."
-            : "Chronomètre, correction à la fin, comme le jour de l'examen."}
-        </p>
-        {timing === "EXAM" && (
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-2">
-            <Label htmlFor={ids.time} className="font-normal">
-              Durée (minutes)
-            </Label>
-            <Input
-              id={ids.time}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={MAX_TIME_LIMIT_MINUTES}
-              value={timeLimit}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                props.onTimeLimit(Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), MAX_TIME_LIMIT_MINUTES) : null);
-              }}
-              className="h-8 w-20 bg-background text-right tabular-nums"
-            />
-          </div>
-        )}
-      </div>
+      <SessionModeField timing={timing} timeLimit={timeLimit} onTiming={props.onTiming} onTimeLimit={props.onTimeLimit} />
 
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor={ids.shuffle} className="flex items-center gap-2 font-normal">
@@ -124,6 +79,66 @@ export function SessionOptions(props: SessionOptionsProps) {
         </Label>
         <Switch id={ids.shuffle} checked={shuffle} onCheckedChange={props.onShuffle} />
       </div>
+    </div>
+  );
+}
+
+interface SessionModeFieldProps {
+  timing: Timing;
+  timeLimit: number;
+  onTiming: (timing: Timing) => void;
+  onTimeLimit: (minutes: number | null) => void;
+}
+
+/** Entraînement / Examen, and the time limit in exam mode. Shared by both builders. */
+export function SessionModeField({ timing, timeLimit, onTiming, onTimeLimit }: SessionModeFieldProps) {
+  const timeId = useId();
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm font-medium">Mode</p>
+      <ToggleGroup
+        type="single"
+        value={timing}
+        onValueChange={(v) => v && onTiming(v as Timing)}
+        spacing={0}
+        variant="outline"
+        className="grid w-full grid-cols-2"
+        aria-label="Mode de la session"
+      >
+        <ToggleGroupItem value="PRACTICE" className="h-10 data-[state=on]:bg-primary/8 data-[state=on]:text-primary">
+          <BookOpenCheck aria-hidden="true" />
+          Entraînement
+        </ToggleGroupItem>
+        <ToggleGroupItem value="EXAM" className="h-10 data-[state=on]:bg-primary/8 data-[state=on]:text-primary">
+          <Timer aria-hidden="true" />
+          Examen
+        </ToggleGroupItem>
+      </ToggleGroup>
+      <p className="text-xs text-muted-foreground">
+        {timing === "PRACTICE"
+          ? "La correction s'affiche après chaque réponse."
+          : "Chronomètre, correction à la fin, comme le jour de l'examen."}
+      </p>
+      {timing === "EXAM" && (
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-2">
+          <Label htmlFor={timeId} className="font-normal">
+            Durée (minutes)
+          </Label>
+          <Input
+            id={timeId}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={MAX_TIME_LIMIT_MINUTES}
+            value={timeLimit}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              onTimeLimit(Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), MAX_TIME_LIMIT_MINUTES) : null);
+            }}
+            className="h-8 w-20 bg-background text-right tabular-nums"
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -38,6 +38,16 @@ export interface BuilderData {
   lastSetup: BuilderSetup | null;
 }
 
+/** Module of the "Session par examen" catalog, in the year's order. */
+export interface CatalogModule {
+  id: string;
+  name: string;
+  /** Position in the year (module color). */
+  index: number;
+  /** In the module's order ("Contenu" of an exam card). */
+  courses: { id: string; name: string }[];
+}
+
 export interface PreviewResult {
   total: number;
   byType: Partial<Record<QuestionKind, number>>;

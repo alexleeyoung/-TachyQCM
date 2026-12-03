@@ -1,0 +1,118 @@
+"use client";
+
+import { ChevronDown, Clock } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { TypeBar } from "@/components/sessions/new/TypeBar";
+import { estimateExamMinutes, examLabel, periodLabel, type CatalogExam } from "@/lib/sessions/exams";
+import { SOURCE_KIND_LABELS, formatDuration } from "@/lib/sessions/filters";
+import { plural } from "@/lib/format";
+import { MAX_SESSION_EXAMS } from "@/lib/validations/session";
+import { cn } from "@/lib/utils";
+import type { CatalogModule } from "@/types/session";
+
+interface ExamCardProps {
+  exam: CatalogExam;
+  module: CatalogModule;
+  /** 1-based position in "Mes examens", null when not chosen. */
+  order: number | null;
+  /** The tray is full and this exam isn't in it. */
+  disabled: boolean;
+  onToggle: (examId: string) => void;
+}
+
+/** One past exam. The whole card toggles it; "Contenu" opens the courses it covers. */
+export function ExamCard({ exam, module, order, disabled, onToggle }: ExamCardProps) {
+  const selected = order !== null;
+  const courses = module.courses.filter((c) => exam.courseIds.includes(c.id));
+  const minutes = estimateExamMinutes([exam]);
+
+  const toggle = (
+    <button
+      type="button"
+      aria-pressed={selected}
+      aria-disabled={disabled || undefined}
+      aria-label={`${examLabel(exam)}, ${module.name}, ${plural(exam.questionCount, "question")}`}
+      onClick={() => !disabled && onToggle(exam.id)}
+      className={cn(
+        "grid w-full gap-3 rounded-t-2xl p-4 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        disabled && "cursor-not-allowed opacity-50",
+      )}
+    >
+      <span className="flex items-start justify-between gap-3">
+        <span className="flex items-baseline gap-2">
+          <span className="text-2xl font-semibold tracking-tight tabular-nums">{exam.examYear}</span>
+          <Badge variant="secondary" className="font-semibold">
+            {periodLabel(exam.period)}
+          </Badge>
+        </span>
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-semibold tabular-nums transition-colors duration-150",
+            selected ? "border-primary bg-primary text-primary-foreground" : "border-input",
+          )}
+        >
+          {selected ? <span className="motion-safe:animate-pop-in">{order}</span> : null}
+        </span>
+      </span>
+
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="truncate font-medium">{exam.source.name}</span>
+        <span className="rounded-md bg-muted px-1.5 py-0.5 text-[0.7rem] font-medium text-muted-foreground uppercase">
+          {SOURCE_KIND_LABELS[exam.source.kind]}
+        </span>
+      </span>
+
+      <span className="grid gap-1.5">
+        <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <span className="tabular-nums">
+            <span className="font-semibold text-foreground">{exam.questionCount}</span> questions
+            {exam.caseCount > 0 && ` · ${plural(exam.caseCount, "cas clinique")}`}
+          </span>
+          <span className="flex items-center gap-1 text-xs tabular-nums">
+            <Clock className="size-3.5" aria-hidden="true" />≈ {formatDuration(minutes)}
+          </span>
+        </span>
+        <TypeBar total={exam.questionCount} byType={exam.typeCounts} className="h-1.5" />
+      </span>
+    </button>
+  );
+
+  return (
+    <div
+      className={cn(
+        "relative rounded-2xl border bg-card shadow-card transition-[border-color,box-shadow] duration-150 dark:shadow-none",
+        !disabled && "hover:border-foreground/20",
+        selected && "border-primary/60 ring-2 ring-primary/40 hover:border-primary/70",
+      )}
+    >
+      {disabled ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{toggle}</TooltipTrigger>
+          <TooltipContent>{MAX_SESSION_EXAMS} examens maximum</TooltipContent>
+        </Tooltip>
+      ) : (
+        toggle
+      )}
+
+      <Collapsible className="border-t border-border/60">
+        <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 rounded-b-2xl px-4 py-2 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+          <span>Contenu · {courses.length} cours</span>
+          <ChevronDown className="size-4 transition-transform duration-200 group-data-[state=open]:rotate-180" aria-hidden="true" />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <ul className="flex flex-wrap gap-1.5 px-4 pb-3" aria-label={`Cours de ${examLabel(exam)}`}>
+            {courses.map((course) => (
+              <li key={course.id} className="max-w-full truncate rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">
+                {course.name}
+              </li>
+            ))}
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
+  );
+}

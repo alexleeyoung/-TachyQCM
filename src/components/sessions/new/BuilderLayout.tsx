@@ -1,34 +1,49 @@
-import { ListChecks } from "lucide-react";
+import { FileText, ListChecks } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 /** Page width; room at the bottom for the sticky start bar below lg. */
 export function BuilderFrame({ children }: { children: ReactNode }) {
   return <div className="mx-auto grid w-full max-w-6xl gap-6 pb-20 lg:pb-0">{children}</div>;
 }
 
-export function BuilderHeader({ yearName }: { yearName?: string }) {
+const HEADER_VARIANTS = {
+  qcm: {
+    title: "Session par QCM",
+    description: "Choisis tes modules et tes cours, affine avec les filtres : le nombre de questions se met à jour en direct.",
+    icon: ListChecks,
+    chip: "bg-qcm/12 text-qcm ring-qcm/20",
+  },
+  exam: {
+    title: "Session par examen",
+    description: "Choisis jusqu'à 10 examens : ils s'enchaînent dans l'ordre de ta sélection, comme le jour J.",
+    icon: FileText,
+    chip: "bg-qcs/12 text-qcs ring-qcs/20",
+  },
+} as const;
+
+export function BuilderHeader({ yearName, variant = "qcm" }: { yearName?: string; variant?: keyof typeof HEADER_VARIANTS }) {
+  const v = HEADER_VARIANTS[variant];
   return (
     <header className="flex items-start gap-4 motion-safe:animate-rise-in">
-      <span className="hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-qcm/12 text-qcm ring-1 ring-qcm/20 sm:flex">
-        <ListChecks className="size-6" aria-hidden="true" />
+      <span className={cn("hidden size-12 shrink-0 items-center justify-center rounded-2xl ring-1 sm:flex", v.chip)}>
+        <v.icon className="size-6" aria-hidden="true" />
       </span>
       <div className="min-w-0 space-y-1">
         <p className="eyebrow">Nouvelle session</p>
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight md:text-3xl">
-          Session par QCM
+          {v.title}
           {yearName && (
             <Badge variant="secondary" className="text-sm font-medium">
               {yearName}
             </Badge>
           )}
         </h1>
-        <p className="text-sm text-muted-foreground md:text-base">
-          Choisis tes modules et tes cours, affine avec les filtres : le nombre de questions se met à jour en direct.
-        </p>
+        <p className="text-sm text-muted-foreground md:text-base">{v.description}</p>
       </div>
     </header>
   );

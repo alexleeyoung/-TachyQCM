@@ -26,6 +26,11 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 const PRICE_FORMAT = new Intl.NumberFormat("fr-FR");
 
 // "4 500 DA"
+/** "1 examen", "3 examens". Only for words whose plural adds an "s". */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n > 1 ? "s" : ""}`;
+}
+
 export function formatPrice(dzd: number): string {
   return `${PRICE_FORMAT.format(dzd)} DA`;
 }
