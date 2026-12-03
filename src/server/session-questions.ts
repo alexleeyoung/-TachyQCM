@@ -54,7 +54,7 @@ function matchCondition(userId: string, f: QuestionFilters): Prisma.Sql {
   ];
   if (f.yearFrom !== null) parts.push(Prisma.sql`e.exam_year >= ${f.yearFrom}`);
   if (f.yearTo !== null) parts.push(Prisma.sql`e.exam_year <= ${f.yearTo}`);
-  if (f.sourceKinds.length > 0) parts.push(Prisma.sql`src.kind::text IN (${Prisma.join(f.sourceKinds)})`);
+  if (f.sourceKinds.length > 0) parts.push(Prisma.sql`e.kind::text IN (${Prisma.join(f.sourceKinds)})`);
   return Prisma.join(parts, " AND ");
 }
 
@@ -69,7 +69,6 @@ function selectedCte(userId: string, f: QuestionFilters): Prisma.Sql {
       SELECT q.id, q.clinical_case_id
       FROM questions q
       JOIN exams e ON e.id = q.exam_id
-      JOIN sources src ON src.id = e.source_id
       WHERE ${matchCondition(userId, f)}
     ),
     selected AS (

@@ -99,11 +99,8 @@ export function ExamCard({ yearId, exam, progressState, module, order, disabled,
       )}
 
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="truncate font-medium">
-          <Highlight text={exam.source.name} terms={terms} />
-        </span>
         <span className="rounded-md bg-muted px-1.5 py-0.5 text-[0.7rem] font-medium text-muted-foreground uppercase">
-          <Highlight text={SOURCE_KIND_LABELS[exam.source.kind]} terms={terms} />
+          <Highlight text={SOURCE_KIND_LABELS[exam.kind]} terms={terms} />
         </span>
       </span>
 

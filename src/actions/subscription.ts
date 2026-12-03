@@ -71,7 +71,7 @@ export async function submitProofAction(_prev: FormState, formData: FormData): P
   const values = { note: text(formData, "note"), paidOn: text(formData, "paidOn") };
   if (!(await allowed("payment-proof", user.id))) return { error: RATE_LIMITED, values };
 
-  const parsed = receiptFormSchema.safeParse({ studyYearId: text(formData, "studyYearId"), ...values });
+  const parsed = receiptFormSchema.safeParse({ facultyYearId: text(formData, "facultyYearId"), ...values });
   if (!parsed.success) return { fieldErrors: fieldErrorsOf(parsed.error), values };
 
   const file = formData.get("receipt");

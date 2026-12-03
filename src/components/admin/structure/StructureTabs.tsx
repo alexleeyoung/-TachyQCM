@@ -10,10 +10,9 @@ import { STRUCTURE_TABS, type StructureTab } from "@/lib/admin/structure-tabs";
 const LABELS: Record<StructureTab, string> = {
   years: "Années",
   modules: "Modules et cours",
-  sources: "Sources",
 };
 
-/** Tabs kept in the URL (`?tab=sources`); only the active tab's content is rendered by the server. */
+/** Tabs kept in the URL (`?tab=modules`); only the active tab's content is rendered by the server. */
 export function StructureTabs({ tab, children }: { tab: StructureTab; children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();

@@ -86,12 +86,12 @@ function YearCard({ row, now }: { row: SubscriptionYearRow; now: number }) {
             {/* Current period (solid) then the renewal (striped) */}
             <svg viewBox="0 0 100 6" preserveAspectRatio="none" className="h-1.5 w-full overflow-hidden rounded-full text-emerald-500" aria-hidden="true">
               <defs>
-                <pattern id={`stripes-${row.studyYearId}`} width="3" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <pattern id={`stripes-${row.facultyYearId}`} width="3" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <rect width="1.5" height="6" fill="currentColor" opacity="0.55" />
                 </pattern>
               </defs>
               <rect width="100" height="6" className="fill-muted" />
-              <rect width="100" height="6" fill={`url(#stripes-${row.studyYearId})`} />
+              <rect width="100" height="6" fill={`url(#stripes-${row.facultyYearId})`} />
               <rect width={currentShare(row, now)} height="6" fill="currentColor" />
             </svg>
             <p className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
@@ -145,7 +145,7 @@ export function SubscriptionList({ rows, now }: { rows: SubscriptionYearRow[]; n
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
             {rows.map((row) => (
-              <YearCard key={row.studyYearId} row={row} now={now} />
+              <YearCard key={row.facultyYearId} row={row} now={now} />
             ))}
           </ul>
         )}

@@ -13,6 +13,7 @@ import { catalogIds, examStateFromParams } from "@/lib/sessions/exam-filters";
 import { resolveYear } from "@/lib/years";
 import { requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
+import { getDefaultFaculty } from "@/server/faculties";
 import { getExamProgress } from "@/server/sessions";
 import { getYearExams, getYearModules } from "@/server/structure";
 import type { CatalogModule } from "@/types/session";
@@ -37,8 +38,9 @@ export default function ExamSessionPage({ searchParams }: PageProps<"/sessions/n
 // The URL is only a request: the year is validated against the accessible ones
 // (getShellData is cached per request, shared with the layout).
 async function loadYear(searchParams: SearchParams) {
-  const [params, user] = await Promise.all([searchParams, requireUser()]);
-  const shell = await getShellData(user.id);
+  // TODO(faculty-2): the faculty comes from the URL
+  const [params, user, faculty] = await Promise.all([searchParams, requireUser(), getDefaultFaculty()]);
+  const shell = await getShellData(user.id, faculty.id);
   const slug = typeof params.year === "string" ? params.year : undefined;
   return { params, userId: user.id, year: resolveYear(shell.years, slug) ?? null };
 }

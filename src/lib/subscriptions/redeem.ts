@@ -1,12 +1,13 @@
 import { redeemCodeSchema } from "@/lib/subscriptions/codes";
 
 // Business Rule 2, with the database injected so it can be unit tested.
-// The real implementation is in src/server/codes.ts.
+// The real implementation is in src/server/codes.ts. A code grants its own
+// faculty year only (one faculty, one level).
 
 export interface RedeemOps {
   /** Atomic claim: marks the code used only if it is unused and not past validUntil. */
-  claimCode(code: string, userId: string, now: Date): Promise<{ id: string; studyYearId: string; yearName: string } | null>;
-  grant(userId: string, studyYearId: string, approvalCodeId: string, now: Date): Promise<{ startsAt: Date; expiresAt: Date }>;
+  claimCode(code: string, userId: string, now: Date): Promise<{ id: string; facultyYearId: string; yearName: string } | null>;
+  grant(userId: string, facultyYearId: string, approvalCodeId: string, now: Date): Promise<{ startsAt: Date; expiresAt: Date }>;
 }
 
 export interface RedeemDeps {
@@ -16,7 +17,7 @@ export interface RedeemDeps {
 }
 
 export type RedeemResult =
-  | { ok: true; studyYearId: string; yearName: string; expiresAt: Date; renewed: boolean }
+  | { ok: true; facultyYearId: string; yearName: string; expiresAt: Date; renewed: boolean }
   | { ok: false; reason: "format" | "invalid" | "unverified" };
 
 export async function redeemCodeWith(
@@ -33,10 +34,10 @@ export async function redeemCodeWith(
     const code = await ops.claimCode(parsed.data.code, userId, now);
     // Unknown, already used and expired codes all give the same answer
     if (!code) return { ok: false, reason: "invalid" } as const;
-    const window = await ops.grant(userId, code.studyYearId, code.id, now);
+    const window = await ops.grant(userId, code.facultyYearId, code.id, now);
     return {
       ok: true,
-      studyYearId: code.studyYearId,
+      facultyYearId: code.facultyYearId,
       yearName: code.yearName,
       expiresAt: window.expiresAt,
       renewed: window.startsAt.getTime() > now.getTime(),

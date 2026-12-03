@@ -31,7 +31,7 @@ export function ModuleTree({ year, modules, selectedId, onSelect, onMove, onCrea
 
   function create(name: string) {
     startTransition(async () => {
-      const result = await createModuleAction({ studyYearId: year.id, name });
+      const result = await createModuleAction({ facultyYearId: year.id, name });
       if (!result.success) return setError(result.fieldErrors?.name?.[0] ?? result.error);
       toast.success(`Module « ${name.trim()} » créé.`);
       setError(null);

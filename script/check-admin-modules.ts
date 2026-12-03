@@ -15,6 +15,7 @@ import { mergeStats } from "@/lib/admin/courses";
 import { prisma } from "@/lib/prisma";
 import * as modules from "@/server/admin/modules";
 import { loadYearModules } from "@/server/structure";
+import { loadDefaultFaculty } from "@/server/faculties";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -44,9 +45,12 @@ async function refusedWith(promise: Promise<unknown>, message?: string): Promise
   }
 }
 
+/** Alger (the only faculty with an admin screen until faculty part 4). */
+let facultyId = "";
+
 async function checkTreeCounts() {
   console.log("Tree");
-  const tree = await modules.getYearTree("3a");
+  const tree = await modules.getYearTree(facultyId, "3a");
   expect("3A tree loads", tree !== null && tree.year.slug === "3a" && tree.modules.length > 0);
   if (!tree) return;
   const course = tree.courses.find((c) => c.published > 0)!;
@@ -56,7 +60,7 @@ async function checkTreeCounts() {
   const mod = tree.modules.find((m) => m.id === course.moduleId)!;
   const exams = await prisma.exam.count({ where: { moduleId: mod.id } });
   expect("module exam count matches", mod.examsCount === exams);
-  expect("unknown slug falls back to the first year", (await modules.getYearTree("nope"))?.year.id === tree.years[0].id);
+  expect("unknown slug falls back to the first year", (await modules.getYearTree(facultyId, "nope"))?.year.id === tree.years[0].id);
 }
 
 async function checkModulesAndCourses(adminId: string, yearId: string) {
@@ -103,8 +107,7 @@ async function checkModulesAndCourses(adminId: string, yearId: string) {
 /** Questions, a session and stats on two courses of the temporary module, then merge `merged` into `keep`. */
 async function checkMerge(adminId: string, yearId: string, moduleId: string, keep: string, merged: string) {
   console.log("Merge");
-  const source = await prisma.source.findFirstOrThrow({ select: { id: true } });
-  const exam = await prisma.exam.create({ data: { moduleId, sourceId: source.id, examYear: 1999, period: "P1" }, select: { id: true } });
+  const exam = await prisma.exam.create({ data: { moduleId, kind: "EXTERNAT", examYear: 1999, period: "P1" }, select: { id: true } });
   const question = (courseId: string, position: number, status: "PUBLISHED" | "DRAFT" = "PUBLISHED") => ({
     examId: exam.id,
     courseId,
@@ -118,7 +121,7 @@ async function checkMerge(adminId: string, yearId: string, moduleId: string, kee
   const students = await prisma.user.findMany({ where: { role: "USER", email: { endsWith: "@tachyqcm.test" } }, take: 2, select: { id: true } });
   const [s1, s2] = students;
   const session = await prisma.studySession.create({
-    data: { userId: s1.id, studyYearId: yearId, name: SESSION_NAME, mode: "BY_QCM", questionsCount: 0 },
+    data: { userId: s1.id, facultyYearId: yearId, name: SESSION_NAME, mode: "BY_QCM", questionsCount: 0 },
     select: { id: true },
   });
   // Session filter on both courses: one row after the merge
@@ -133,7 +136,7 @@ async function checkMerge(adminId: string, yearId: string, moduleId: string, kee
     ],
   });
 
-  const tree = await modules.getYearTree("3a");
+  const tree = await modules.getYearTree(facultyId, "3a");
   const shown = tree?.courses.find((c) => c.id === merged);
   expect("tree counts of the merged course", shown?.published === 2 && shown.drafts === 1 && shown.questionsTotal === 3 && shown.sessionsCount === 1 && shown.statsCount === 2 && shown.examsCount === 1);
 
@@ -193,7 +196,8 @@ async function cleanup(adminId: string) {
 async function main() {
   const admin = await prisma.user.findFirst({ where: { role: "ADMIN", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
   if (!admin) throw new Error("No seeded admin: run `npm run seed:demo` first");
-  const year = await prisma.studyYear.findUniqueOrThrow({ where: { slug: "3a" }, select: { id: true } });
+  facultyId = (await loadDefaultFaculty()).id;
+  const year = await prisma.facultyYear.findFirstOrThrow({ where: { facultyId, studyYear: { slug: "3a" } }, select: { id: true } });
   await cleanup(admin.id); // leftovers of a crashed run
   try {
     await checkTreeCounts();

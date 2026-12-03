@@ -2,7 +2,7 @@ import { subDays } from "date-fns";
 
 import type { Prisma } from "../../src/generated/prisma/client";
 import { findQuestion, type BuiltQuestion, type Content } from "./content";
-import type { SeedContext } from "./context";
+import { DEMO_EMAIL_DOMAIN, type SeedContext } from "./context";
 import type { People } from "./people";
 import { newId } from "./random";
 
@@ -11,6 +11,17 @@ export interface Extras {
   notes: Prisma.QuestionNoteCreateManyInput[];
   reports: Prisma.QuestionReportCreateManyInput[];
   auditLogs: Prisma.AuditLogCreateManyInput[];
+  visits: Prisma.FacultyVisitCreateManyInput[];
+  interests: Prisma.FacultyInterestCreateManyInput[];
+}
+
+/** demo@ last saw Alger 5 days ago (an exam was published since); 2 emails wait for Constantine. */
+function buildFacultyRows(people: People, ctx: SeedContext) {
+  const visits = [{ userId: people.ids.demo, facultyId: ctx.facultyIds.alger, lastSeenAt: subDays(ctx.now, 5) }];
+  const interests = ["interet1", "interet2"].map((name, i) => ({
+    id: newId(), facultyId: ctx.facultyIds.constantine, email: `${name}${DEMO_EMAIL_DOMAIN}`, createdAt: subDays(ctx.now, 10 - i),
+  }));
+  return { visits, interests };
 }
 
 const visible = (q: BuiltQuestion) => q.status === "PUBLISHED" && !q.deletedAt;
@@ -98,5 +109,6 @@ export function buildExtras(content: Content, people: People, ctx: SeedContext):
     ...buildFavoritesAndNotes(content, people, ctx),
     reports: buildReports(content, people, ctx),
     auditLogs: buildAuditLogs(content, people, ctx),
+    ...buildFacultyRows(people, ctx),
   };
 }

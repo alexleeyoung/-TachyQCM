@@ -4,7 +4,8 @@ import { cache } from "react";
 
 import { Prisma } from "@/generated/prisma/client";
 import { AdminError } from "@/lib/admin/action-result";
-import { buildCoverage, excerpt, orderExamContent, pickCoverageSource, queryExams, type ExamTableState } from "@/lib/admin/exams";
+import { buildCoverage, excerpt, orderExamContent, pickCoverageKind, queryExams, type ExamTableState } from "@/lib/admin/exams";
+import { SOURCE_KINDS, type SourceKind } from "@/lib/sessions/filters";
 import { prisma } from "@/lib/prisma";
 import type { ExamFields, ExamKey } from "@/lib/validations/admin/exams";
 import { writeAudit, writeAudits } from "@/server/audit";
@@ -33,13 +34,13 @@ const ORDER = [{ sortOrder: "asc" as const }, { name: "asc" as const }];
 
 type ExamRowRaw = Omit<AdminExamRow, "createdAt"> & { createdAt: Date };
 
-/** Every exam (or the ones matching `where`) with its module, year, source and content counts, in one query. */
+/** Every exam (or the ones matching `where`) with its module, faculty year, kind and content counts, in one query. */
 async function loadExamRows(where: Prisma.Sql = Prisma.empty): Promise<AdminExamRow[]> {
   const rows = await prisma.$queryRaw<ExamRowRaw[]>`
     SELECT e.id,
            e.module_id AS "moduleId", m.name AS "moduleName",
-           y.id AS "studyYearId", y.name AS "studyYearName", y.slug AS "studyYearSlug", y.sort_order AS "studyYearOrder",
-           s.id AS "sourceId", s.name AS "sourceName", s.kind::text AS "sourceKind",
+           fy.id AS "facultyYearId", y.name AS "studyYearName", y.slug AS "studyYearSlug", y.sort_order AS "studyYearOrder",
+           e.kind::text AS "kind",
            e.exam_year AS "examYear", e.period::text AS "period", e.is_free_sample AS "isFreeSample", e.created_at AS "createdAt",
            COALESCE(q.published, 0)::int AS "published",
            COALESCE(q.drafts, 0)::int AS "drafts",
@@ -47,8 +48,8 @@ async function loadExamRows(where: Prisma.Sql = Prisma.empty): Promise<AdminExam
            (SELECT COUNT(*) FROM clinical_cases cc WHERE cc.exam_id = e.id)::int AS "cases"
     FROM exams e
     JOIN modules m ON m.id = e.module_id
-    JOIN study_years y ON y.id = m.study_year_id
-    JOIN sources s ON s.id = e.source_id
+    JOIN faculty_years fy ON fy.id = m.faculty_year_id
+    JOIN study_years y ON y.id = fy.study_year_id
     LEFT JOIN LATERAL (
       SELECT COUNT(*) FILTER (WHERE status = 'PUBLISHED' AND deleted_at IS NULL) AS published,
              COUNT(*) FILTER (WHERE status = 'DRAFT' AND deleted_at IS NULL) AS drafts,
@@ -59,12 +60,12 @@ async function loadExamRows(where: Prisma.Sql = Prisma.empty): Promise<AdminExam
   return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
 }
 
-/** Once per request: the page summary and the table share it. */
-const loadAllExamRows = cache(() => loadExamRows());
+/** Once per request and faculty: the page summary and the table share it. */
+const loadFacultyExamRows = cache((facultyId: string) => loadExamRows(Prisma.sql`WHERE fy.faculty_id = ${facultyId}`));
 
-/** The admin list: every exam is loaded once (a few thousand at most), then searched, filtered and paginated. */
-export async function listExamsAdmin(state: ExamTableState): Promise<AdminExamPage> {
-  return queryExams(await loadAllExamRows(), state);
+/** One faculty's exams, loaded once (a few thousand at most), then searched, filtered and paginated. */
+export async function listExamsAdmin(facultyId: string, state: ExamTableState): Promise<AdminExamPage> {
+  return queryExams(await loadFacultyExamRows(facultyId), state);
 }
 
 export async function getExamRow(id: string): Promise<AdminExamRow | null> {
@@ -72,23 +73,26 @@ export async function getExamRow(id: string): Promise<AdminExamRow | null> {
   return row ?? null;
 }
 
-export async function getExamFormOptions(): Promise<ExamFormOptions> {
-  const [years, modules, sources] = await Promise.all([
-    prisma.studyYear.findMany({ orderBy: ORDER, select: { id: true, name: true, slug: true } }),
-    prisma.module.findMany({ orderBy: ORDER, select: { id: true, name: true, studyYearId: true } }),
-    prisma.source.findMany({ orderBy: ORDER, select: { id: true, name: true, kind: true } }),
+export async function getExamFormOptions(facultyId: string): Promise<ExamFormOptions> {
+  const [years, modules] = await Promise.all([
+    prisma.facultyYear.findMany({
+      where: { facultyId },
+      orderBy: { studyYear: { sortOrder: "asc" } },
+      select: { id: true, studyYear: { select: { name: true, slug: true } } },
+    }),
+    prisma.module.findMany({ where: { facultyYear: { facultyId } }, orderBy: ORDER, select: { id: true, name: true, facultyYearId: true } }),
   ]);
-  return { years, modules, sources };
+  return { years: years.map((y) => ({ id: y.id, name: y.studyYear.name, slug: y.studyYear.slug })), modules };
 }
 
 /**
- * Years × periods of one module for one source (default: its source with the
+ * Years × periods of one module for one exam kind (default: its kind with the
  * most exams). Unknown module: the first module that has exams, else the first one.
  */
 export async function getExamCoverage(
   options: ExamFormOptions,
   moduleId: string | undefined,
-  sourceId: string | undefined,
+  kind: SourceKind | undefined,
   now: Date = new Date(),
 ): Promise<ExamCoverage | null> {
   const known = options.modules.find((m) => m.id === moduleId);
@@ -99,7 +103,7 @@ export async function getExamCoverage(
     where: { moduleId: chosen.id },
     select: {
       id: true,
-      sourceId: true,
+      kind: true,
       examYear: true,
       period: true,
       _count: { select: { questions: { where: { deletedAt: null, status: "PUBLISHED" } } } },
@@ -108,31 +112,28 @@ export async function getExamCoverage(
   });
   const rows = exams.map((e) => ({
     id: e.id,
-    sourceId: e.sourceId,
+    kind: e.kind,
     examYear: e.examYear,
     period: e.period,
     published: e._count.questions,
     drafts: e.questions.length,
   }));
 
-  const perSource = new Map<string, number>();
-  for (const e of rows) perSource.set(e.sourceId, (perSource.get(e.sourceId) ?? 0) + 1);
-  const sources = options.sources
-    .map((s) => ({ id: s.id, name: s.name, examsCount: perSource.get(s.id) ?? 0 }))
-    .sort((a, b) => Number(b.examsCount > 0) - Number(a.examsCount > 0));
-  const source = sources.find((s) => s.id === sourceId)?.id ?? pickCoverageSource(rows, sources.map((s) => s.id));
-  const year = options.years.find((y) => y.id === chosen.studyYearId);
+  const kinds = SOURCE_KINDS.map((k) => ({ kind: k, examsCount: rows.filter((e) => e.kind === k).length }));
+  const chosenKind = kind ?? pickCoverageKind(rows);
+  const year = options.years.find((y) => y.id === chosen.facultyYearId);
 
   return {
-    module: { id: chosen.id, name: chosen.name, studyYearId: chosen.studyYearId, studyYearName: year?.name ?? "" },
-    sources,
-    sourceId: source,
-    grid: buildCoverage(rows, source, now),
+    module: { id: chosen.id, name: chosen.name, facultyYearId: chosen.facultyYearId, studyYearName: year?.name ?? "" },
+    kinds,
+    kind: chosenKind,
+    grid: buildCoverage(rows, chosenKind, now),
   };
 }
 
 async function firstModuleWithExams(options: ExamFormOptions) {
-  const exam = await prisma.exam.findFirst({ orderBy: { createdAt: "desc" }, select: { moduleId: true } });
+  const moduleIds = options.modules.map((m) => m.id);
+  const exam = await prisma.exam.findFirst({ where: { moduleId: { in: moduleIds } }, orderBy: { createdAt: "desc" }, select: { moduleId: true } });
   return options.modules.find((m) => m.id === exam?.moduleId) ?? options.modules[0];
 }
 
@@ -140,11 +141,11 @@ async function firstModuleWithExams(options: ExamFormOptions) {
 // Create / edit / delete
 // ------------------------------------------------------------
 
-/** The exam with this module, source, year and period, if any (except `exceptId`). */
+/** The exam with this module, kind, year and period, if any (except `exceptId`). */
 export async function findExamByKey(key: ExamKey, exceptId?: string, tx: Tx | typeof prisma = prisma): Promise<string | null> {
-  const { moduleId, sourceId, examYear, period } = key; // only the key, whatever the caller passes
+  const { moduleId, kind, examYear, period } = key; // only the key, whatever the caller passes
   const found = await tx.exam.findUnique({
-    where: { moduleId_sourceId_examYear_period: { moduleId, sourceId, examYear, period } },
+    where: { moduleId_kind_examYear_period: { moduleId, kind, examYear, period } },
     select: { id: true },
   });
   return found && found.id !== exceptId ? found.id : null;
@@ -154,7 +155,7 @@ export type SaveExamResult = { ok: true; id: string } | { ok: false; existingId:
 
 /**
  * The database refuses what the form missed: a duplicate (unique key, also when two
- * admins save at once) answers like the live check, a deleted module or source
+ * admins save at once) answers like the live check, a deleted module
  * (foreign key) gets a readable message.
  */
 async function onDuplicate(error: unknown, key: ExamKey, exceptId?: string): Promise<SaveExamResult> {
@@ -163,7 +164,7 @@ async function onDuplicate(error: unknown, key: ExamKey, exceptId?: string): Pro
       const existingId = await findExamByKey(key, exceptId);
       if (existingId) return { ok: false, existingId };
     }
-    if (error.code === "P2003") throw new AdminError("Le module ou la source n'existe plus. Recharge la page.");
+    if (error.code === "P2003") throw new AdminError("Le module n'existe plus. Recharge la page.");
   }
   throw error;
 }
@@ -172,7 +173,7 @@ async function onDuplicate(error: unknown, key: ExamKey, exceptId?: string): Pro
 const TX = { timeout: 15_000 };
 
 function keyOf(values: ExamFields): ExamKey {
-  return { moduleId: values.moduleId, sourceId: values.sourceId, examYear: values.examYear, period: values.period };
+  return { moduleId: values.moduleId, kind: values.kind, examYear: values.examYear, period: values.period };
 }
 
 export async function createExam(actorId: string, values: ExamFields): Promise<SaveExamResult> {
@@ -189,7 +190,7 @@ export async function createExam(actorId: string, values: ExamFields): Promise<S
 }
 
 /**
- * Source, year, period, free sample; the module only while the exam is empty
+ * Kind, year, period, free sample; the module only while the exam is empty
  * (its questions' courses belong to the module). Refused when the row no longer
  * has the values the form loaded.
  */
@@ -198,7 +199,7 @@ export async function updateExam(actorId: string, id: string, values: ExamFields
     return await prisma.$transaction(async (tx): Promise<SaveExamResult> => {
       const before = await tx.exam.findUnique({
         where: { id },
-        select: { moduleId: true, sourceId: true, examYear: true, period: true, isFreeSample: true },
+        select: { moduleId: true, kind: true, examYear: true, period: true, isFreeSample: true },
       });
       if (!before) throw new AdminError(EXAM_GONE);
       if (values.moduleId !== before.moduleId) {
@@ -229,7 +230,7 @@ export async function deleteExam(actorId: string, id: string): Promise<DeleteExa
   return prisma.$transaction(async (tx) => {
     const exam = await tx.exam.findUnique({
       where: { id },
-      select: { moduleId: true, sourceId: true, examYear: true, period: true, isFreeSample: true },
+      select: { moduleId: true, kind: true, examYear: true, period: true, isFreeSample: true },
     });
     if (!exam) throw new AdminError(EXAM_GONE);
     // One at a time: an interactive transaction runs on a single connection

@@ -1,7 +1,7 @@
 import { STRUCTURE } from "../seed-data/structure";
 import type { YearSlug } from "../seed-data/types";
 import { findQuestion, type BuiltQuestion, type Content } from "./content";
-import { FULL_YEARS, type SeedContext } from "./context";
+import { FULL_YEARS } from "./context";
 import type { People } from "./people";
 import { faker, randomInt } from "./random";
 import type { SessionPlan } from "./sessions";
@@ -23,7 +23,7 @@ function examId(content: Content, moduleName: string, index: number) {
 }
 
 /** demo@: 3 weak courses (IC, HTA, Asthme) at ~30 %, the rest at ~80 %. Oldest session first. */
-function demoPlans(content: Content, people: People, ctx: SeedContext): SessionPlan[] {
+function demoPlans(content: Content, people: People): SessionPlan[] {
   const userId = people.ids.demo;
   const weak = new Set([
     courseId(content, "Cardiologie", "Insuffisance cardiaque"),
@@ -38,7 +38,7 @@ function demoPlans(content: Content, people: People, ctx: SeedContext): SessionP
     { userId, rate, name: "Révision générale 3A", year: "3a", startedDaysAgo: 21, answeredRatio: 1,
       filter: { mode: "BY_QCM", courseIds: all3A } },
     { userId, rate, name: "Pneumo – tout", year: "3a", startedDaysAgo: 12, answeredRatio: 1,
-      filter: { mode: "BY_QCM", courseIds: moduleCourses(content, "Pneumologie"), sourceIds: [ctx.sourceIds.get("Externat Alger")!] } },
+      filter: { mode: "BY_QCM", courseIds: moduleCourses(content, "Pneumologie"), kinds: ["EXTERNAT"] } },
     { userId, rate: () => 0.75, name: "Pédiatrie Alger 2024", year: "5a", startedDaysAgo: 6, answeredRatio: 1, flagged: 2,
       timing: "EXAM", timeLimitMinutes: 60, filter: { mode: "BY_EXAM", examIds: [examId(content, "Pédiatrie", 0)] } },
     { userId, rate, name: "Gynéco – P1 + rattrapage", year: "5a", startedDaysAgo: 4, answeredRatio: 0.5,
@@ -100,6 +100,6 @@ function studentPlans(content: Content, people: People): SessionPlan[] {
   });
 }
 
-export function buildSessionPlans(content: Content, people: People, ctx: SeedContext): SessionPlan[] {
-  return [...demoPlans(content, people, ctx), ...otherDemoPlans(content, people), ...studentPlans(content, people)];
+export function buildSessionPlans(content: Content, people: People): SessionPlan[] {
+  return [...demoPlans(content, people), ...otherDemoPlans(content, people), ...studentPlans(content, people)];
 }

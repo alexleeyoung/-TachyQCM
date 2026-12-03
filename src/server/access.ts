@@ -2,33 +2,60 @@ import "server-only";
 
 import { cache } from "react";
 
+import { accessibleFacultyYearIds } from "@/lib/faculty/access";
 import { prisma } from "@/lib/prisma";
 
 /**
- * Study years the user can open (Business Rules → Access to a study year).
- * - Students: years of their active subscriptions; Résidanat unlocks every year.
- * - Admins and sub admins bypass the check (admin views come in a later feature).
+ * Faculty years of ONE faculty the user can open (Business Rules → Access, decision F3).
+ * - Students: years of their active subscriptions (even hidden ones); a Résidanat
+ *   subscription in this faculty unlocks all its active years. Nothing from other faculties.
+ * - Admins open every active year; sub admins those of their assigned faculties.
+ * Rules in src/lib/faculty/access.ts (pure, tested).
  */
-export const getAccessibleStudyYearIds = cache(async (userId: string): Promise<string[]> => {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: {
-      role: true,
-      subscriptions: {
-        // A renewal starts at the current expiry: a future period doesn't count until it starts
-        where: { startsAt: { lte: new Date() }, expiresAt: { gt: new Date() } },
-        select: { studyYear: { select: { id: true, unlocksAllYears: true } } },
+export const getAccessibleFacultyYearIds = cache(async (userId: string, facultyId: string): Promise<string[]> => {
+  const now = new Date();
+  const [user, facultyYears] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        role: true,
+        staffFaculties: { select: { facultyId: true } },
+        subscriptions: {
+          // A renewal starts at the current expiry: a future period doesn't count until it starts
+          where: { startsAt: { lte: now }, expiresAt: { gt: now }, facultyYear: { facultyId } },
+          select: {
+            facultyYear: {
+              select: { id: true, facultyId: true, isActive: true, studyYear: { select: { unlocksAllYears: true } } },
+            },
+          },
+        },
       },
-    },
-  });
+    }),
+    prisma.facultyYear.findMany({
+      where: { facultyId },
+      select: { id: true, facultyId: true, isActive: true, studyYear: { select: { unlocksAllYears: true } } },
+    }),
+  ]);
   if (!user) return [];
 
-  // Years subscribed directly stay open even when the admin hides the year
-  const subscribed = user.subscriptions.map((s) => s.studyYear.id);
-  const unlocksAll = user.role !== "USER" || user.subscriptions.some((s) => s.studyYear.unlocksAllYears);
-  if (unlocksAll) {
-    const all = await prisma.studyYear.findMany({ where: { isActive: true }, select: { id: true } });
-    return [...new Set([...all.map((y) => y.id), ...subscribed])];
-  }
-  return [...new Set(subscribed)];
+  const flat = (y: (typeof facultyYears)[number]) => ({
+    id: y.id,
+    facultyId: y.facultyId,
+    isActive: y.isActive,
+    unlocksAllYears: y.studyYear.unlocksAllYears,
+  });
+  return accessibleFacultyYearIds({
+    role: user.role,
+    facultyId,
+    staffFacultyIds: user.staffFaculties.map((s) => s.facultyId),
+    subscribedYears: user.subscriptions.map((s) => flat(s.facultyYear)),
+    facultyYears: facultyYears.map(flat),
+  });
 });
+
+/** Whether the user can open this faculty year (its own faculty's rules). */
+export async function canOpenFacultyYear(userId: string, facultyYearId: string): Promise<boolean> {
+  const year = await prisma.facultyYear.findUnique({ where: { id: facultyYearId }, select: { facultyId: true } });
+  if (!year) return false;
+  return (await getAccessibleFacultyYearIds(userId, year.facultyId)).includes(facultyYearId);
+}

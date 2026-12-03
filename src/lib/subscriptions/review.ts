@@ -3,8 +3,8 @@
 
 export interface ApproveOps {
   /** Atomic claim: PENDING → APPROVED in one statement; null when it was no longer pending. */
-  claimPending(proofId: string, reviewerId: string, now: Date): Promise<{ userId: string | null; studyYearId: string } | null>;
-  grant(userId: string, studyYearId: string, proofId: string, now: Date): Promise<{ startsAt: Date; expiresAt: Date }>;
+  claimPending(proofId: string, reviewerId: string, now: Date): Promise<{ userId: string | null; facultyYearId: string } | null>;
+  grant(userId: string, facultyYearId: string, proofId: string, now: Date): Promise<{ startsAt: Date; expiresAt: Date }>;
   audit(proofId: string, reviewerId: string, expiresAt: Date | null): Promise<void>;
 }
 
@@ -21,7 +21,7 @@ export async function approveProofWith(
   const claimed = await ops.claimPending(proofId, reviewerId, now);
   if (!claimed) return { ok: false, reason: "not_pending" };
   // A receipt of a deleted account is approved without a subscription (nobody to give it to)
-  const window = claimed.userId ? await ops.grant(claimed.userId, claimed.studyYearId, proofId, now) : null;
+  const window = claimed.userId ? await ops.grant(claimed.userId, claimed.facultyYearId, proofId, now) : null;
   await ops.audit(proofId, reviewerId, window?.expiresAt ?? null);
   return { ok: true, userId: claimed.userId, expiresAt: window?.expiresAt ?? null };
 }

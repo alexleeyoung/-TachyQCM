@@ -9,5 +9,9 @@ config({ path: [".env.local", ".env"], quiet: true });
 export function createSeedClient() {
   const connectionString = process.env.DIRECT_URL;
   if (!connectionString) throw new Error("DIRECT_URL is not set");
-  return new PrismaClient({ adapter: new PrismaNeon({ connectionString }) });
+  // Seed batches are large and the Neon dev host is slow from the owner's network
+  return new PrismaClient({
+    adapter: new PrismaNeon({ connectionString }),
+    transactionOptions: { timeout: 120_000, maxWait: 30_000 },
+  });
 }

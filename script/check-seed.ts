@@ -45,6 +45,7 @@ async function subscriptionSources() {
     const ok =
       (s.source === "CODE" && s.approvalCodeId && !s.paymentId) ||
       (s.source === "PAYMENT" && s.paymentId && !s.approvalCodeId) ||
+      (s.source === "RECEIPT" && !s.approvalCodeId && !s.paymentId) ||
       (s.source === "ADMIN_GRANT" && !s.approvalCodeId && !s.paymentId && s.grantedById);
     return ok ? [] : [`subscription ${s.id} (${s.source})`];
   });
@@ -123,6 +124,47 @@ async function courseMatchesExamModule() {
   return questions.filter((q) => q.course.moduleId !== q.exam.moduleId).map((q) => `question ${q.id}`);
 }
 
+/** A subscription and its code / payment are on the same faculty year; new codes carry their faculty's code. */
+async function facultyYearLinks() {
+  const subs = await prisma.subscription.findMany({
+    select: { id: true, facultyYearId: true, approvalCode: { select: { facultyYearId: true } }, payment: { select: { facultyYearId: true } } },
+  });
+  const errors = subs
+    .filter((s) => (s.approvalCode && s.approvalCode.facultyYearId !== s.facultyYearId) || (s.payment && s.payment.facultyYearId !== s.facultyYearId))
+    .map((s) => `subscription ${s.id}: code or payment of another faculty year`);
+  const codes = await prisma.approvalCode.findMany({ select: { code: true, facultyYear: { select: { faculty: { select: { code: true } } } } } });
+  for (const c of codes) {
+    const parts = c.code.split("-");
+    if (parts.length === 4 && parts[1] !== c.facultyYear.faculty.code) errors.push(`code ${c.code} is not ${c.facultyYear.faculty.code}'s`);
+  }
+  return errors;
+}
+
+async function uniqueExamKeys() {
+  const exams = await prisma.exam.findMany({ select: { moduleId: true, kind: true, examYear: true, period: true } });
+  const seen = new Set<string>();
+  const errors: string[] = [];
+  for (const e of exams) {
+    const key = `${e.moduleId}|${e.kind}|${e.examYear}|${e.period}`;
+    if (seen.has(key)) errors.push(`repeated exam ${key}`);
+    seen.add(key);
+  }
+  return errors;
+}
+
+async function sessionQuestionsOfOwnYear() {
+  const rows = await prisma.sessionQuestion.findMany({
+    select: {
+      sessionId: true,
+      session: { select: { facultyYearId: true } },
+      question: { select: { id: true, exam: { select: { module: { select: { facultyYearId: true } } } } } },
+    },
+  });
+  return rows
+    .filter((r) => r.question.exam.module.facultyYearId !== r.session.facultyYearId)
+    .map((r) => `session ${r.sessionId}: question ${r.question.id} of another faculty year`);
+}
+
 async function demoWeakCourses() {
   const stats = await prisma.userCourseStat.findMany({
     where: { user: { email: "demo@tachyqcm.test" }, answeredCount: { gte: 10 } },
@@ -156,6 +198,9 @@ async function main() {
   await check("UserCourseStat equals the counts from answers", courseStats);
   await check("No draft question in a session", noDraftInSessions);
   await check("Each question's course is in its exam's module", courseMatchesExamModule);
+  await check("Codes and payments on their subscription's faculty year, codes with their faculty code", facultyYearLinks);
+  await check("No repeated (module, kind, year, period)", uniqueExamKeys);
+  await check("Session questions come from the session's faculty year", sessionQuestionsOfOwnYear);
   await check("demo@ has ≥ 3 weak courses with ≥ 10 answers", demoWeakCourses);
   await check("Demo seed refuses production / unlisted hosts", productionGuard);
 

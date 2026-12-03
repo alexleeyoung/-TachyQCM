@@ -8,6 +8,7 @@ import { BlockedDelete } from "@/components/admin/kit/BlockedDelete";
 import { ConfirmDialog } from "@/components/admin/kit/ConfirmDialog";
 import { examAdminLabel } from "@/lib/admin/exams";
 import { plural } from "@/lib/format";
+import { kindLabel } from "@/lib/sessions/filters";
 import type { AdminExamRow } from "@/types/admin-exams";
 
 export interface ExamBlocked {
@@ -73,7 +74,7 @@ export function ExamDeleteDialog({ exam, onOpenChange, onBlocked, onDeleted }: E
       open={exam !== null}
       onOpenChange={onOpenChange}
       title={`Supprimer « ${label} » ?`}
-      description={`${exam?.sourceName ?? ""} · ${exam?.studyYearName ?? ""}. L'examen est vide : il disparaîtra de l'administration.`}
+      description={`${exam ? kindLabel(exam.kind) : ""} · ${exam?.studyYearName ?? ""}. L'examen est vide : il disparaîtra de l'administration.`}
       confirmLabel="Supprimer"
       destructive
       pending={pending}

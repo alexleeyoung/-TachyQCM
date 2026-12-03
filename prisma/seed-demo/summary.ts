@@ -33,5 +33,6 @@ export async function printSummary(prisma: PrismaClient, people: People) {
     "Valide 3ème année": people.testCodes.valid3A,
     "Valide 5ème année": people.testCodes.valid5A,
     "Expiré (doit échouer)": people.testCodes.expired,
+    "Valide Oran 3ème année": people.testCodes.oran3A,
   });
 }

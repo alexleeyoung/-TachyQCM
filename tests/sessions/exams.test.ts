@@ -16,7 +16,7 @@ import { MAX_SESSION_EXAMS, createExamSessionSchema } from "@/lib/validations/se
 const exam = (over: Partial<NamingExam> = {}): NamingExam => ({
   moduleId: "cardio",
   moduleName: "Cardiologie",
-  source: { name: "Externat Alger" },
+  kind: "EXTERNAT",
   examYear: 2024,
   period: "P2",
   ...over,
@@ -38,15 +38,15 @@ describe("periods", () => {
 });
 
 describe("examLabel", () => {
-  it("shows source, year and period", () => {
-    expect(examLabel(exam())).toBe("Externat Alger 2024 · P2");
-    expect(examLabel(exam({ period: "RATTRAPAGE" }))).toBe("Externat Alger 2024 · Rattrapage");
+  it("shows kind, year and period", () => {
+    expect(examLabel(exam())).toBe("Externat 2024 · P2");
+    expect(examLabel(exam({ period: "RATTRAPAGE" }))).toBe("Externat 2024 · Rattrapage");
   });
 });
 
 describe("buildExamSessionName", () => {
   it("names one exam in full", () => {
-    expect(buildExamSessionName([exam()])).toBe("Cardiologie · Externat Alger 2024 P2");
+    expect(buildExamSessionName([exam()])).toBe("Cardiologie · Externat 2024 P2");
   });
 
   it("names several exams of one module with their years", () => {

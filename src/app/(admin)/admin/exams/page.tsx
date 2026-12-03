@@ -7,9 +7,11 @@ import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { EXAM_TABLE, examsViewFromParams } from "@/lib/admin/exams";
 import { tableStateFromParams } from "@/lib/admin/table-url";
 import { plural } from "@/lib/format";
-import { first, type Params } from "@/lib/sessions/url";
+import { SOURCE_KINDS } from "@/lib/sessions/filters";
+import { first, oneOf, type Params } from "@/lib/sessions/url";
 import { getExamCoverage, getExamFormOptions, listExamsAdmin } from "@/server/admin/exams";
 import { requirePermission } from "@/server/auth";
+import { getDefaultFaculty } from "@/server/faculties";
 
 export const metadata: Metadata = { title: "Examens" };
 
@@ -19,7 +21,7 @@ export default function ExamsPage({ searchParams }: PageProps<"/admin/exams">) {
       breadcrumb={[{ label: "Contenu" }, { label: "Examens" }]}
       title="Examens"
       summary={
-        <Suspense fallback="Module, source, année et période de chaque examen.">
+        <Suspense fallback="Module, type, année et période de chaque examen.">
           <ExamsSummary />
         </Suspense>
       }
@@ -32,27 +34,28 @@ export default function ExamsPage({ searchParams }: PageProps<"/admin/exams">) {
 }
 
 async function ExamsSummary() {
-  await requirePermission("structure.manage");
-  const { totalAll, publishedAll } = await listExamsAdmin(tableStateFromParams({}, EXAM_TABLE));
+  // TODO(faculty-2): the faculty comes from the admin's faculty picker
+  const [, faculty] = await Promise.all([requirePermission("structure.manage"), getDefaultFaculty()]);
+  const { totalAll, publishedAll } = await listExamsAdmin(faculty.id, tableStateFromParams({}, EXAM_TABLE));
   return `${plural(totalAll, "examen")} · ${publishedAll} question${publishedAll > 1 ? "s publiées" : " publiée"}`;
 }
 
 async function loadPage(searchParams: Promise<Params>) {
-  await requirePermission("structure.manage");
-  const params = await searchParams;
-  return { params, options: await getExamFormOptions(), now: Date.now() };
+  // TODO(faculty-2): the faculty comes from the admin's faculty picker
+  const [, faculty, params] = await Promise.all([requirePermission("structure.manage"), getDefaultFaculty(), searchParams]);
+  return { params, facultyId: faculty.id, options: await getExamFormOptions(faculty.id), now: Date.now() };
 }
 
 async function ExamsContent({ searchParams }: { searchParams: Promise<Params> }) {
-  const { params, options, now } = await loadPage(searchParams);
+  const { params, facultyId, options, now } = await loadPage(searchParams);
   const view = examsViewFromParams(params);
 
   if (view === "coverage") {
-    const coverage = await getExamCoverage(options, first(params.module), first(params.source), new Date(now));
+    const coverage = await getExamCoverage(options, first(params.module), oneOf(SOURCE_KINDS, [first(params.kind) ?? ""])[0], new Date(now));
     return <ExamsWorkbench view="coverage" coverage={coverage} options={options} now={now} />;
   }
 
   const state = tableStateFromParams(params, EXAM_TABLE);
-  const page = await listExamsAdmin(state);
+  const page = await listExamsAdmin(facultyId, state);
   return <ExamsWorkbench view="table" page={page} size={state.size} options={options} now={now} />;
 }

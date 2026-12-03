@@ -1,5 +1,7 @@
 import { faker } from "@faker-js/faker";
 
+import { formatCode } from "../../src/lib/subscriptions/codes";
+
 export { faker };
 
 const SEED = 42;
@@ -18,11 +20,10 @@ export function newId(): string {
   return `c${faker.string.alphanumeric({ length: 24, casing: "lower" })}`;
 }
 
-/** Deterministic, unique approval code: TQ-XXXX-XXXX. */
-export function newCode(): string {
+/** Deterministic, unique approval code of a faculty: TQ-ALG-XXXX-XXXX. */
+export function newCode(facultyCode = "ALG"): string {
   for (;;) {
-    const part = () => faker.string.fromCharacters(CODE_ALPHABET, 4);
-    const code = `TQ-${part()}-${part()}`;
+    const code = formatCode(facultyCode, faker.string.fromCharacters(CODE_ALPHABET, 8));
     if (!usedCodes.has(code)) {
       usedCodes.add(code);
       return code;

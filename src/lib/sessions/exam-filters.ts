@@ -9,6 +9,7 @@ import {
   EXAM_STATUSES,
   PERIOD_LABELS,
   PERIOD_ORDER,
+  compareKinds,
   comparePeriods,
   type CatalogExam,
   type ExamMine,
@@ -115,7 +116,7 @@ function passes(exam: FilterExam, f: ExamFilters, key: ExamFilterKey): boolean {
     case "periods":
       return f.periods.length === 0 || f.periods.includes(exam.period);
     case "sourceKinds":
-      return f.sourceKinds.length === 0 || f.sourceKinds.includes(exam.source.kind);
+      return f.sourceKinds.length === 0 || f.sourceKinds.includes(exam.kind);
     case "content":
       return f.content.length === 0 || f.content.some((c) => hasContent(exam, c));
     case "status":
@@ -150,14 +151,13 @@ export interface SearchModule {
   courses: { id: string; name: string }[];
 }
 
-/** Normalized text an exam is searched in: module, source, kind, year, period, courses. */
+/** Normalized text an exam is searched in: module, kind, year, period, courses. */
 export function examSearchText(exam: CatalogExam, module: SearchModule | undefined): string {
   const courses = module ? module.courses.filter((c) => exam.courseIds.includes(c.id)).map((c) => c.name) : [];
   return normalizeSearch(
     [
       module?.name ?? "",
-      exam.source.name,
-      SOURCE_KIND_LABELS[exam.source.kind],
+      SOURCE_KIND_LABELS[exam.kind],
       String(exam.examYear),
       PERIOD_LABELS[exam.period],
       ...courses,
@@ -265,7 +265,7 @@ export function computeExamFacets(exams: FilterExam[], f: ExamFilters, matches?:
     if (counts("moduleIds")) increment(facets.byModule, exam.moduleId);
     if (counts("years")) increment(facets.byYear, exam.examYear);
     if (counts("periods")) increment(facets.byPeriod, exam.period);
-    if (counts("sourceKinds")) increment(facets.bySource, exam.source.kind);
+    if (counts("sourceKinds")) increment(facets.bySource, exam.kind);
     if (counts("content")) for (const c of EXAM_CONTENTS) if (hasContent(exam, c)) increment(facets.byContent, c);
     if (counts("status") && exam.mine) increment(facets.byStatus, exam.mine.status);
     if (counts("fresh") && exam.isNew) increment(facets.byFresh, "NEW");
@@ -293,7 +293,7 @@ export const SORT_LABELS: Record<ExamSort, string> = {
 
 type Compare = (a: FilterExam, b: FilterExam) => number;
 
-const bySource: Compare = (a, b) => a.source.name.localeCompare(b.source.name, "fr");
+const bySource: Compare = (a, b) => compareKinds(a.kind, b.kind);
 const newest: Compare = (a, b) => b.examYear - a.examYear || comparePeriods(a.period, b.period) || bySource(a, b);
 
 const COMPARE: Record<ExamSort, Compare> = {

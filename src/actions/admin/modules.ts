@@ -36,7 +36,7 @@ function changed(): void {
 // Modules -----------------------------------------------------
 
 export const createModuleAction = adminAction("structure.manage", createModuleSchema, async (input, user) => {
-  const created = await createModule(user.id, input.studyYearId, input.name);
+  const created = await createModule(user.id, input.facultyYearId, input.name);
   changed();
   return created;
 });

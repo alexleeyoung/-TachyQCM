@@ -9,9 +9,10 @@ import { SubscriptionsCard } from "@/components/dashboard/SubscriptionsCard";
 import { WeakestCourses } from "@/components/dashboard/WeakestCourses";
 import { NoActiveYearCard } from "@/components/dashboard/NoActiveYearCard";
 import { resolveYear } from "@/lib/years";
-import { getAccessibleStudyYearIds } from "@/server/access";
+import { getAccessibleFacultyYearIds } from "@/server/access";
 import { requireUser } from "@/server/auth";
 import { getContinueSessions, getDashboardStats, getShellData, getWeakestCourses } from "@/server/dashboard";
+import { getDefaultFaculty } from "@/server/faculties";
 
 type SearchParams = PageProps<"/dashboard">["searchParams"];
 
@@ -32,14 +33,18 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
 
 // requireUser() reads the session cookie, so the render is per request: the data is
 // per user and reads the current time, never prerendered or cached across users.
-// getShellData / getAccessibleStudyYearIds are cached per request (shared with the layout).
+// getShellData / getAccessibleFacultyYearIds are cached per request (shared with the layout).
 async function loadContext(searchParams: SearchParams) {
-  const [{ year: slug }, user] = await Promise.all([searchParams, requireUser()]);
+  // TODO(faculty-2): the faculty comes from the URL
+  const [{ year: slug }, user, faculty] = await Promise.all([searchParams, requireUser(), getDefaultFaculty()]);
   const userId = user.id;
-  const [shell, accessibleYearIds] = await Promise.all([getShellData(userId), getAccessibleStudyYearIds(userId)]);
+  const [shell, accessibleYearIds] = await Promise.all([
+    getShellData(userId, faculty.id),
+    getAccessibleFacultyYearIds(userId, faculty.id),
+  ]);
   // The URL is only a request: validated against the accessible years
   const year = resolveYear(shell.years, typeof slug === "string" ? slug : undefined) ?? null;
-  return { userId, shell, accessibleYearIds, year, now: Date.now() };
+  return { userId, facultyId: faculty.id, shell, accessibleYearIds, year, now: Date.now() };
 }
 
 async function DashboardGreeting({ searchParams }: { searchParams: SearchParams }) {
@@ -48,9 +53,9 @@ async function DashboardGreeting({ searchParams }: { searchParams: SearchParams 
 }
 
 async function DashboardBody({ searchParams }: { searchParams: SearchParams }) {
-  const { userId, shell, accessibleYearIds, year, now } = await loadContext(searchParams);
+  const { userId, facultyId, shell, accessibleYearIds, year, now } = await loadContext(searchParams);
   const [sessions, stats, weakestCourses] = await Promise.all([
-    getContinueSessions(userId, year?.id ?? null, accessibleYearIds),
+    getContinueSessions(userId, facultyId, year?.id ?? null, accessibleYearIds),
     year ? getDashboardStats(userId, year.id) : null,
     year ? getWeakestCourses(userId, year.id) : null,
   ]);

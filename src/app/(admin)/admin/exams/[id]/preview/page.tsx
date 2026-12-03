@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { examAdminLabel } from "@/lib/admin/exams";
 import { getExamPreview } from "@/server/admin/exams";
 import { requirePermission } from "@/server/auth";
+import { kindLabel } from "@/lib/sessions/filters";
 
 export const metadata: Metadata = { title: "Aperçu étudiant" };
 
@@ -35,7 +36,7 @@ async function PreviewContent({ params }: { params: Promise<{ id: string }> }) {
     <AdminPage
       breadcrumb={[{ label: "Contenu" }, { label: "Examens", href: "/admin/exams" }, { label, href: `/admin/exams/${exam.id}` }, { label: "Aperçu" }]}
       title="Aperçu étudiant"
-      summary={`${label} · ${exam.sourceName} · ${exam.studyYearName}`}
+      summary={`${label} · ${kindLabel(exam.kind)} · ${exam.studyYearName}`}
       actions={
         <Button variant="outline" asChild>
           <Link href={`/admin/exams/${exam.id}`}>

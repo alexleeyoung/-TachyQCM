@@ -2,7 +2,7 @@
 // Pure: shared by the server and the client.
 
 import type { QuestionKind } from "@/lib/question-types";
-import { estimateMinutes, type SourceKind } from "@/lib/sessions/filters";
+import { estimateMinutes, kindLabel, SOURCE_KINDS, type SourceKind } from "@/lib/sessions/filters";
 import { SESSION_NAME_MAX, truncate } from "@/lib/sessions/naming";
 
 export type ExamPeriod = "P1" | "P2" | "P3" | "P4" | "P5" | "P6" | "RATTRAPAGE" | "SYNTHESE";
@@ -34,7 +34,8 @@ export function comparePeriods(a: ExamPeriod, b: ExamPeriod): number {
 export interface CatalogExam {
   id: string;
   moduleId: string;
-  source: { id: string; name: string; kind: SourceKind };
+  /** Externat / Résidanat (the city is the faculty). */
+  kind: SourceKind;
   examYear: number;
   period: ExamPeriod;
   /** ISO date. */
@@ -48,14 +49,19 @@ export interface CatalogExam {
 }
 
 interface LabelledExam {
-  source: { name: string };
+  kind: string;
   examYear: number;
   period: string;
 }
 
-/** "Externat Alger 2024 · P2" */
+/** "Externat 2024 · P2" */
 export function examLabel(exam: LabelledExam): string {
-  return `${exam.source.name} ${exam.examYear} · ${periodLabel(exam.period)}`;
+  return `${kindLabel(exam.kind)} ${exam.examYear} · ${periodLabel(exam.period)}`;
+}
+
+/** Externat before Résidanat. */
+export function compareKinds(a: string, b: string): number {
+  return SOURCE_KINDS.indexOf(a as SourceKind) - SOURCE_KINDS.indexOf(b as SourceKind);
 }
 
 export interface NamingExam extends LabelledExam {
@@ -75,7 +81,7 @@ export function buildExamSessionName(exams: NamingExam[]): string {
   if (exams.length === 0) return "Nouvelle session";
   if (exams.length === 1) {
     const [e] = exams;
-    return truncate(`${e.moduleName} · ${e.source.name} ${e.examYear} ${periodLabel(e.period)}`, SESSION_NAME_MAX);
+    return truncate(`${e.moduleName} · ${kindLabel(e.kind)} ${e.examYear} ${periodLabel(e.period)}`, SESSION_NAME_MAX);
   }
 
   const modules = [...new Map(exams.map((e) => [e.moduleId, e.moduleName])).values()];
@@ -87,7 +93,7 @@ export function buildExamSessionName(exams: NamingExam[]): string {
   return truncate(name, SESSION_NAME_MAX);
 }
 
-/** "Erreurs · Cardiologie · Externat Alger 2024 P2" */
+/** "Erreurs · Cardiologie · Externat 2024 P2" */
 export function buildMistakesSessionName(exam: NamingExam): string {
   return truncate(`Erreurs · ${buildExamSessionName([exam])}`, SESSION_NAME_MAX);
 }
@@ -178,9 +184,9 @@ export function isNewExam(exam: Pick<CatalogExam, "createdAt">, now: Date): bool
 // Quick picks: one tap fills the tray (still editable)
 // ------------------------------------------------------------
 
-/** Newest first, then P1 … Synthèse, then source. */
+/** Newest first, then P1 … Synthèse, then kind. */
 function compareNewest(a: CatalogExam, b: CatalogExam): number {
-  return b.examYear - a.examYear || comparePeriods(a.period, b.period) || a.source.name.localeCompare(b.source.name, "fr");
+  return b.examYear - a.examYear || comparePeriods(a.period, b.period) || compareKinds(a.kind, b.kind);
 }
 
 const inModules = (moduleIds: string[]) => (e: CatalogExam) => moduleIds.length === 0 || moduleIds.includes(e.moduleId);

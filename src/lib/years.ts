@@ -7,5 +7,5 @@ export function resolveYear(years: ShellYear[], slug: string | null | undefined)
 
 /** The year's own subscription, else the Résidanat one that unlocks every year. */
 export function findYearSubscription(subscriptions: ShellSubscription[], yearId: string) {
-  return subscriptions.find((s) => s.studyYearId === yearId) ?? subscriptions.find((s) => s.unlocksAllYears);
+  return subscriptions.find((s) => s.facultyYearId === yearId) ?? subscriptions.find((s) => s.unlocksAllYears);
 }

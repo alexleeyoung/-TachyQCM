@@ -17,6 +17,7 @@
     "admin-structure:check": "tsx --conditions=react-server script/check-admin-structure.ts",
     "admin-modules:check": "tsx --conditions=react-server script/check-admin-modules.ts",
     "admin-exams:check": "tsx --conditions=react-server script/check-admin-exams.ts",
+    "faculty:check": "tsx --conditions=react-server script/check-faculty.ts",
     "db:reset:demo": "prisma migrate reset --force && npm run seed:demo",
     "test": "vitest run",
     "test:watch": "vitest"

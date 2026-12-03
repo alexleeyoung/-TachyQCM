@@ -19,13 +19,14 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { examYearBounds } from "@/lib/admin/exams";
 import { fieldErrorsOf, type FieldErrors } from "@/lib/auth/validation";
 import { PERIOD_LABELS, PERIOD_ORDER, type ExamPeriod } from "@/lib/sessions/exams";
+import { SOURCE_KIND_LABELS, SOURCE_KINDS, type SourceKind } from "@/lib/sessions/filters";
 import { examFieldsSchema, examKeySchema, type ExamFields } from "@/lib/validations/admin/exams";
 import type { AdminExamRow, ExamFormOptions } from "@/types/admin-exams";
 
 /** What the sheet opens with: an exam to edit, or a new one (possibly pre-filled from the coverage grid). */
 export type ExamSheetTarget =
   | { mode: "edit"; exam: AdminExamRow }
-  | { mode: "create"; prefill?: Partial<ExamFields> & { studyYearId?: string } };
+  | { mode: "create"; prefill?: Partial<ExamFields> & { facultyYearId?: string } };
 
 interface ExamFormSheetProps {
   target: ExamSheetTarget;
@@ -34,9 +35,9 @@ interface ExamFormSheetProps {
 }
 
 interface FormValues {
-  studyYearId: string;
+  facultyYearId: string;
   moduleId: string;
-  sourceId: string;
+  kind: SourceKind | "";
   examYear: string;
   period: ExamPeriod | "";
   isFreeSample: boolean;
@@ -46,20 +47,20 @@ function initialValues(target: ExamSheetTarget, options: ExamFormOptions): FormV
   if (target.mode === "edit") {
     const e = target.exam;
     return {
-      studyYearId: e.studyYearId,
+      facultyYearId: e.facultyYearId,
       moduleId: e.moduleId,
-      sourceId: e.sourceId,
+      kind: e.kind,
       examYear: String(e.examYear),
       period: e.period,
       isFreeSample: e.isFreeSample,
     };
   }
   const p = target.prefill ?? {};
-  const moduleYear = options.modules.find((m) => m.id === p.moduleId)?.studyYearId;
+  const moduleYear = options.modules.find((m) => m.id === p.moduleId)?.facultyYearId;
   return {
-    studyYearId: p.studyYearId ?? moduleYear ?? "",
+    facultyYearId: p.facultyYearId ?? moduleYear ?? "",
     moduleId: p.moduleId ?? "",
-    sourceId: p.sourceId ?? "",
+    kind: p.kind ?? "EXTERNAT",
     examYear: p.examYear ? String(p.examYear) : "",
     period: p.period ?? "",
     isFreeSample: p.isFreeSample ?? false,
@@ -85,9 +86,9 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
   const locked = moduleLocked(target);
   const bounds = examYearBounds(new Date());
   const dirty = (Object.keys(initial) as (keyof FormValues)[]).some((k) => values[k] !== initial[k]);
-  const yearModules = options.modules.filter((m) => m.studyYearId === values.studyYearId);
+  const yearModules = options.modules.filter((m) => m.facultyYearId === values.facultyYearId);
 
-  // Live unique check once module, source, year and period are all set
+  // Live unique check once module, kind, year and period are all set
   const key = examKeySchema.safeParse(values);
   const keyString = key.success ? JSON.stringify(key.data) : "";
   const debouncedKey = useDebouncedValue(keyString, 300);
@@ -105,7 +106,7 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
   const shownDuplicate = duplicate && duplicate.key === keyString ? duplicate.id : null;
 
   function set<K extends keyof FormValues>(field: K, value: FormValues[K]) {
-    setValues((v) => ({ ...v, [field]: value, ...(field === "studyYearId" && value !== v.studyYearId ? { moduleId: "" } : {}) }));
+    setValues((v) => ({ ...v, [field]: value, ...(field === "facultyYearId" && value !== v.facultyYearId ? { moduleId: "" } : {}) }));
   }
 
   function close() {
@@ -141,7 +142,7 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
       open={open}
       onOpenChange={(next) => !next && close()}
       title={editing ? "Modifier l'examen" : "Nouvel examen"}
-      description="Un examen = un module, une source, une année et une période."
+      description="Un examen = un module, un type, une année et une période."
       submitLabel={editing ? "Enregistrer" : "Créer l'examen"}
       pending={pending}
       dirty={dirty}
@@ -149,7 +150,7 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
     >
       <Field>
         <FieldLabel htmlFor="exam-year-of-study">Année d&apos;étude</FieldLabel>
-        <Select value={values.studyYearId} onValueChange={(v) => set("studyYearId", v)} disabled={locked}>
+        <Select value={values.facultyYearId} onValueChange={(v) => set("facultyYearId", v)} disabled={locked}>
           <SelectTrigger id="exam-year-of-study" className="w-full">
             <SelectValue placeholder="Choisir une année" />
           </SelectTrigger>
@@ -165,9 +166,9 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
 
       <Field data-invalid={errors.moduleId ? true : undefined}>
         <FieldLabel htmlFor="exam-module">Module</FieldLabel>
-        <Select value={values.moduleId} onValueChange={(v) => set("moduleId", v)} disabled={locked || !values.studyYearId}>
+        <Select value={values.moduleId} onValueChange={(v) => set("moduleId", v)} disabled={locked || !values.facultyYearId}>
           <SelectTrigger id="exam-module" className="w-full">
-            <SelectValue placeholder={values.studyYearId ? "Choisir un module" : "Choisis d'abord l'année"} />
+            <SelectValue placeholder={values.facultyYearId ? "Choisir un module" : "Choisis d'abord l'année"} />
           </SelectTrigger>
           <SelectContent>
             {yearModules.map((m) => (
@@ -178,27 +179,27 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
           </SelectContent>
         </Select>
         {locked && <FieldDescription>Le module ne peut plus changer : l&apos;examen a déjà des questions.</FieldDescription>}
-        {values.studyYearId && yearModules.length === 0 && (
+        {values.facultyYearId && yearModules.length === 0 && (
           <FieldDescription>Cette année n&apos;a aucun module. Crée-le dans Structure › Modules et cours.</FieldDescription>
         )}
         <FieldError>{errors.moduleId?.[0]}</FieldError>
       </Field>
 
-      <Field data-invalid={errors.sourceId ? true : undefined}>
-        <FieldLabel htmlFor="exam-source">Source</FieldLabel>
-        <Select value={values.sourceId} onValueChange={(v) => set("sourceId", v)}>
-          <SelectTrigger id="exam-source" className="w-full">
-            <SelectValue placeholder="Choisir une source" />
+      <Field data-invalid={errors.kind ? true : undefined}>
+        <FieldLabel htmlFor="exam-kind">Type d&apos;examen</FieldLabel>
+        <Select value={values.kind} onValueChange={(v) => set("kind", v as SourceKind)}>
+          <SelectTrigger id="exam-kind" className="w-full">
+            <SelectValue placeholder="Choisir un type" />
           </SelectTrigger>
           <SelectContent>
-            {options.sources.map((s) => (
-              <SelectItem key={s.id} value={s.id}>
-                {s.name}
+            {SOURCE_KINDS.map((k) => (
+              <SelectItem key={k} value={k}>
+                {SOURCE_KIND_LABELS[k]}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        <FieldError>{errors.sourceId?.[0]}</FieldError>
+        <FieldError>{errors.kind?.[0]}</FieldError>
       </Field>
 
       <Field data-invalid={errors.examYear ? true : undefined}>
@@ -266,7 +267,7 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
 function expectedOf(exam: AdminExamRow): ExamFields {
   return {
     moduleId: exam.moduleId,
-    sourceId: exam.sourceId,
+    kind: exam.kind,
     examYear: exam.examYear,
     period: exam.period,
     isFreeSample: exam.isFreeSample,

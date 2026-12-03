@@ -326,7 +326,7 @@ erDiagram
 
 > Written for **Prisma 7**: generator `prisma-client` with a required `output`, no `url` in the datasource block (connections live in `prisma.config.ts`), and the Neon driver adapter at runtime.
 >
-> This is a copy of `prisma/schema.prisma`; that file is the source of truth. Columns are snake_case in the database (`@map`), so raw SQL uses `user_id`, `study_year_id`, … while Prisma code keeps camelCase.
+> This is a copy of `prisma/schema.prisma` from before faculty spaces (`Faculty`, `FacultyYear`, `faculty_year_id` everywhere, `Exam.kind` instead of sources): that file is the source of truth. Columns are snake_case in the database (`@map`), so raw SQL uses `user_id`, `study_year_id`, … while Prisma code keeps camelCase.
 
 ```prisma
 // Prisma 7: the connection URL lives in prisma.config.ts (CLI) and
@@ -999,8 +999,18 @@ ALTER TABLE subscriptions ADD CONSTRAINT subscriptions_source_check CHECK (
   (source::text = 'ADMIN_GRANT' AND approval_code_id IS NULL     AND payment_id IS NULL       AND payment_proof_id IS NULL)
 );
 
--- At most one pending receipt per user and study year
-CREATE UNIQUE INDEX payment_proofs_one_pending ON payment_proofs (user_id, study_year_id) WHERE status = 'PENDING';
+-- At most one pending receipt per user and faculty year
+-- (current version, from migration 20261203150000_faculty_spaces)
+CREATE UNIQUE INDEX payment_proofs_one_pending ON payment_proofs (user_id, faculty_year_id) WHERE status = 'PENDING';
+
+-- Faculty code: 3 uppercase letters (monogram and approval-code prefix)
+ALTER TABLE faculties ADD CONSTRAINT faculties_code_check CHECK (code ~ '^[A-Z]{3}$');
+
+-- Launch price: both fields or neither, and lower than the regular price
+ALTER TABLE faculty_years ADD CONSTRAINT faculty_years_promo_check CHECK (
+  (promo_price_dzd IS NULL AND promo_ends_at IS NULL) OR
+  (promo_price_dzd IS NOT NULL AND promo_ends_at IS NOT NULL AND promo_price_dzd < price_dzd)
+);
 
 ALTER TABLE subscriptions ADD CONSTRAINT subscriptions_dates_check CHECK (expires_at > starts_at);
 

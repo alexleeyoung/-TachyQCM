@@ -10,7 +10,7 @@ import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL
 
 import { prisma } from "@/lib/prisma";
 import { EMPTY_FILTERS } from "@/lib/sessions/filters";
-import { getAccessibleStudyYearIds } from "@/server/access";
+import { canOpenFacultyYear } from "@/server/access";
 import { finishSession, saveDraft, saveExamAnswer, selfAssessQroc, submitAnswer, submitQroc } from "@/server/answers";
 import { getPlayerData, getQuestionBlock, getOptionStats, MIN_STATS_ANSWERS } from "@/server/player";
 import { reportQuestion, saveNote, setFavorite } from "@/server/question-extras";
@@ -201,9 +201,9 @@ async function checkRefusals(demoId: string, sessionId: string) {
   const other = await prisma.user.findFirstOrThrow({ where: { email: { endsWith: "@tachyqcm.test" }, id: { not: demoId }, role: "USER" }, select: { id: true } });
   expect("another student's session → not found", (await getPlayerData(other.id, sessionId, null)).status === "not-found");
 
-  const sessions = await prisma.studySession.findMany({ where: { user: { email: { endsWith: "@tachyqcm.test" }, role: "USER" } }, select: { id: true, userId: true, studyYearId: true } });
+  const sessions = await prisma.studySession.findMany({ where: { user: { email: { endsWith: "@tachyqcm.test" }, role: "USER" } }, select: { id: true, userId: true, facultyYearId: true } });
   for (const s of sessions) {
-    if ((await getAccessibleStudyYearIds(s.userId)).includes(s.studyYearId)) continue;
+    if (await canOpenFacultyYear(s.userId, s.facultyYearId)) continue;
     expect("session of an expired year → locked", (await getPlayerData(s.userId, s.id, null)).status === "locked");
     return;
   }
@@ -212,7 +212,7 @@ async function checkRefusals(demoId: string, sessionId: string) {
 
 async function main() {
   const demo = await prisma.user.findUniqueOrThrow({ where: { email: DEMO_EMAIL }, select: { id: true } });
-  const year = await prisma.studyYear.findUniqueOrThrow({ where: { slug: "3a" }, select: { id: true } });
+  const year = await prisma.facultyYear.findFirstOrThrow({ where: { faculty: { slug: "alger" }, studyYear: { slug: "3a" } }, select: { id: true } });
   const stats = await prisma.userCourseStat.findMany({ where: { userId: demo.id } });
   try {
     const modules = await loadYearModules(year.id);

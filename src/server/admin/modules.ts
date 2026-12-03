@@ -20,18 +20,23 @@ const ORDER = [{ sortOrder: "asc" as const }, { name: "asc" as const }];
 // Read
 // ------------------------------------------------------------
 
-/** The year chosen by slug (first year when unknown), its modules and every course with its usage counts. */
-export async function getYearTree(yearSlug: string | undefined): Promise<AdminYearTree | null> {
-  const years: AdminYearChip[] = await prisma.studyYear.findMany({
-    orderBy: ORDER,
-    select: { id: true, name: true, slug: true, isActive: true },
+/**
+ * One faculty's year chosen by level slug (first year when unknown), its modules and
+ * every course with its usage counts. Chips: that faculty's years (`id` = FacultyYear id).
+ */
+export async function getYearTree(facultyId: string, yearSlug: string | undefined): Promise<AdminYearTree | null> {
+  const rows = await prisma.facultyYear.findMany({
+    where: { facultyId },
+    orderBy: [{ studyYear: { sortOrder: "asc" } }, { studyYear: { name: "asc" } }],
+    select: { id: true, isActive: true, studyYear: { select: { name: true, slug: true } } },
   });
+  const years: AdminYearChip[] = rows.map((r) => ({ id: r.id, name: r.studyYear.name, slug: r.studyYear.slug, isActive: r.isActive }));
   const year = years.find((y) => y.slug === yearSlug) ?? years[0];
   if (!year) return null;
 
   const [modules, courses] = await Promise.all([
     prisma.module.findMany({
-      where: { studyYearId: year.id },
+      where: { facultyYearId: year.id },
       orderBy: ORDER,
       select: { id: true, name: true, sortOrder: true, _count: { select: { exams: true } } },
     }),
@@ -52,7 +57,7 @@ export async function getYearTree(yearSlug: string | undefined): Promise<AdminYe
                COUNT(DISTINCT exam_id) FILTER (WHERE deleted_at IS NULL) AS exams
         FROM questions WHERE course_id = c.id
       ) q ON true
-      WHERE m.study_year_id = ${year.id}
+      WHERE m.faculty_year_id = ${year.id}
       ORDER BY c.sort_order, c.name`,
   ]);
 
@@ -86,14 +91,14 @@ function nextOrder(rows: readonly { sortOrder: number }[]): number {
   return rows.reduce((max, r) => Math.max(max, r.sortOrder + 1), 0);
 }
 
-export async function createModule(actorId: string, studyYearId: string, name: string): Promise<{ id: string }> {
+export async function createModule(actorId: string, facultyYearId: string, name: string): Promise<{ id: string }> {
   return prisma
     .$transaction(async (tx) => {
-      const year = await tx.studyYear.findUnique({ where: { id: studyYearId }, select: { id: true } });
+      const year = await tx.facultyYear.findUnique({ where: { id: facultyYearId }, select: { id: true } });
       if (!year) throw new AdminError("Cette année n'existe plus.");
-      const siblings = await tx.module.findMany({ where: { studyYearId }, select: { id: true, name: true, sortOrder: true } });
+      const siblings = await tx.module.findMany({ where: { facultyYearId }, select: { id: true, name: true, sortOrder: true } });
       assertNameFree(siblings, name, MODULE_TAKEN);
-      const data = { studyYearId, name, sortOrder: nextOrder(siblings) };
+      const data = { facultyYearId, name, sortOrder: nextOrder(siblings) };
       const created = await tx.module.create({ data, select: { id: true } });
       await writeAudit(tx, { actorId, action: "CREATE", entityType: "module", entityId: created.id, after: data });
       return created;
@@ -104,9 +109,9 @@ export async function createModule(actorId: string, studyYearId: string, name: s
 export async function renameModule(actorId: string, id: string, name: string, expectedName: string): Promise<void> {
   await prisma
     .$transaction(async (tx) => {
-      const mod = await tx.module.findUnique({ where: { id }, select: { studyYearId: true } });
+      const mod = await tx.module.findUnique({ where: { id }, select: { facultyYearId: true } });
       if (!mod) throw new AdminError("Ce module n'existe plus.");
-      const siblings = await tx.module.findMany({ where: { studyYearId: mod.studyYearId }, select: { id: true, name: true } });
+      const siblings = await tx.module.findMany({ where: { facultyYearId: mod.facultyYearId }, select: { id: true, name: true } });
       assertNameFree(siblings, name, MODULE_TAKEN, id);
       const claimed = await tx.module.updateMany({ where: { id, name: expectedName }, data: { name } });
       if (claimed.count !== 1) throw new AdminError(CHANGED_MEANWHILE);
@@ -122,13 +127,13 @@ export async function deleteModule(actorId: string, id: string): Promise<DeleteM
   return prisma.$transaction(async (tx) => {
     const mod = await tx.module.findUnique({
       where: { id },
-      select: { name: true, studyYearId: true, sortOrder: true, _count: { select: { courses: true, exams: true } } },
+      select: { name: true, facultyYearId: true, sortOrder: true, _count: { select: { courses: true, exams: true } } },
     });
     if (!mod) throw new AdminError("Ce module n'existe plus.");
     const { courses, exams } = mod._count;
     if (courses > 0 || exams > 0) return { ok: false, coursesCount: courses, examsCount: exams };
     await tx.module.delete({ where: { id }, select: { id: true } });
-    const before = { name: mod.name, studyYearId: mod.studyYearId, sortOrder: mod.sortOrder };
+    const before = { name: mod.name, facultyYearId: mod.facultyYearId, sortOrder: mod.sortOrder };
     await writeAudit(tx, { actorId, action: "DELETE", entityType: "module", entityId: id, before });
     return { ok: true };
   });
@@ -136,9 +141,9 @@ export async function deleteModule(actorId: string, id: string): Promise<DeleteM
 
 export async function moveModule(actorId: string, id: string, direction: MoveDirection): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    const mod = await tx.module.findUnique({ where: { id }, select: { studyYearId: true } });
+    const mod = await tx.module.findUnique({ where: { id }, select: { facultyYearId: true } });
     if (!mod) throw new AdminError("Ce module n'existe plus.");
-    const list = await tx.module.findMany({ where: { studyYearId: mod.studyYearId }, orderBy: ORDER, select: { id: true, sortOrder: true } });
+    const list = await tx.module.findMany({ where: { facultyYearId: mod.facultyYearId }, orderBy: ORDER, select: { id: true, sortOrder: true } });
     await applyMoves(tx, list, id, direction, "module", actorId, (rowId, sortOrder) =>
       tx.module.update({ where: { id: rowId }, data: { sortOrder }, select: { id: true } }),
     );
@@ -184,7 +189,7 @@ export async function createCourses(actorId: string, moduleId: string, names: re
 async function findCourse(tx: Tx, id: string) {
   const course = await tx.course.findUnique({
     where: { id },
-    select: { id: true, name: true, moduleId: true, sortOrder: true, module: { select: { studyYearId: true } } },
+    select: { id: true, name: true, moduleId: true, sortOrder: true, module: { select: { facultyYearId: true } } },
   });
   if (!course) throw new AdminError("Ce cours n'existe plus.");
   return course;
@@ -301,8 +306,8 @@ export async function moveCourseToModule(actorId: string, id: string, moduleId: 
     .$transaction(async (tx) => {
       const course = await findCourse(tx, id);
       if (course.moduleId === moduleId) throw new AdminError("Le cours est déjà dans ce module.");
-      const target = await tx.module.findUnique({ where: { id: moduleId }, select: { studyYearId: true } });
-      if (!target || target.studyYearId !== course.module.studyYearId) throw new AdminError("Choisis un module de la même année.");
+      const target = await tx.module.findUnique({ where: { id: moduleId }, select: { facultyYearId: true } });
+      if (!target || target.facultyYearId !== course.module.facultyYearId) throw new AdminError("Choisis un module de la même année.");
       if ((await tx.question.count({ where: { courseId: id } })) > 0) {
         throw new AdminError("Ce cours a des questions : il doit rester dans le module de leurs examens.");
       }

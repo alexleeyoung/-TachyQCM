@@ -1,18 +1,33 @@
-# Current Feature
+# Current Feature: Faculty Spaces Part 1 – Data model, migration and access
 
-<!-- Feature name and a short description -->
+Add faculties to the database and scope everything to a **faculty year** (`FacultyYear` = a level in a faculty). Replace city sources with an exam **kind** (Externat / Résidanat). Existing rows are attached to a default faculty, **Alger**. No visible change: the app keeps working on Alger through a temporary `getDefaultFaculty()` (removed in part 2).
+
+Spec: @context/features/faculty-space-1-spec.md · Roadmap and shared rules: @context/features/faculty-space-roadmap.md (F1–F4, I1–I7).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **Decisions D1–D4 confirmed by the owner (2026-12-03), all as recommended**: D1 Externat + Résidanat only, Internat exams become Externat; D2 default faculty Alger (`alger`); D3 a student can hold subscriptions in several faculties; D4 last faculty remembered in `User.lastFacultyId` + `tq_faculty` cookie.
+- **Schema**: new `Faculty`, `FacultyYear`, `StaffFaculty`, `FacultyVisit`, `FacultyInterest`; `StudyYear` loses `priceDzd` / `isActive` and its relations; `Module`, `Subscription`, `ApprovalCode`, `Payment`, `PaymentProof`, `StudySession` move from `studyYearId` to `facultyYearId`; `Exam.sourceId` → `kind` (+ new unique key, `publishedAt`); `StudySession.kindFilters` replaces `SessionSource`; `User.lastFacultyId` + relations; `SourceKind` = `EXTERNAT`, `RESIDANAT`; `Source` and `SessionSource` removed.
+- **One hand-edited migration** (`migrate dev --create-only`): collision safety check (`RAISE EXCEPTION` listing colliding exams) first; create Alger (`ALG`, red, active) and its faculty years copying price / active; backfill every `faculty_year_id`, then NOT NULL + FKs + indexes, drop `study_year_id`; exams get `kind` from sources (INTERNAT → EXTERNAT) and `published_at`; sessions get `kind_filters` from `session_sources`; drop `session_sources` / `sources`; rebuild `SourceKind`; recreate `payment_proofs_one_pending` on `faculty_year_id`; checks on `faculties.code` and promo price/date pair.
+- **Seeds**: reference seed without prices and sources, no faculties; demo seed (dev only, small) with Alger (today's data, colliding exams rebalanced), Oran (3A + Résidanat, 2 modules, 4 exams, ~40 questions, launch price ending in 20 days), Constantine (active, no years → "Bientôt", 2 interest emails), Oran-only student, Alger + Oran student, sub admin assigned to Oran, `TQ-ALG-XXXX-XXXX` codes, an Alger exam published 2 days ago + older `FacultyVisit` for `demo@`.
+- **`seed:check`** checks faculty-year links, no repeated (module, kind, year, period), session questions from their own faculty year.
+- **Server**: `src/server/faculties.ts` (`getActiveFaculties`, `getFacultyBySlug` cached with tag `faculties`; temporary `getDefaultFaculty()` with `TODO(faculty-2)`); `getAccessibleFacultyYearIds(userId, facultyId)` (F3, staff rules, hidden directly-subscribed years kept); `grantYear` on faculty year (lock key user + faculty year); `src/lib/faculty/price.ts` `currentPrice`; `formatCode` / `normalizeCode` (new + old format); `src/lib/faculty/slug.ts` (`RESERVED_SLUGS`, `isValidFacultySlug`); every service reads/writes `facultyYearId`, source filter → `kind IN (…)`, source names in labels → kind labels; pages pass `getDefaultFaculty()`.
+- **Admin "Sources" tab removed** (faculty management comes in part 4).
+- **Tests**: Vitest for slugs, `currentPrice` (before / at / after end), code formats, pure access rules, kind labels; every existing `*:check` updated and passing on the dev branch; new `npm run faculty:check` (no row without a faculty year, access follows F3, a faculty's code grants only that faculty's year).
+- Overview's hand-written constraints section updated with the new `payment_proofs_one_pending`.
+- Lint, type-check, build, Vitest pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- **Production**: the migration ships with the Vercel build only after the owner runs the collision query by hand on production and notes the counts of exams, subscriptions, codes, payments and receipts. No other data is written to production; never seed production.
+- **Dev branch**: if the safety check fails on demo data, reset the dev branch (dev only) and reseed with the new demo seed.
+- The Neon dev host often times out from the owner's network (`ErrorEvent`); earlier migrations were applied by running the SQL in the Neon SQL editor with the `_prisma_migrations` row when the CLI could not connect.
+- Out of scope: URLs, picker, branding (part 2); per-faculty UI and caches (part 3); admin faculty screens (part 4); sub admin assignment UI (part 5).
+- Do these parts before admin parts 5–14.
 
 ## History
 

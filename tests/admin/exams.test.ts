@@ -8,7 +8,7 @@ import {
   examsViewFromParams,
   excerpt,
   orderExamContent,
-  pickCoverageSource,
+  pickCoverageKind,
   queryExams,
   studentCatalogHref,
 } from "@/lib/admin/exams";
@@ -21,13 +21,11 @@ function row(over: Partial<AdminExamRow>): AdminExamRow {
     id: "e",
     moduleId: "cardio",
     moduleName: "Cardiologie",
-    studyYearId: "y3",
+    facultyYearId: "y3",
     studyYearName: "3ème année",
     studyYearSlug: "3a",
     studyYearOrder: 3,
-    sourceId: "alger",
-    sourceName: "Externat Alger",
-    sourceKind: "EXTERNAT",
+    kind: "EXTERNAT",
     examYear: 2024,
     period: "P1",
     isFreeSample: false,
@@ -43,8 +41,8 @@ function row(over: Partial<AdminExamRow>): AdminExamRow {
 const rows = [
   row({ id: "a", examYear: 2024, period: "P2", published: 18, drafts: 2, createdAt: "2026-03-01T00:00:00.000Z" }),
   row({ id: "b", examYear: 2023, period: "P1", published: 20, createdAt: "2026-02-01T00:00:00.000Z" }),
-  row({ id: "c", moduleId: "pedia", moduleName: "Pédiatrie", examYear: 2024, period: "RATTRAPAGE", published: 0, sourceId: "oran", sourceName: "Externat Oran" }),
-  row({ id: "d", moduleId: "anat", moduleName: "Anatomie", studyYearId: "y1", studyYearName: "1ère année", studyYearSlug: "1a", studyYearOrder: 1, published: 5 }),
+  row({ id: "c", moduleId: "pedia", moduleName: "Pédiatrie", examYear: 2024, period: "RATTRAPAGE", published: 0, kind: "RESIDANAT" }),
+  row({ id: "d", moduleId: "anat", moduleName: "Anatomie", facultyYearId: "y1", studyYearName: "1ère année", studyYearSlug: "1a", studyYearOrder: 1, published: 5 }),
 ];
 
 const state = (params: Record<string, string>) => tableStateFromParams(params, EXAM_TABLE);
@@ -80,7 +78,7 @@ describe("queryExams", () => {
   });
 
   it("searches accent-insensitively on every word", () => {
-    expect(queryExams(rows, state({ q: "pediatrie oran" })).rows.map((r) => r.id)).toEqual(["c"]);
+    expect(queryExams(rows, state({ q: "pediatrie residanat" })).rows.map((r) => r.id)).toEqual(["c"]);
     expect(queryExams(rows, state({ q: "cardio 2023" })).rows.map((r) => r.id)).toEqual(["b"]);
     expect(queryExams(rows, state({ q: "ratt" })).rows.map((r) => r.id)).toEqual(["c"]);
   });
@@ -120,13 +118,13 @@ describe("queryExams", () => {
 describe("coverage", () => {
   const now = new Date("2026-12-03T00:00:00Z");
   const exams = [
-    { id: "x", sourceId: "alger", examYear: 2024, period: "P2" as const, published: 18, drafts: 0 },
-    { id: "y", sourceId: "alger", examYear: 2018, period: "P1" as const, published: 5, drafts: 2 },
-    { id: "z", sourceId: "oran", examYear: 2025, period: "P5" as const, published: 3, drafts: 0 },
+    { id: "x", kind: "EXTERNAT" as const, examYear: 2024, period: "P2" as const, published: 18, drafts: 0 },
+    { id: "y", kind: "EXTERNAT" as const, examYear: 2018, period: "P1" as const, published: 5, drafts: 2 },
+    { id: "z", kind: "RESIDANAT" as const, examYear: 2025, period: "P5" as const, published: 3, drafts: 0 },
   ];
 
   it("shows the years from this year down to the oldest exam, base periods plus the ones used", () => {
-    const grid = buildCoverage(exams, "alger", now);
+    const grid = buildCoverage(exams, "EXTERNAT", now);
     expect(grid.rows[0].year).toBe(2026);
     expect(grid.rows.at(-1)?.year).toBe(2018);
     expect(grid.periods).toEqual(["P1", "P2", "P3", "P5", "RATTRAPAGE", "SYNTHESE"]);
@@ -136,13 +134,13 @@ describe("coverage", () => {
   });
 
   it("shows at least 5 years", () => {
-    expect(buildCoverage([], "alger", now).rows.map((r) => r.year)).toEqual([2026, 2025, 2024, 2023, 2022]);
+    expect(buildCoverage([], "EXTERNAT", now).rows.map((r) => r.year)).toEqual([2026, 2025, 2024, 2023, 2022]);
   });
 
-  it("picks the source with the most exams", () => {
-    expect(pickCoverageSource(exams, ["oran", "alger"])).toBe("alger");
-    expect(pickCoverageSource([], ["oran", "alger"])).toBe("oran");
-    expect(pickCoverageSource([], [])).toBeNull();
+  it("picks the kind with the most exams, Externat on a tie", () => {
+    expect(pickCoverageKind(exams)).toBe("EXTERNAT");
+    expect(pickCoverageKind([{ kind: "RESIDANAT" }])).toBe("RESIDANAT");
+    expect(pickCoverageKind([])).toBe("EXTERNAT");
   });
 });
 
@@ -166,7 +164,7 @@ describe("orderExamContent", () => {
 });
 
 describe("examFieldsSchema", () => {
-  const valid = { moduleId: "m", sourceId: "s", examYear: "2024", period: "P2", isFreeSample: false };
+  const valid = { moduleId: "m", kind: "EXTERNAT", examYear: "2024", period: "P2", isFreeSample: false };
 
   it("accepts a valid exam and coerces the year", () => {
     expect(examFieldsSchema.parse(valid).examYear).toBe(2024);

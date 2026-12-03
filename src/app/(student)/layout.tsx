@@ -9,6 +9,7 @@ import { PendingContent, PendingProvider } from "@/components/shared/PendingProv
 import { TopBar } from "@/components/layout/TopBar";
 import { requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
+import { getDefaultFaculty } from "@/server/faculties";
 import { LAST_PATH_COOKIE, VIEW_HOME, decodeLastPath, lastPathFor, workAreaFor, type ViewSwitch } from "@/lib/view";
 
 const SIDEBAR_COOKIE = "sidebar_state";
@@ -26,7 +27,9 @@ export default function StudentLayout({ children }: LayoutProps<"/">) {
 async function StudentShell({ children }: { children: ReactNode }) {
   const [cookieStore, user] = await Promise.all([cookies(), requireUser()]);
   const defaultOpen = cookieStore.get(SIDEBAR_COOKIE)?.value !== "false";
-  const shell = await getShellData(user.id);
+  // TODO(faculty-2): the faculty comes from the URL
+  const faculty = await getDefaultFaculty();
+  const shell = await getShellData(user.id, faculty.id);
   const work = workAreaFor(user.role);
   const viewSwitch: ViewSwitch | undefined = work
     ? {

@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Prisma, SubscriptionSource } from "@/generated/prisma/client";
+import { currentPrice } from "@/lib/faculty/price";
 import { prisma } from "@/lib/prisma";
 import { isReceiptStorageConfigured } from "@/lib/r2";
 import { computeGrantWindow, coverageStatus, daysLeft } from "@/lib/subscriptions/renewal";
@@ -14,20 +15,20 @@ export type GrantReference =
 
 /**
  * The only place that creates subscriptions. A renewal starts at the current expiry of the
- * same study year (no day lost). The advisory lock serializes two grants for the same user
- * and year (e.g. a code and an approved receipt at the same moment).
+ * same faculty year (no day lost). The advisory lock serializes two grants for the same user
+ * and faculty year (e.g. a code and an approved receipt at the same moment).
  */
 export async function grantYear(
   tx: Tx,
   userId: string,
-  studyYearId: string,
+  facultyYearId: string,
   ref: GrantReference,
   now: Date = new Date(),
 ): Promise<{ startsAt: Date; expiresAt: Date }> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`grant:${userId}:${studyYearId}`}))`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`grant:${userId}:${facultyYearId}`}))`;
 
   const latest = await tx.subscription.findFirst({
-    where: { userId, studyYearId },
+    where: { userId, facultyYearId },
     orderBy: { expiresAt: "desc" },
     select: { expiresAt: true },
   });
@@ -36,7 +37,7 @@ export async function grantYear(
   await tx.subscription.create({
     data: {
       userId,
-      studyYearId,
+      facultyYearId,
       source: ref.source satisfies SubscriptionSource,
       approvalCodeId: ref.source === "CODE" ? ref.approvalCodeId : null,
       paymentProofId: ref.source === "RECEIPT" ? ref.paymentProofId : null,
@@ -57,28 +58,30 @@ const SOURCE_LABELS: Record<SubscriptionSource, string> = {
 
 const MAX_PROOFS_SHOWN = 10;
 
-/** Everything the /subscription page shows, in a fixed number of queries. */
-export async function getSubscriptionPageData(userId: string, now: Date): Promise<SubscriptionPageData> {
+const LEVEL_SELECT = { select: { name: true, slug: true, unlocksAllYears: true } } as const;
+
+/** Everything the /subscription page shows for one faculty, in a fixed number of queries. */
+export async function getSubscriptionPageData(userId: string, facultyId: string, now: Date): Promise<SubscriptionPageData> {
   const [user, years, subscriptions, proofs] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { emailVerified: true } }),
-    prisma.studyYear.findMany({
-      where: { isActive: true },
-      orderBy: { sortOrder: "asc" },
-      select: { id: true, slug: true, name: true, priceDzd: true, unlocksAllYears: true },
+    prisma.facultyYear.findMany({
+      where: { facultyId, isActive: true },
+      orderBy: { studyYear: { sortOrder: "asc" } },
+      select: { id: true, priceDzd: true, promoPriceDzd: true, promoEndsAt: true, studyYear: LEVEL_SELECT },
     }),
     prisma.subscription.findMany({
-      where: { userId },
+      where: { userId, facultyYear: { facultyId } },
       orderBy: { expiresAt: "asc" },
       select: {
-        studyYearId: true,
+        facultyYearId: true,
         source: true,
         startsAt: true,
         expiresAt: true,
-        studyYear: { select: { name: true, slug: true, unlocksAllYears: true } },
+        facultyYear: { select: { studyYear: LEVEL_SELECT } },
       },
     }),
     prisma.paymentProof.findMany({
-      where: { userId },
+      where: { userId, facultyYear: { facultyId } },
       orderBy: { createdAt: "desc" },
       take: MAX_PROOFS_SHOWN,
       select: {
@@ -88,25 +91,26 @@ export async function getSubscriptionPageData(userId: string, now: Date): Promis
         rejectionReason: true,
         createdAt: true,
         reviewedAt: true,
-        studyYearId: true,
-        studyYear: { select: { name: true } },
+        facultyYearId: true,
+        facultyYear: { select: { studyYear: { select: { name: true } } } },
       },
     }),
   ]);
 
-  // One row per study year: coverage end = latest expiry; current period = the one covering now
+  // One row per faculty year: coverage end = latest expiry; current period = the one covering now
   const byYear = new Map<string, typeof subscriptions>();
-  for (const s of subscriptions) byYear.set(s.studyYearId, [...(byYear.get(s.studyYearId) ?? []), s]);
+  for (const s of subscriptions) byYear.set(s.facultyYearId, [...(byYear.get(s.facultyYearId) ?? []), s]);
 
   const rows: SubscriptionYearRow[] = [...byYear.values()].map((subs) => {
     const last = subs[subs.length - 1];
     const current = subs.find((s) => s.startsAt <= now && s.expiresAt > now) ?? last;
     const coverageEnd = last.expiresAt;
+    const level = last.facultyYear.studyYear;
     return {
-      studyYearId: last.studyYearId,
-      slug: last.studyYear.slug,
-      yearName: last.studyYear.name,
-      unlocksAllYears: last.studyYear.unlocksAllYears,
+      facultyYearId: last.facultyYearId,
+      slug: level.slug,
+      yearName: level.name,
+      unlocksAllYears: level.unlocksAllYears,
       status: coverageStatus(coverageEnd, now),
       periodStart: current.startsAt.toISOString(),
       periodEnd: current.expiresAt.toISOString(),
@@ -126,21 +130,22 @@ export async function getSubscriptionPageData(userId: string, now: Date): Promis
     residanatActive,
     subscriptions: rows,
     years: years.map((y) => {
-      const row = rows.find((r) => r.studyYearId === y.id);
+      const row = rows.find((r) => r.facultyYearId === y.id);
       return {
         id: y.id,
-        slug: y.slug,
-        name: y.name,
-        priceDzd: y.priceDzd,
-        unlocksAllYears: y.unlocksAllYears,
+        slug: y.studyYear.slug,
+        name: y.studyYear.name,
+        // The launch price is shown to students in part 3; the amount paid already uses it
+        priceDzd: currentPrice(y, now).price,
+        unlocksAllYears: y.studyYear.unlocksAllYears,
         coverageEnd: row && row.status !== "expired" ? row.coverageEnd : null,
-        pendingProof: proofs.some((p) => p.studyYearId === y.id && p.status === "PENDING"),
+        pendingProof: proofs.some((p) => p.facultyYearId === y.id && p.status === "PENDING"),
       };
     }),
     proofs: proofs.map((p) => ({
       id: p.id,
-      studyYearId: p.studyYearId,
-      yearName: p.studyYear.name,
+      facultyYearId: p.facultyYearId,
+      yearName: p.facultyYear.studyYear.name,
       amountDzd: p.amountDzd,
       status: p.status,
       rejectionReason: p.rejectionReason,

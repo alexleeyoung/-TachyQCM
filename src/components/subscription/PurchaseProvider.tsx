@@ -130,7 +130,7 @@ function PaymentContent({ year, index, canUpload, uploadAvailable, showPaymentDe
         <SuccessView yearName={year.name} onClose={onClose} />
       ) : (
         <ReceiptUploadForm
-          studyYearId={year.id}
+          facultyYearId={year.id}
           priceDzd={year.priceDzd}
           blockedReason={blockedReason}
           showPaymentDetails={showPaymentDetails}

@@ -82,7 +82,7 @@ export function ProofRequests({ proofs }: { proofs: ProofRequest[] }) {
                 </ItemContent>
                 {p.status === "REJECTED" && (
                   <ItemActions className="basis-full sm:basis-auto">
-                    <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => open(p.studyYearId)}>
+                    <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => open(p.facultyYearId)}>
                       <RotateCcw /> Renvoyer un reçu
                     </Button>
                   </ItemActions>

@@ -29,7 +29,7 @@ function exam(id: string, year: number, period: ExamPeriod, extra: Partial<Catal
   return {
     id,
     moduleId: "pedia",
-    source: { id: "alger", name: "Externat Alger", kind: "EXTERNAT" },
+    kind: "EXTERNAT",
     examYear: year,
     period,
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -173,7 +173,7 @@ describe("status and 'nouveau' filters, score sorts", () => {
 describe("buildMistakesSessionName", () => {
   it("prefixes the exam's session name", () => {
     expect(
-      buildMistakesSessionName({ moduleId: "c", moduleName: "Cardiologie", source: { name: "Externat Alger" }, examYear: 2024, period: "P2" }),
-    ).toBe("Erreurs · Cardiologie · Externat Alger 2024 P2");
+      buildMistakesSessionName({ moduleId: "c", moduleName: "Cardiologie", kind: "EXTERNAT", examYear: 2024, period: "P2" }),
+    ).toBe("Erreurs · Cardiologie · Externat 2024 P2");
   });
 });

@@ -18,6 +18,8 @@ if (!connectionString) throw new Error("DATABASE_URL is not set");
 const prisma = new PrismaClient({ adapter: new PrismaNeon({ connectionString }) });
 
 const EXPECTED_CHECKS = [
+  "faculties_code_check",
+  "faculty_years_promo_check",
   "options_label_check",
   "study_sessions_year_range_check",
   "subscriptions_dates_check",
@@ -69,15 +71,15 @@ async function testMigrations() {
 }
 
 async function testSeedData() {
-  const [years, sources, residanat] = await Promise.all([
+  const [years, alger, residanat] = await Promise.all([
     prisma.studyYear.count(),
-    prisma.source.count(),
+    prisma.faculty.findUnique({ where: { slug: "alger" }, select: { _count: { select: { years: true } } } }),
     prisma.studyYear.findUnique({ where: { slug: "residanat" }, select: { unlocksAllYears: true } }),
   ]);
   assert(years === 7, `expected 7 study years, found ${years}`);
-  assert(sources > 0, "no sources");
+  assert(alger !== null, "no Alger faculty");
   assert(residanat?.unlocksAllYears, "Résidanat should unlock all years");
-  return `${years} study years, ${sources} sources`;
+  return `${years} study years, Alger with ${alger?._count.years} years`;
 }
 
 async function testSchemaExtras() {
@@ -110,15 +112,14 @@ async function inRollback(fn: (tx: Parameters<Parameters<typeof prisma.$transact
 
 async function testWriteAndCascade() {
   await inRollback(async (tx) => {
-    const year = await tx.studyYear.findUniqueOrThrow({ where: { slug: "3a" }, select: { id: true } });
-    const source = await tx.source.findFirstOrThrow({ select: { id: true } });
+    const year = await tx.facultyYear.findFirstOrThrow({ where: { faculty: { slug: "alger" }, studyYear: { slug: "3a" } }, select: { id: true } });
     const user = await tx.user.create({
       data: { email: `test-db-${Date.now()}@example.test`, devices: { create: { deviceId: "d1", platform: "WEB" } } },
     });
-    const mod = await tx.module.create({ data: { studyYearId: year.id, name: `Test module ${Date.now()}` } });
+    const mod = await tx.module.create({ data: { facultyYearId: year.id, name: `Test module ${Date.now()}` } });
     const course = await tx.course.create({ data: { moduleId: mod.id, name: "Test course" } });
     const exam = await tx.exam.create({
-      data: { moduleId: mod.id, sourceId: source.id, examYear: 2024, period: "P1" },
+      data: { moduleId: mod.id, kind: "EXTERNAT", examYear: 2024, period: "P1" },
     });
     const question = await tx.question.create({
       data: {
@@ -151,18 +152,30 @@ async function testConstraintsReject() {
   await expectRejected("study_sessions_year_range_check", () =>
     inRollback(async (tx) => {
       await tx.$executeRaw`
-        INSERT INTO study_sessions (id, user_id, study_year_id, name, mode, questions_count, exam_year_from, exam_year_to, updated_at)
+        INSERT INTO study_sessions (id, user_id, faculty_year_id, name, mode, questions_count, exam_year_from, exam_year_to, updated_at)
         VALUES ('t', 't', 't', 't', 'BY_QCM', 1, 2024, 2015, now())`;
     }),
   );
   await expectRejected("subscriptions_source_check", () =>
     inRollback(async (tx) => {
       await tx.$executeRaw`
-        INSERT INTO subscriptions (id, user_id, study_year_id, source, expires_at)
+        INSERT INTO subscriptions (id, user_id, faculty_year_id, source, expires_at)
         VALUES ('t', 't', 't', 'CODE', now() + interval '1 year')`;
     }),
   );
-  return "bad label, bad year range, CODE without code all rejected";
+  await expectRejected("faculties_code_check", () =>
+    inRollback(async (tx) => {
+      await tx.$executeRaw`INSERT INTO faculties (id, slug, name, full_name, code, color) VALUES ('t', 't', 't', 't', 'al', 'red')`;
+    }),
+  );
+  await expectRejected("faculty_years_promo_check", () =>
+    inRollback(async (tx) => {
+      await tx.$executeRaw`
+        INSERT INTO faculty_years (id, faculty_id, study_year_id, price_dzd, promo_price_dzd)
+        VALUES ('t', 't', 't', 3000, 2000)`;
+    }),
+  );
+  return "bad label, bad year range, CODE without code, bad faculty code, promo without end all rejected";
 }
 
 async function main() {

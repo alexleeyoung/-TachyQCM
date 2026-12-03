@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 
 import { Prisma } from "@/generated/prisma/client";
+import { currentPrice } from "@/lib/faculty/price";
 import { prisma } from "@/lib/prisma";
 import { deleteReceipt, isReceiptStorageConfigured, putReceipt, receiptUrl } from "@/lib/r2";
 import { MAX_RECEIPT_BYTES, RECEIPT_RETENTION_DAYS, detectImageType } from "@/lib/subscriptions/receipts";
@@ -20,7 +21,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // ------------------------------------------------------------
 
 export interface ProofInput {
-  studyYearId: string;
+  facultyYearId: string;
   note: string | null;
   paidOn: Date | null;
 }
@@ -39,36 +40,53 @@ export async function submitPaymentProof(userId: string, input: ProofInput, file
   if (file.size > MAX_RECEIPT_BYTES) return { ok: false, reason: "too_large" };
 
   const now = new Date();
-  const [year, residanat, pending] = await Promise.all([
-    prisma.studyYear.findFirst({
-      where: { id: input.studyYearId, isActive: true },
-      select: { id: true, slug: true, name: true, priceDzd: true, unlocksAllYears: true },
-    }),
-    prisma.subscription.findFirst({
-      where: { userId, expiresAt: { gt: now }, startsAt: { lte: now }, studyYear: { unlocksAllYears: true } },
-      select: { id: true },
+  const [year, pending] = await Promise.all([
+    prisma.facultyYear.findFirst({
+      where: { id: input.facultyYearId, isActive: true },
+      select: {
+        id: true,
+        facultyId: true,
+        priceDzd: true,
+        promoPriceDzd: true,
+        promoEndsAt: true,
+        faculty: { select: { slug: true } },
+        studyYear: { select: { slug: true, name: true, unlocksAllYears: true } },
+      },
     }),
     prisma.paymentProof.findFirst({
-      where: { userId, studyYearId: input.studyYearId, status: "PENDING" },
+      where: { userId, facultyYearId: input.facultyYearId, status: "PENDING" },
       select: { id: true },
     }),
   ]);
   if (!year) return { ok: false, reason: "year" };
-  if (residanat && !year.unlocksAllYears) return { ok: false, reason: "included" };
   if (pending) return { ok: false, reason: "pending" };
+  // An active Résidanat of the SAME faculty already includes this year (F3)
+  if (!year.studyYear.unlocksAllYears) {
+    const residanat = await prisma.subscription.findFirst({
+      where: {
+        userId,
+        expiresAt: { gt: now },
+        startsAt: { lte: now },
+        facultyYear: { facultyId: year.facultyId, studyYear: { unlocksAllYears: true } },
+      },
+      select: { id: true },
+    });
+    if (residanat) return { ok: false, reason: "included" };
+  }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = detectImageType(bytes);
   if (!type) return { ok: false, reason: "bad_type" };
 
-  const key = `receipts/${year.slug}/${randomUUID()}.${type.ext}`;
+  const key = `receipts/${year.faculty.slug}/${year.studyYear.slug}/${randomUUID()}.${type.ext}`;
   await putReceipt(key, bytes, type.mime);
   try {
     await prisma.paymentProof.create({
       data: {
         userId,
-        studyYearId: year.id,
-        amountDzd: year.priceDzd,
+        facultyYearId: year.id,
+        // Price at upload time, launch price included
+        amountDzd: currentPrice(year, now).price,
         imageKey: key,
         imageSha256: createHash("sha256").update(bytes).digest("hex"),
         note: input.note,
@@ -82,7 +100,7 @@ export async function submitPaymentProof(userId: string, input: ProofInput, file
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { ok: false, reason: "pending" };
     throw error;
   }
-  return { ok: true, yearName: year.name };
+  return { ok: true, yearName: year.studyYear.name };
 }
 
 // ------------------------------------------------------------
@@ -109,9 +127,18 @@ export async function listPendingProofs(): Promise<PendingProof[]> {
       imageKey: true,
       imageSha256: true,
       user: { select: { name: true, email: true } },
-      studyYear: { select: { name: true, priceDzd: true } },
+      facultyYear: {
+        select: {
+          priceDzd: true,
+          promoPriceDzd: true,
+          promoEndsAt: true,
+          faculty: { select: { name: true } },
+          studyYear: { select: { name: true } },
+        },
+      },
     },
   });
+  const now = new Date();
   if (proofs.length === 0) return [];
 
   // One query for the duplicate warnings of the whole queue
@@ -126,9 +153,9 @@ export async function listPendingProofs(): Promise<PendingProof[]> {
     id: p.id,
     studentName: p.user?.name ?? null,
     studentEmail: p.user?.email ?? null,
-    yearName: p.studyYear.name,
+    yearName: `${p.facultyYear.studyYear.name} · ${p.facultyYear.faculty.name}`,
     amountDzd: p.amountDzd,
-    currentPriceDzd: p.studyYear.priceDzd,
+    currentPriceDzd: currentPrice(p.facultyYear, now).price,
     reference: p.reference,
     paidOn: p.paidOn?.toISOString().slice(0, 10) ?? null,
     note: p.note,
@@ -149,7 +176,7 @@ export async function getProofImageUrl(proofId: string): Promise<string | null> 
 async function studentContact(proofId: string) {
   return prisma.paymentProof.findUnique({
     where: { id: proofId },
-    select: { user: { select: { email: true } }, studyYear: { select: { name: true } } },
+    select: { user: { select: { email: true } }, facultyYear: { select: { studyYear: { select: { name: true } } } } },
   });
 }
 
@@ -164,9 +191,10 @@ export async function approvePaymentProof(proofId: string, reviewerId: string): 
           data: { status: "APPROVED", reviewedById: reviewer, reviewedAt: at },
         });
         if (claimed.count !== 1) return null;
-        return tx.paymentProof.findUniqueOrThrow({ where: { id }, select: { userId: true, studyYearId: true } });
+        return tx.paymentProof.findUniqueOrThrow({ where: { id }, select: { userId: true, facultyYearId: true } });
       },
-      grant: (userId, studyYearId, id, at) => grantYear(tx, userId, studyYearId, { source: "RECEIPT", paymentProofId: id }, at),
+      grant: (userId, facultyYearId, id, at) =>
+        grantYear(tx, userId, facultyYearId, { source: "RECEIPT", paymentProofId: id }, at),
       audit: (id, reviewer, expiresAt) =>
         writeAudit(tx, {
           actorId: reviewer,
@@ -182,7 +210,7 @@ export async function approvePaymentProof(proofId: string, reviewerId: string): 
 
   const contact = await studentContact(proofId);
   if (contact?.user?.email && result.expiresAt) {
-    await sendReceiptApprovedEmail(contact.user.email, contact.studyYear.name, result.expiresAt).catch((e) =>
+    await sendReceiptApprovedEmail(contact.user.email, contact.facultyYear.studyYear.name, result.expiresAt).catch((e) =>
       console.error("[receipt] approval email failed", e),
     );
   }
@@ -211,7 +239,7 @@ export async function rejectPaymentProof(proofId: string, reviewerId: string, re
 
   const contact = await studentContact(proofId);
   if (contact?.user?.email) {
-    await sendReceiptRejectedEmail(contact.user.email, contact.studyYear.name, reason).catch((e) =>
+    await sendReceiptRejectedEmail(contact.user.email, contact.facultyYear.studyYear.name, reason).catch((e) =>
       console.error("[receipt] rejection email failed", e),
     );
   }

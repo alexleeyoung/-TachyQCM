@@ -24,6 +24,7 @@ export async function insertAll(prisma: PrismaClient, data: DemoData) {
     prisma.subscription.createMany({ data: people.subscriptions }),
     prisma.account.createMany({ data: people.accounts }),
     prisma.userDevice.createMany({ data: people.devices }),
+    prisma.staffFaculty.createMany({ data: people.staffFaculties }),
   ]);
 
   console.log("  • modules, courses, exams, clinical cases, questions, options");
@@ -40,7 +41,6 @@ export async function insertAll(prisma: PrismaClient, data: DemoData) {
   await prisma.$transaction([
     prisma.studySession.createMany({ data: sessions.sessions }),
     prisma.sessionCourse.createMany({ data: sessions.courses }),
-    prisma.sessionSource.createMany({ data: sessions.sources }),
     prisma.sessionExam.createMany({ data: sessions.exams }),
     prisma.sessionQuestion.createMany({ data: sessions.questions }),
   ]);
@@ -52,5 +52,7 @@ export async function insertAll(prisma: PrismaClient, data: DemoData) {
     prisma.questionNote.createMany({ data: extras.notes }),
     prisma.questionReport.createMany({ data: extras.reports }),
     prisma.auditLog.createMany({ data: extras.auditLogs }),
+    prisma.facultyVisit.createMany({ data: extras.visits }),
+    prisma.facultyInterest.createMany({ data: extras.interests }),
   ]);
 }

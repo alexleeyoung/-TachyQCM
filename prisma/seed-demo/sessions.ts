@@ -1,16 +1,16 @@
 import { addSeconds, subDays, subMinutes } from "date-fns";
 
-import type { Prisma, SessionMode, SessionTiming, TypeFilter } from "../../src/generated/prisma/client";
+import type { Prisma, SessionMode, SessionTiming, SourceKind, TypeFilter } from "../../src/generated/prisma/client";
 import { gradeChoice } from "../../src/lib/sessions/grading";
 import type { YearSlug } from "../seed-data/types";
 import type { BuiltQuestion, Content } from "./content";
-import type { SeedContext } from "./context";
+import { facultyYearId, type SeedContext } from "./context";
 import { faker, newId, randomInt } from "./random";
 
 export interface SessionFilter {
   mode: SessionMode;
   courseIds?: string[];
-  sourceIds?: string[];
+  kinds?: SourceKind[];
   examIds?: string[];
   yearFrom?: number;
   yearTo?: number;
@@ -37,7 +37,6 @@ export interface SessionPlan {
 export interface SessionRows {
   sessions: Prisma.StudySessionCreateManyInput[];
   courses: Prisma.SessionCourseCreateManyInput[];
-  sources: Prisma.SessionSourceCreateManyInput[];
   exams: Prisma.SessionExamCreateManyInput[];
   questions: Prisma.SessionQuestionCreateManyInput[];
 }
@@ -62,13 +61,13 @@ export function selectQuestions(content: Content, f: SessionFilter): BuiltQuesti
     matched = pool.filter((q) => examIds.has(q.examId));
   } else {
     const courseIds = new Set(f.courseIds ?? []);
-    const sourceIds = f.sourceIds ? new Set(f.sourceIds) : null;
+    const kinds = f.kinds ? new Set(f.kinds) : null;
     matched = pool.filter((q) => {
       const exam = content.examById.get(q.examId)!;
       return courseIds.has(q.courseId)
         && (f.yearFrom === undefined || exam.examYear >= f.yearFrom)
         && (f.yearTo === undefined || exam.examYear <= f.yearTo)
-        && (!sourceIds || sourceIds.has(exam.sourceId))
+        && (!kinds || kinds.has(exam.kind))
         && matchesType(q, f.typeFilters);
     });
     // A clinical case is always served as a whole block
@@ -136,7 +135,7 @@ class RateTracker {
 // ------------------------------------------------------------
 
 export class SessionBuilder {
-  rows: SessionRows = { sessions: [], courses: [], sources: [], exams: [], questions: [] };
+  rows: SessionRows = { sessions: [], courses: [], exams: [], questions: [] };
   private tracker = new RateTracker();
 
   constructor(private ctx: SeedContext, private content: Content) {}
@@ -177,10 +176,10 @@ export class SessionBuilder {
     const last = answeredAt.at(-1) ?? null;
     const createdAt = subMinutes(start, 1);
     this.rows.sessions.push({
-      id, userId: plan.userId, studyYearId: this.ctx.yearIds[plan.year], name: plan.name, mode: plan.filter.mode,
+      id, userId: plan.userId, facultyYearId: facultyYearId(this.ctx, plan.year), name: plan.name, mode: plan.filter.mode,
       timing: plan.timing ?? "PRACTICE", timeLimitMinutes: plan.timeLimitMinutes ?? null,
       examYearFrom: plan.filter.yearFrom ?? null, examYearTo: plan.filter.yearTo ?? null,
-      typeFilters: plan.filter.typeFilters ?? [], shuffle: false,
+      typeFilters: plan.filter.typeFilters ?? [], kindFilters: plan.filter.kinds ?? [], shuffle: false,
       questionsCount: total, lastPosition: answered, correctCount: correct,
       startedAt: answeredAt[0] ?? null, completedAt: answered === total ? last : null,
       createdAt, updatedAt: last ?? createdAt,
@@ -193,7 +192,6 @@ export class SessionBuilder {
       return;
     }
     (f.courseIds ?? []).forEach((courseId) => this.rows.courses.push({ sessionId, courseId }));
-    (f.sourceIds ?? []).forEach((sourceId) => this.rows.sources.push({ sessionId, sourceId }));
   }
 }
 

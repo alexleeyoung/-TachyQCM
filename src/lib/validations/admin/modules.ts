@@ -14,7 +14,7 @@ function nameSchema(max: number) {
 export const moduleName = nameSchema(60);
 export const courseName = nameSchema(COURSE_NAME_MAX);
 
-export const createModuleSchema = z.object({ studyYearId: id, name: moduleName });
+export const createModuleSchema = z.object({ facultyYearId: id, name: moduleName });
 
 /** `expectedName`: the name the admin saw, refused if someone renamed it meanwhile. */
 export const renameSchema = z.object({ id, name: moduleName, expectedName: z.string() });

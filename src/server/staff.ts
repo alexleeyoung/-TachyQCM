@@ -5,6 +5,7 @@ import { cache } from "react";
 import type { Role } from "@/lib/auth/devices";
 import { prisma } from "@/lib/prisma";
 import type { ExamPeriod } from "@/lib/sessions/exams";
+import { kindLabel } from "@/lib/sessions/filters";
 
 /** Items waiting for a staff member: receipts to review (admins) and open reports on questions. */
 export interface StaffCounts {
@@ -101,7 +102,7 @@ export async function getEditorHomeData(userId: string, role: Role): Promise<Edi
       select: {
         examId: true,
         exam: {
-          select: { examYear: true, period: true, module: { select: { name: true } }, source: { select: { name: true } } },
+          select: { examYear: true, period: true, kind: true, module: { select: { name: true } } },
         },
       },
     }),
@@ -113,7 +114,7 @@ export async function getEditorHomeData(userId: string, role: Role): Promise<Edi
         examYear: last.exam.examYear,
         period: last.exam.period,
         moduleName: last.exam.module.name,
-        sourceName: last.exam.source.name,
+        sourceName: kindLabel(last.exam.kind),
         questions: await prisma.question.count({ where: { ...mine, examId: last.examId } }),
       }
     : null;

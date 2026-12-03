@@ -40,7 +40,7 @@ export function useExamCatalog(exams: ExamView[], modules: CatalogModule[], view
     () => ({
       years: [...new Set(exams.map((e) => e.examYear))].sort((a, b) => b - a),
       periods: PERIOD_ORDER.filter((p) => exams.some((e) => e.period === p)),
-      sourceKinds: SOURCE_KINDS.filter((k) => exams.some((e) => e.source.kind === k)),
+      sourceKinds: SOURCE_KINDS.filter((k) => exams.some((e) => e.kind === k)),
       hasNew: exams.some((e) => e.isNew),
     }),
     [exams],

@@ -26,7 +26,7 @@ const g = (over: Partial<QuestionGroup>): QuestionGroup => ({
 
 const GROUPS: QuestionGroup[] = [
   g({ courseId: "hta", kind: "QCM", examYear: 2022, count: 10 }),
-  g({ courseId: "hta", kind: "QCS", examYear: 2024, sourceKind: "INTERNAT", count: 4, seen: true, wrong: true }),
+  g({ courseId: "hta", kind: "QCS", examYear: 2024, sourceKind: "RESIDANAT", count: 4, seen: true, wrong: true }),
   g({ courseId: "ic", kind: "CAS_CLINIQUE", examYear: 2024, count: 6, seen: true, favorite: true }),
   g({ courseId: "asthme", kind: "QROC", examYear: 2023, sourceKind: "RESIDANAT", count: 3 }),
 ];
@@ -77,14 +77,14 @@ describe("computeFacets", () => {
     const facets = computeFacets(GROUPS, f({}));
     expect(facets.total).toBe(0);
     expect(facets.byPool.get("ALL")).toBe(23);
-    expect(facets.bySource.get("RESIDANAT")).toBe(3);
+    expect(facets.bySource.get("RESIDANAT")).toBe(7);
     expect(facets.byYear.get(2024)).toBe(10);
   });
 });
 
 describe("relaxSuggestions", () => {
   it("offers the active filters whose removal gives questions, best first", () => {
-    const filters = f({ courseIds: ["hta"], sourceKinds: ["RESIDANAT"], yearFrom: 2030 });
+    const filters = f({ courseIds: ["ic"], sourceKinds: ["RESIDANAT"], yearFrom: 2030 });
     const suggestions = relaxSuggestions(GROUPS, filters);
     expect(suggestions).toEqual([]); // removing only one of the two blocking filters is not enough
 

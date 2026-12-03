@@ -39,7 +39,7 @@ const optionalText = (max: number, message: string) =>
     .default(null);
 
 export const receiptFormSchema = z.object({
-  studyYearId: z.string().trim().min(1, { error: "Choisis une année." }).max(40),
+  facultyYearId: z.string().trim().min(1, { error: "Choisis une année." }).max(40),
   note: optionalText(500, "500 caractères maximum."),
   paidOn: z
     .string()

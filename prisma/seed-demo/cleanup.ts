@@ -5,7 +5,9 @@ import { DEMO_EMAIL_DOMAIN, SEED_BATCH_PREFIX, SEED_CHECKOUT_PREFIX } from "./co
 async function findDemoIds(prisma: PrismaClient) {
   const users = await prisma.user.findMany({ where: { email: { endsWith: DEMO_EMAIL_DOMAIN } }, select: { id: true } });
   const modules = await prisma.module.findMany({
-    where: { OR: STRUCTURE.map((m) => ({ name: m.name, studyYear: { slug: m.year } })) },
+    where: {
+      OR: STRUCTURE.map((m) => ({ name: m.name, facultyYear: { studyYear: { slug: m.year }, faculty: { slug: m.faculty ?? "alger" } } })),
+    },
     select: { id: true },
   });
   const moduleIds = modules.map((m) => m.id);
@@ -49,6 +51,7 @@ export async function cleanupDemoData(prisma: PrismaClient) {
 
   await prisma.$transaction([
     prisma.auditLog.deleteMany({ where: { actorId: users } }),
+    prisma.facultyInterest.deleteMany({ where: { email: { endsWith: DEMO_EMAIL_DOMAIN } } }),
     prisma.questionReport.deleteMany({ where: { OR: [{ userId: users }, { questionId: questions }] } }),
     prisma.questionNote.deleteMany({ where: { OR: [{ userId: users }, { questionId: questions }] } }),
     prisma.favorite.deleteMany({ where: { OR: [{ userId: users }, { questionId: questions }] } }),

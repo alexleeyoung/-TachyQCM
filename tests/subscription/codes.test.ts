@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { formatCodeInput, normalizeCode, redeemCodeSchema } from "@/lib/subscriptions/codes";
+import { formatCode, formatCodeInput, normalizeCode, redeemCodeSchema } from "@/lib/subscriptions/codes";
 import { redeemCodeWith, type RedeemDeps, type RedeemOps } from "@/lib/subscriptions/redeem";
 
 describe("code normalization", () => {
@@ -15,6 +15,20 @@ describe("code normalization", () => {
 
   it.each(["TQ-7K2P", "TQ-7K2P-9XWD-1", "TQ-7K2P-9XW!", ""])("rejects %j", (raw) => {
     expect(redeemCodeSchema.safeParse({ code: raw }).success).toBe(false);
+  });
+
+  it("reads the faculty format, with or without dashes", () => {
+    expect(normalizeCode("tq-alg-7k2p-9xwd")).toBe("TQ-ALG-7K2P-9XWD");
+    expect(normalizeCode(" TQALG7K2P9XWD ")).toBe("TQ-ALG-7K2P-9XWD");
+    expect(redeemCodeSchema.safeParse({ code: "tqalg7k2p9xwd" }).success).toBe(true);
+    // The faculty part is letters only
+    expect(redeemCodeSchema.safeParse({ code: "TQ-A1G-7K2P-9XWD" }).success).toBe(false);
+  });
+
+  it("builds a code from the faculty code and 8 random characters", () => {
+    expect(formatCode("ALG", "7k2p9xwd")).toBe("TQ-ALG-7K2P-9XWD");
+    expect(() => formatCode("AL", "7K2P9XWD")).toThrow();
+    expect(() => formatCode("ALG", "7K2P")).toThrow();
   });
 
   it("formats while typing and never goes past a full code", () => {
@@ -35,14 +49,14 @@ function deps(claim: Awaited<ReturnType<RedeemOps["claimCode"]>>, verified = tru
 }
 
 describe("redeemCodeWith", () => {
-  const valid = { id: "code1", studyYearId: "y3", yearName: "3ème année" };
+  const valid = { id: "code1", facultyYearId: "y3", yearName: "3ème année" };
 
   it("activates the code's own year", async () => {
     const { d, ops, grant } = deps(valid);
     const result = await redeemCodeWith("tq-7k2p-9xwd", "u1", now, d);
     expect(ops.claimCode).toHaveBeenCalledWith("TQ-7K2P-9XWD", "u1", now);
     expect(grant).toHaveBeenCalledWith("u1", "y3", "code1", now);
-    expect(result).toMatchObject({ ok: true, studyYearId: "y3", renewed: false });
+    expect(result).toMatchObject({ ok: true, facultyYearId: "y3", renewed: false });
   });
 
   it("reports a renewal when the new period starts later", async () => {

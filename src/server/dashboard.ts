@@ -6,7 +6,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { countTypes, type TypeGroup } from "@/lib/question-types";
 import { computeStreakFromDays } from "@/lib/streak";
-import { getAccessibleStudyYearIds } from "@/server/access";
+import { getAccessibleFacultyYearIds } from "@/server/access";
 import { getStaffCounts, staffBadge } from "@/server/staff";
 import { getYearModules } from "@/server/structure";
 import type {
@@ -25,32 +25,32 @@ const MIN_ANSWERS_FOR_WEAK = 10;
 const STREAK_WINDOW_DAYS = 365;
 
 // ------------------------------------------------------------
-// Shell: user, accessible years, subscriptions, modules
+// Shell: user, accessible years, subscriptions, modules (one faculty)
 // ------------------------------------------------------------
 
-async function getActiveSubscriptions(userId: string, now: Date): Promise<ShellSubscription[]> {
+async function getActiveSubscriptions(userId: string, facultyId: string, now: Date): Promise<ShellSubscription[]> {
   const rows = await prisma.subscription.findMany({
-    where: { userId, expiresAt: { gt: now } },
+    where: { userId, expiresAt: { gt: now }, facultyYear: { facultyId } },
     orderBy: { expiresAt: "desc" },
     select: {
       id: true,
-      studyYearId: true,
+      facultyYearId: true,
       expiresAt: true,
-      studyYear: { select: { name: true, unlocksAllYears: true } },
+      facultyYear: { select: { studyYear: { select: { name: true, unlocksAllYears: true } } } },
     },
   });
   // Several subscriptions for the same year: keep the one that expires last
   const latest = new Map<string, (typeof rows)[number]>();
   for (const r of rows) {
-    if (!latest.has(r.studyYearId)) latest.set(r.studyYearId, r);
+    if (!latest.has(r.facultyYearId)) latest.set(r.facultyYearId, r);
   }
 
   return [...latest.values()]
     .map((r) => ({
       id: r.id,
-      studyYearId: r.studyYearId,
-      unlocksAllYears: r.studyYear.unlocksAllYears,
-      yearName: r.studyYear.name,
+      facultyYearId: r.facultyYearId,
+      unlocksAllYears: r.facultyYear.studyYear.unlocksAllYears,
+      yearName: r.facultyYear.studyYear.name,
       expiresAt: r.expiresAt.toISOString(),
       daysLeft: Math.ceil((r.expiresAt.getTime() - now.getTime()) / DAY_MS),
     }))
@@ -65,26 +65,27 @@ async function getModules(yearIds: string[], loadModules: LoadYearModules): Prom
 }
 
 /**
- * Everything the sidebar, top bar and user menu need (cached per request).
- * The year structure comes from the shared `use cache` entry; scripts running
- * outside Next pass `loadYearModules` instead.
+ * Everything the sidebar, top bar and user menu need for one faculty (cached per request).
+ * Years are that faculty's years (`id` = FacultyYear id). The year structure comes from
+ * the shared `use cache` entry; scripts running outside Next pass `loadYearModules` instead.
  */
-export const getShellData = cache(async (userId: string, loadModules: LoadYearModules = getYearModules): Promise<ShellData> => {
+export const getShellData = cache(
+  async (userId: string, facultyId: string, loadModules: LoadYearModules = getYearModules): Promise<ShellData> => {
   const now = new Date();
   const [user, yearIds] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: { name: true, email: true, image: true, role: true, emailVerified: true },
     }),
-    getAccessibleStudyYearIds(userId),
+    getAccessibleFacultyYearIds(userId, facultyId),
   ]);
-  const [years, subscriptions, modules, staffCounts] = await Promise.all([
-    prisma.studyYear.findMany({
+  const [yearRows, subscriptions, modules, staffCounts] = await Promise.all([
+    prisma.facultyYear.findMany({
       where: { id: { in: yearIds } },
-      orderBy: { sortOrder: "asc" },
-      select: { id: true, slug: true, name: true },
+      orderBy: { studyYear: { sortOrder: "asc" } },
+      select: { id: true, studyYear: { select: { slug: true, name: true } } },
     }),
-    getActiveSubscriptions(userId, now),
+    getActiveSubscriptions(userId, facultyId, now),
     getModules(yearIds, loadModules),
     getStaffCounts(userId, user.role),
   ]);
@@ -101,11 +102,12 @@ export const getShellData = cache(async (userId: string, loadModules: LoadYearMo
       emailVerified: user.emailVerified !== null,
       staffBadge: staffBadge(staffCounts),
     },
-    years,
+    years: yearRows.map((y) => ({ id: y.id, slug: y.studyYear.slug, name: y.studyYear.name })),
     subscriptions,
     modules,
   };
-});
+  },
+);
 
 // ------------------------------------------------------------
 // Dashboard sections
@@ -136,24 +138,25 @@ async function getSessionTypeGroups(sessionIds: string[]): Promise<Map<string, T
 }
 
 /**
- * Unfinished sessions of the selected year, plus locked unfinished sessions of
- * years that are no longer accessible. Two queries, whatever the session size.
+ * Unfinished sessions of the selected year, plus locked unfinished sessions of this
+ * faculty's years that are no longer accessible. Two queries, whatever the session size.
  */
 export async function getContinueSessions(
   userId: string,
+  facultyId: string,
   yearId: string | null,
   accessibleYearIds: string[],
 ): Promise<ContinueSession[]> {
-  const yearFilter = [{ studyYearId: { notIn: accessibleYearIds } }, ...(yearId ? [{ studyYearId: yearId }] : [])];
+  const yearFilter = [{ facultyYearId: { notIn: accessibleYearIds } }, ...(yearId ? [{ facultyYearId: yearId }] : [])];
   const sessions = await prisma.studySession.findMany({
-    where: { userId, completedAt: null, OR: yearFilter },
+    where: { userId, completedAt: null, facultyYear: { facultyId }, OR: yearFilter },
     orderBy: { updatedAt: "desc" },
     take: MAX_CONTINUE_SESSIONS,
     select: {
       id: true,
       name: true,
       mode: true,
-      studyYearId: true,
+      facultyYearId: true,
       questionsCount: true,
       updatedAt: true,
       _count: { select: { questions: { where: { answeredAt: { not: null } } } } },
@@ -168,7 +171,7 @@ export async function getContinueSessions(
     questionsCount: s.questionsCount,
     answeredCount: s._count.questions,
     updatedAt: s.updatedAt.toISOString(),
-    isLocked: !accessibleYearIds.includes(s.studyYearId),
+    isLocked: !accessibleYearIds.includes(s.facultyYearId),
     typeCounts: countTypes(typeGroups.get(s.id) ?? []),
   }));
 }
@@ -189,10 +192,10 @@ export async function getDashboardStats(userId: string, yearId: string): Promise
   const now = new Date();
   const [totals, completedSessions, answerDays] = await Promise.all([
     prisma.userCourseStat.aggregate({
-      where: { userId, course: { module: { studyYearId: yearId } } },
+      where: { userId, course: { module: { facultyYearId: yearId } } },
       _sum: { answeredCount: true, correctCount: true },
     }),
-    prisma.studySession.count({ where: { userId, studyYearId: yearId, completedAt: { not: null } } }),
+    prisma.studySession.count({ where: { userId, facultyYearId: yearId, completedAt: { not: null } } }),
     getAnswerDays(userId, new Date(now.getTime() - STREAK_WINDOW_DAYS * DAY_MS)),
   ]);
 
@@ -209,7 +212,7 @@ export async function getDashboardStats(userId: string, yearId: string): Promise
 /** Lowest success rates of the selected year (courses with ≥ 10 answers). */
 export async function getWeakestCourses(userId: string, yearId: string): Promise<WeakCourse[]> {
   const stats = await prisma.userCourseStat.findMany({
-    where: { userId, answeredCount: { gte: MIN_ANSWERS_FOR_WEAK }, course: { module: { studyYearId: yearId } } },
+    where: { userId, answeredCount: { gte: MIN_ANSWERS_FOR_WEAK }, course: { module: { facultyYearId: yearId } } },
     select: {
       answeredCount: true,
       correctCount: true,

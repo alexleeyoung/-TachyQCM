@@ -55,7 +55,7 @@ function Step({ index, icon: Icon, title, last, children }: { index: number; ico
 }
 
 interface ReceiptUploadFormProps {
-  studyYearId: string;
+  facultyYearId: string;
   priceDzd: number;
   /** null = upload allowed; otherwise the reason it isn't. */
   blockedReason: string | null;
@@ -65,7 +65,7 @@ interface ReceiptUploadFormProps {
 }
 
 /** The whole receipt flow of the drawer: scrollable body + sticky footer with the submit button. */
-export function ReceiptUploadForm({ studyYearId, priceDzd, blockedReason, showPaymentDetails, isMobile, onSent }: ReceiptUploadFormProps) {
+export function ReceiptUploadForm({ facultyYearId, priceDzd, blockedReason, showPaymentDetails, isMobile, onSent }: ReceiptUploadFormProps) {
   const [state, action, sending] = useActionState(submitProofAction, {});
   const [compressing, startCompressing] = useTransition();
   const [file, setFile] = useState<File | null>(null);
@@ -107,7 +107,7 @@ export function ReceiptUploadForm({ studyYearId, priceDzd, blockedReason, showPa
 
   return (
     <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
-      <input type="hidden" name="studyYearId" value={studyYearId} />
+      <input type="hidden" name="facultyYearId" value={facultyYearId} />
 
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-6">
         <div className="grid min-w-0 gap-6">

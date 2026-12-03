@@ -52,6 +52,7 @@ export interface ShellUser {
   staffBadge: number;
 }
 
+/** A year of the current faculty: `id` is the FacultyYear id, slug and name come from the level. */
 export interface ShellYear {
   id: string;
   slug: string;
@@ -59,13 +60,13 @@ export interface ShellYear {
 }
 
 export interface ShellSubscription extends ActiveSubscription {
-  studyYearId: string;
+  facultyYearId: string;
   unlocksAllYears: boolean;
 }
 
 export interface ShellModule {
   id: string;
-  studyYearId: string;
+  facultyYearId: string;
   name: string;
   courses: { id: string; name: string; questionsCount: number }[];
 }

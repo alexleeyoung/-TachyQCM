@@ -11,8 +11,9 @@ import { prisma } from "@/lib/prisma";
 import { countTypes, getDominantType } from "@/lib/question-types";
 import { algiersDay, computeStreak, computeStreakFromDays } from "@/lib/streak";
 import { resolveYear } from "@/lib/years";
-import { getAccessibleStudyYearIds } from "@/server/access";
+import { getAccessibleFacultyYearIds } from "@/server/access";
 import { getContinueSessions, getDashboardStats, getShellData, getWeakestCourses } from "@/server/dashboard";
+import { loadFacultyBySlug } from "@/server/faculties";
 // `use cache` (getYearModules) only works inside Next: load the structure uncached here
 import { loadYearModules } from "@/server/structure";
 
@@ -63,12 +64,17 @@ function checkPureFunctions() {
 // Demo accounts
 // ------------------------------------------------------------
 
-async function load(email: string, slug?: string) {
+async function load(email: string, slug?: string, facultySlug = "alger") {
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (!user) throw new Error(`${email} not found: run npm run seed:demo`);
-  const [shell, accessible] = await Promise.all([getShellData(user.id, loadYearModules), getAccessibleStudyYearIds(user.id)]);
+  const faculty = await loadFacultyBySlug(facultySlug);
+  if (!faculty) throw new Error(`Faculty ${facultySlug} not found: run npm run seed:demo`);
+  const [shell, accessible] = await Promise.all([
+    getShellData(user.id, faculty.id, loadYearModules),
+    getAccessibleFacultyYearIds(user.id, faculty.id),
+  ]);
   const year = resolveYear(shell.years, slug) ?? null;
-  const sessions = await getContinueSessions(user.id, year?.id ?? null, accessible);
+  const sessions = await getContinueSessions(user.id, faculty.id, year?.id ?? null, accessible);
   const stats = year ? await getDashboardStats(user.id, year.id) : null;
   const weakest = year ? await getWeakestCourses(user.id, year.id) : null;
   return { shell, year, sessions, stats, weakest };
@@ -99,7 +105,7 @@ async function checkDemo() {
 async function checkOthers() {
   console.log("expiring@ / expired@ / residanat@ / free@ / devices@");
   const expiring = await load("expiring@tachyqcm.test");
-  const sub = expiring.shell.subscriptions.find((s) => s.studyYearId === expiring.year?.id);
+  const sub = expiring.shell.subscriptions.find((s) => s.facultyYearId === expiring.year?.id);
   expect("expiring@: 3a only, expires in 9–10 days", slugs(expiring) === "3a" && !!sub && sub.daysLeft >= 9 && sub.daysLeft <= 10, `${sub?.daysLeft}`);
 
   const expired = await load("expired@tachyqcm.test");
@@ -118,10 +124,23 @@ async function checkOthers() {
   expect("devices@: 1a only, no session, no weak course", slugs(devices) === "1a" && devices.sessions.length === 0 && devices.weakest?.length === 0);
 }
 
+async function checkFaculties() {
+  console.log("oran@ / multi@ (faculty spaces)");
+  const oranInAlger = await load("oran@tachyqcm.test");
+  expect("oran@ in Alger: no accessible year", oranInAlger.year === null);
+  const oran = await load("oran@tachyqcm.test", undefined, "oran");
+  expect("oran@ in Oran: 3a only", slugs(oran) === "3a", slugs(oran));
+  const multiAlger = await load("multi@tachyqcm.test");
+  expect("multi@ in Alger: 3a only (Oran's Résidanat opens nothing here)", slugs(multiAlger) === "3a", slugs(multiAlger));
+  const multiOran = await load("multi@tachyqcm.test", undefined, "oran");
+  expect("multi@ in Oran: Résidanat opens Oran's 2 years", slugs(multiOran) === "3a,residanat", slugs(multiOran));
+}
+
 async function main() {
   checkPureFunctions();
   await checkDemo();
   await checkOthers();
+  await checkFaculties();
   console.log(failures === 0 ? "\nAll dashboard checks passed." : `\n${failures} check(s) failed.`);
   process.exitCode = failures === 0 ? 0 : 1;
 }

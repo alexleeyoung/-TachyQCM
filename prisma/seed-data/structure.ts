@@ -1,7 +1,8 @@
 import type { SeedModule } from "./types";
 
 // Every module listed here is DEMO data: seed-demo.ts deletes and recreates
-// these modules (matched by study year + name), with their courses and exams.
+// these modules (matched by faculty + study year + name), with their courses and exams.
+// Alger by default. Exams are keyed by (module, kind, year, period): no two alike.
 
 export const STRUCTURE: SeedModule[] = [
   // ---------------- 1ère année ----------------
@@ -10,10 +11,10 @@ export const STRUCTURE: SeedModule[] = [
     name: "Anatomie",
     courses: ["Ostéologie du membre supérieur", "Myologie du membre inférieur", "Le cœur"],
     exams: [
-      { source: "Externat Alger", year: 2023, period: "P1", freeSample: true },
-      { source: "Externat Alger", year: 2024, period: "P1" },
-      { source: "Externat Oran", year: 2023, period: "P1" },
-      { source: "Externat Oran", year: 2024, period: "P2" },
+      { kind: "EXTERNAT", year: 2023, period: "P1", freeSample: true },
+      { kind: "EXTERNAT", year: 2024, period: "P1" },
+      { kind: "EXTERNAT", year: 2022, period: "P1" },
+      { kind: "EXTERNAT", year: 2024, period: "P2" },
     ],
   },
   {
@@ -21,10 +22,10 @@ export const STRUCTURE: SeedModule[] = [
     name: "Biochimie",
     courses: ["Glucides", "Lipides", "Enzymologie"],
     exams: [
-      { source: "Externat Alger", year: 2022, period: "P2" },
-      { source: "Externat Alger", year: 2024, period: "P2" },
-      { source: "Externat Constantine", year: 2022, period: "P2" },
-      { source: "Externat Constantine", year: 2024, period: "P3" },
+      { kind: "EXTERNAT", year: 2022, period: "P2" },
+      { kind: "EXTERNAT", year: 2024, period: "P2" },
+      { kind: "EXTERNAT", year: 2023, period: "P2" },
+      { kind: "EXTERNAT", year: 2024, period: "P3" },
     ],
   },
   {
@@ -32,10 +33,10 @@ export const STRUCTURE: SeedModule[] = [
     name: "Cytologie",
     courses: ["La membrane plasmique", "Le noyau", "La mitose"],
     exams: [
-      { source: "Externat Alger", year: 2023, period: "P3" },
-      { source: "Externat Alger", year: 2025, period: "P3" },
-      { source: "Externat Blida", year: 2023, period: "P3" },
-      { source: "Externat Blida", year: 2025, period: "P1" },
+      { kind: "EXTERNAT", year: 2023, period: "P3" },
+      { kind: "EXTERNAT", year: 2025, period: "P3" },
+      { kind: "EXTERNAT", year: 2022, period: "P3" },
+      { kind: "EXTERNAT", year: 2025, period: "P1" },
     ],
   },
   // ---------------- 3ème année ----------------
@@ -44,10 +45,10 @@ export const STRUCTURE: SeedModule[] = [
     name: "Cardiologie",
     courses: ["Insuffisance cardiaque", "HTA", "Valvulopathies", "Sémiologie cardiaque"],
     exams: [
-      { source: "Externat Alger", year: 2023, period: "P2", freeSample: true },
-      { source: "Externat Alger", year: 2024, period: "P2" },
-      { source: "Externat Oran", year: 2023, period: "P2" },
-      { source: "Internat Alger", year: 2025, period: "P1" },
+      { kind: "EXTERNAT", year: 2023, period: "P2", freeSample: true },
+      { kind: "EXTERNAT", year: 2024, period: "P2" },
+      { kind: "EXTERNAT", year: 2022, period: "P2" },
+      { kind: "EXTERNAT", year: 2025, period: "P1" },
     ],
   },
   {
@@ -55,10 +56,10 @@ export const STRUCTURE: SeedModule[] = [
     name: "Pneumologie",
     courses: ["Asthme", "BPCO", "Pneumonies", "Épanchement pleural"],
     exams: [
-      { source: "Externat Alger", year: 2022, period: "P3" },
-      { source: "Externat Alger", year: 2024, period: "P3" },
-      { source: "Externat Annaba", year: 2022, period: "P3" },
-      { source: "Résidanat Alger", year: 2024, period: "SYNTHESE" },
+      { kind: "EXTERNAT", year: 2022, period: "P3" },
+      { kind: "EXTERNAT", year: 2024, period: "P3" },
+      { kind: "EXTERNAT", year: 2023, period: "P3" },
+      { kind: "RESIDANAT", year: 2024, period: "SYNTHESE" },
     ],
   },
   {
@@ -66,10 +67,10 @@ export const STRUCTURE: SeedModule[] = [
     name: "Gastro-entérologie",
     courses: ["Ulcère gastroduodénal", "Cirrhose", "Hépatites virales"],
     exams: [
-      { source: "Externat Alger", year: 2021, period: "P4" },
-      { source: "Externat Alger", year: 2023, period: "P4" },
-      { source: "Externat Sétif", year: 2021, period: "P4" },
-      { source: "Externat Sétif", year: 2023, period: "P4" },
+      { kind: "EXTERNAT", year: 2021, period: "P4" },
+      { kind: "EXTERNAT", year: 2023, period: "P4" },
+      { kind: "EXTERNAT", year: 2022, period: "P4" },
+      { kind: "EXTERNAT", year: 2024, period: "P4" },
     ],
   },
   // ---------------- 5ème année ----------------
@@ -78,10 +79,10 @@ export const STRUCTURE: SeedModule[] = [
     name: "Pédiatrie",
     courses: ["Bronchiolite", "Diarrhée aiguë du nourrisson", "Déshydratation", "Vaccination"],
     exams: [
-      { source: "Externat Alger", year: 2024, period: "P5", freeSample: true },
-      { source: "Externat Alger", year: 2022, period: "P5" },
-      { source: "Externat Tizi Ouzou", year: 2022, period: "P5" },
-      { source: "Internat Oran", year: 2024, period: "P6" },
+      { kind: "EXTERNAT", year: 2024, period: "P5", freeSample: true },
+      { kind: "EXTERNAT", year: 2022, period: "P5" },
+      { kind: "EXTERNAT", year: 2023, period: "P5" },
+      { kind: "EXTERNAT", year: 2024, period: "P6" },
     ],
   },
   {
@@ -89,10 +90,10 @@ export const STRUCTURE: SeedModule[] = [
     name: "Gynéco-obstétrique",
     courses: ["Grossesse normale", "Pré-éclampsie", "Hémorragies du post-partum"],
     exams: [
-      { source: "Externat Alger", year: 2023, period: "P1" },
-      { source: "Externat Alger", year: 2025, period: "RATTRAPAGE" },
-      { source: "Externat Batna", year: 2023, period: "P2" },
-      { source: "Externat Batna", year: 2025, period: "P2" },
+      { kind: "EXTERNAT", year: 2023, period: "P1" },
+      { kind: "EXTERNAT", year: 2025, period: "RATTRAPAGE" },
+      { kind: "EXTERNAT", year: 2023, period: "P2" },
+      { kind: "EXTERNAT", year: 2025, period: "P2" },
     ],
   },
   // ---------------- Résidanat ----------------
@@ -101,10 +102,31 @@ export const STRUCTURE: SeedModule[] = [
     name: "Urgences médicales",
     courses: ["Arrêt cardio-respiratoire", "État de choc", "Coma"],
     exams: [
-      { source: "Externat Alger", year: 2023, period: "SYNTHESE", freeSample: true },
-      { source: "Externat Alger", year: 2025, period: "SYNTHESE" },
-      { source: "Externat Tlemcen", year: 2023, period: "SYNTHESE" },
-      { source: "Résidanat Alger", year: 2025, period: "SYNTHESE" },
+      { kind: "EXTERNAT", year: 2023, period: "SYNTHESE", freeSample: true },
+      { kind: "EXTERNAT", year: 2025, period: "SYNTHESE" },
+      { kind: "EXTERNAT", year: 2024, period: "SYNTHESE" },
+      { kind: "RESIDANAT", year: 2025, period: "SYNTHESE" },
+    ],
+  },
+  // ---------------- Oran (3ème année + Résidanat, same question content) ----------------
+  {
+    faculty: "oran",
+    year: "3a",
+    name: "Cardiologie",
+    courses: ["Insuffisance cardiaque", "HTA", "Valvulopathies", "Sémiologie cardiaque"],
+    exams: [
+      { kind: "EXTERNAT", year: 2024, period: "P1" },
+      { kind: "EXTERNAT", year: 2025, period: "P1" },
+    ],
+  },
+  {
+    faculty: "oran",
+    year: "residanat",
+    name: "Urgences médicales",
+    courses: ["Arrêt cardio-respiratoire", "État de choc", "Coma"],
+    exams: [
+      { kind: "EXTERNAT", year: 2024, period: "SYNTHESE" },
+      { kind: "RESIDANAT", year: 2025, period: "SYNTHESE" },
     ],
   },
   // ---------------- Empty years (modules + courses, no exams) ----------------

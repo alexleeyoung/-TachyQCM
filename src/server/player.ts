@@ -4,7 +4,8 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { blockRange } from "@/lib/sessions/map";
 import { examDeadline, isPastDeadline } from "@/lib/sessions/time";
-import { getAccessibleStudyYearIds } from "@/server/access";
+import { kindLabel } from "@/lib/sessions/filters";
+import { getAccessibleFacultyYearIds } from "@/server/access";
 import type { Correction, MapEntry, OptionStats, PlayerData, PlayerLoad, PlayerQuestion } from "@/types/player";
 
 // Session player (overview, Business Rule 5). The student never receives
@@ -24,8 +25,8 @@ const SESSION_SELECT = {
   completedAt: true,
   questionsCount: true,
   lastPosition: true,
-  studyYearId: true,
-  studyYear: { select: { name: true, slug: true } },
+  facultyYearId: true,
+  facultyYear: { select: { facultyId: true, studyYear: { select: { name: true, slug: true } } } },
 } satisfies Prisma.StudySessionSelect;
 
 export type OwnedSession = Prisma.StudySessionGetPayload<{ select: typeof SESSION_SELECT }>;
@@ -35,12 +36,17 @@ export async function loadOwnedSession(
   userId: string,
   sessionId: string,
 ): Promise<{ session: OwnedSession; locked: boolean } | null> {
-  const [session, accessible] = await Promise.all([
-    prisma.studySession.findFirst({ where: { id: sessionId, userId }, select: SESSION_SELECT }),
-    getAccessibleStudyYearIds(userId),
-  ]);
+  // The access rules depend on the session's faculty, so the session is read first.
+  // TODO(faculty-3): with the faculty from the URL, read both in parallel again.
+  const session = await prisma.studySession.findFirst({ where: { id: sessionId, userId }, select: SESSION_SELECT });
   if (!session) return null;
-  return { session, locked: !accessible.includes(session.studyYearId) };
+  const accessible = await getAccessibleFacultyYearIds(userId, session.facultyYear.facultyId);
+  return { session, locked: !accessible.includes(session.facultyYearId) };
+}
+
+/** Name and slug of the session's level ("3ème année"). */
+function sessionYear(session: OwnedSession) {
+  return session.facultyYear.studyYear;
 }
 
 export function deadlineOf(session: Pick<OwnedSession, "timing" | "startedAt" | "timeLimitMinutes">): Date | null {
@@ -175,7 +181,7 @@ async function loadQuestions(userId: string, session: OwnedSession, from: number
           statement: true,
           imageUrl: true,
           course: { select: { name: true } },
-          exam: { select: { examYear: true, period: true, source: { select: { name: true } } } },
+          exam: { select: { examYear: true, period: true, kind: true } },
           clinicalCase: { select: { id: true, statement: true, imageUrl: true } },
           options: { select: { label: true, text: true }, orderBy: { label: "asc" } },
         },
@@ -214,7 +220,7 @@ async function loadQuestions(userId: string, session: OwnedSession, from: number
       imageUrl: q.imageUrl,
       options: q.options,
       courseName: q.course.name,
-      source: { name: q.exam.source.name, examYear: q.exam.examYear, period: q.exam.period },
+      source: { name: kindLabel(q.exam.kind), examYear: q.exam.examYear, period: q.exam.period },
       clinicalCase: q.clinicalCase,
       favorite: favoriteIds.has(q.id),
       note: noteById.get(q.id) ?? null,
@@ -268,7 +274,7 @@ export async function getPlayerData(userId: string, sessionId: string, requested
   const owned = await loadOwnedSession(userId, sessionId);
   if (!owned) return { status: "not-found" };
   let { session } = owned;
-  if (owned.locked) return { status: "locked", name: session.name, year: session.studyYear };
+  if (owned.locked) return { status: "locked", name: session.name, year: sessionYear(session) };
 
   const now = new Date();
   if (!session.startedAt) {
@@ -304,7 +310,7 @@ export async function getPlayerData(userId: string, sessionId: string, requested
       completedAt: session.completedAt?.toISOString() ?? null,
       serverNow: now.toISOString(),
       questionsCount: count,
-      year: session.studyYear,
+      year: sessionYear(session),
       avgSecondsPerQuestion: timed.length >= 3 ? Math.round(totalTimeSec / timed.length) : null,
       totalTimeSec,
     },

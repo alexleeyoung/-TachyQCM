@@ -24,7 +24,6 @@ import { MAX_SESSION_EXAMS } from "@/lib/validations/session";
 interface ExamInput {
   id: string;
   module?: string;
-  source?: string;
   kind?: SourceKind;
   year: number;
   period: ExamPeriod;
@@ -38,7 +37,7 @@ function exam(e: ExamInput): CatalogExam {
   return {
     id: e.id,
     moduleId: e.module ?? "pedia",
-    source: { id: e.source ?? "alger", name: e.source === "oran" ? "Externat Oran" : "Externat Alger", kind: e.kind ?? "EXTERNAT" },
+    kind: e.kind ?? "EXTERNAT",
     examYear: e.year,
     period: e.period,
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -55,9 +54,9 @@ const MODULES = [
 ];
 
 const CATALOG = [
-  exam({ id: "a", year: 2024, period: "P2", source: "oran", courses: ["bronch"], cases: 1 }),
-  exam({ id: "b", year: 2023, period: "P1", source: "oran", questions: 40, courses: ["asthme"] }),
-  exam({ id: "c", year: 2023, period: "RATTRAPAGE", kind: "INTERNAT", qroc: 2, courses: ["asthme"] }),
+  exam({ id: "a", year: 2024, period: "P2", courses: ["bronch"], cases: 1 }),
+  exam({ id: "b", year: 2023, period: "P1", questions: 40, courses: ["asthme"] }),
+  exam({ id: "c", year: 2023, period: "RATTRAPAGE", kind: "RESIDANAT", qroc: 2, courses: ["asthme"] }),
   exam({ id: "d", module: "cardio", year: 2022, period: "SYNTHESE", courses: ["hta"], cases: 2 }),
   exam({ id: "e", module: "cardio", year: 2024, period: "P1", qroc: 1, courses: ["hta"] }),
 ];
@@ -74,13 +73,13 @@ describe("exam filters: search", () => {
     expect(search("SYNTHÈSE")).toEqual(["d"]);
   });
 
-  it("matches every word against module, source, kind, year, period and courses", () => {
-    expect(search("oran 2023")).toEqual(["b"]);
+  it("matches every word against module, kind, year, period and courses", () => {
+    expect(search("externat 2023")).toEqual(["b"]);
     expect(search("bronchiolite")).toEqual(["a"]);
-    expect(search("internat")).toEqual(["c"]);
+    expect(search("residanat")).toEqual(["c"]);
     expect(search("rattrapage")).toEqual(["c"]);
     expect(search("cardio p1")).toEqual(["e"]);
-    expect(search("oran 2022")).toEqual([]);
+    expect(search("residanat 2022")).toEqual([]);
   });
 
   it("an empty query matches everything", () => {
@@ -111,7 +110,7 @@ describe("exam filters: matching", () => {
     expect(match({ periods: ["P1", "P2"] })).toEqual(["a", "b", "e"]);
     expect(match({ periods: ["P1", "P2"], years: [2024] })).toEqual(["a", "e"]);
     expect(match({ periods: ["P1", "P2"], years: [2024], moduleIds: ["cardio"] })).toEqual(["e"]);
-    expect(match({ sourceKinds: ["INTERNAT"] })).toEqual(["c"]);
+    expect(match({ sourceKinds: ["RESIDANAT"] })).toEqual(["c"]);
   });
 
   it("content: with clinical cases, with QROC", () => {
@@ -143,10 +142,10 @@ describe("exam filters: facets", () => {
   });
 
   it("follows the search too", () => {
-    const f = computeExamFacets(CATALOG, EMPTY_EXAM_FILTERS, searchMatcher(index, searchTerms("oran")));
+    const f = computeExamFacets(CATALOG, EMPTY_EXAM_FILTERS, searchMatcher(index, searchTerms("pediatrie externat")));
     expect(f.total).toBe(2);
     expect(f.bySource.get("EXTERNAT")).toBe(2);
-    expect(f.bySource.get("INTERNAT") ?? 0).toBe(0);
+    expect(f.bySource.get("RESIDANAT") ?? 0).toBe(0);
   });
 
   it("an exam can count for both content chips", () => {
@@ -158,7 +157,7 @@ describe("exam filters: facets", () => {
 });
 
 describe("exam filters: sort", () => {
-  it("newest first, then period order, then source", () => {
+  it("newest first, then period order, then kind", () => {
     expect(ids(sortExams(CATALOG, "recent"))).toEqual(["e", "a", "b", "c", "d"]);
   });
 
@@ -192,15 +191,15 @@ describe("exam filters: empty-state fixes", () => {
   });
 
   it("skips fixes that still give nothing and keeps at most 3", () => {
-    const f = filters({ periods: ["SYNTHESE"], years: [2024], sourceKinds: ["INTERNAT"], content: ["QROC"] });
+    const f = filters({ periods: ["SYNTHESE"], years: [2024], sourceKinds: ["RESIDANAT"], content: ["QROC"] });
     expect(examRelaxSuggestions(CATALOG, f)).toEqual([]);
-    const many = filters({ moduleIds: ["cardio"], periods: ["P2"], years: [2023], sourceKinds: ["INTERNAT"] });
+    const many = filters({ moduleIds: ["cardio"], periods: ["P2"], years: [2023], sourceKinds: ["RESIDANAT"] });
     expect(examRelaxSuggestions(CATALOG, many).length).toBeLessThanOrEqual(3);
   });
 
   it("can clear the search", () => {
-    const matches = searchMatcher(index, searchTerms("oran"));
-    const s = examRelaxSuggestions(CATALOG, filters({ sourceKinds: ["INTERNAT"] }), matches);
+    const matches = searchMatcher(index, searchTerms("pediatrie externat"));
+    const s = examRelaxSuggestions(CATALOG, filters({ sourceKinds: ["RESIDANAT"] }), matches);
     expect(s.map((x) => x.key)).toEqual(["sourceKinds", "search"]);
     expect(s.find((x) => x.key === "search")?.count).toBe(1);
   });
@@ -224,10 +223,10 @@ describe("exam filters: URL", () => {
 
   it("drops unknown or foreign values", () => {
     const s = examStateFromParams(
-      { modules: "cardio,ghost", years: "2024,1999,abc", periods: "P2,P9", src: "INTERNAT,ORAN", content: "QROC,X", sort: "bad", exams: "a,zz,a" },
+      { modules: "cardio,ghost", years: "2024,1999,abc", periods: "P2,P9", src: "RESIDANAT,ORAN", content: "QROC,X", sort: "bad", exams: "a,zz,a" },
       catalog,
     );
-    expect(s.filters).toEqual(filters({ moduleIds: ["cardio"], years: [2024], periods: ["P2"], sourceKinds: ["INTERNAT"], content: ["QROC"] }));
+    expect(s.filters).toEqual(filters({ moduleIds: ["cardio"], years: [2024], periods: ["P2"], sourceKinds: ["RESIDANAT"], content: ["QROC"] }));
     expect(s.sort).toBe("recent");
     expect(s.examIds).toEqual(["a"]);
   });

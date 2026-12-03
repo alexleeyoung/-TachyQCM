@@ -22,12 +22,13 @@ export async function redeemCode(userId: string, rawCode: unknown, now: Date = n
             if (claimed.count !== 1) return null;
             const row = await tx.approvalCode.findUniqueOrThrow({
               where: { code },
-              select: { id: true, studyYearId: true, studyYear: { select: { name: true } } },
+              select: { id: true, facultyYearId: true, facultyYear: { select: { studyYear: { select: { name: true } } } } },
             });
-            return { id: row.id, studyYearId: row.studyYearId, yearName: row.studyYear.name };
+            return { id: row.id, facultyYearId: row.facultyYearId, yearName: row.facultyYear.studyYear.name };
           },
-          grant: (uid, studyYearId, approvalCodeId, at) =>
-            grantYear(tx, uid, studyYearId, { source: "CODE", approvalCodeId }, at),
+          // The code's own faculty year only (one faculty, one level)
+          grant: (uid, facultyYearId, approvalCodeId, at) =>
+            grantYear(tx, uid, facultyYearId, { source: "CODE", approvalCodeId }, at),
         }),
       ),
   });

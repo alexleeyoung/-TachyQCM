@@ -14,6 +14,7 @@ import { EXAM_TABLE } from "@/lib/admin/exams";
 import { tableStateFromParams } from "@/lib/admin/table-url";
 import { prisma } from "@/lib/prisma";
 import * as exams from "@/server/admin/exams";
+import { loadDefaultFaculty } from "@/server/faculties";
 import { loadYearExams } from "@/server/structure";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
@@ -42,16 +43,15 @@ async function refused(promise: Promise<unknown>, message: string): Promise<bool
 }
 
 async function fixture(yearId: string) {
-  const a = await prisma.module.create({ data: { studyYearId: yearId, name: `${PREFIX}A`, sortOrder: 999 }, select: { id: true } });
-  const b = await prisma.module.create({ data: { studyYearId: yearId, name: `${PREFIX}B`, sortOrder: 1000 }, select: { id: true } });
+  const a = await prisma.module.create({ data: { facultyYearId: yearId, name: `${PREFIX}A`, sortOrder: 999 }, select: { id: true } });
+  const b = await prisma.module.create({ data: { facultyYearId: yearId, name: `${PREFIX}B`, sortOrder: 1000 }, select: { id: true } });
   const course = await prisma.course.create({ data: { moduleId: a.id, name: `${PREFIX}cours` }, select: { id: true } });
-  const [s1, s2] = await prisma.source.findMany({ orderBy: { sortOrder: "asc" }, take: 2, select: { id: true } });
-  return { moduleA: a.id, moduleB: b.id, courseId: course.id, sourceId: s1.id, otherSourceId: s2.id };
+  return { moduleA: a.id, moduleB: b.id, courseId: course.id };
 }
 
 async function checkCrud(adminId: string, f: Awaited<ReturnType<typeof fixture>>) {
   console.log("Create / edit / delete");
-  const values = { moduleId: f.moduleA, sourceId: f.sourceId, examYear: 2001, period: "P2" as const, isFreeSample: false };
+  const values = { moduleId: f.moduleA, kind: "EXTERNAT" as const, examYear: 2001, period: "P2" as const, isFreeSample: false };
   const created = await exams.createExam(adminId, values);
   expect("exam created", created.ok);
   if (!created.ok) throw new Error("create failed");
@@ -79,7 +79,7 @@ async function checkCrud(adminId: string, f: Awaited<ReturnType<typeof fixture>>
   return { id, current };
 }
 
-async function checkContent(adminId: string, f: Awaited<ReturnType<typeof fixture>>, id: string, current: Parameters<typeof exams.updateExam>[2], yearId: string) {
+async function checkContent(adminId: string, f: Awaited<ReturnType<typeof fixture>>, id: string, current: Parameters<typeof exams.updateExam>[2], yearId: string, facultyId: string) {
   console.log("Content, publish, catalog");
   const kase = await prisma.clinicalCase.create({ data: { examId: id, position: 2, statement: `${PREFIX}cas` }, select: { id: true } });
   const q = (position: number, status: "PUBLISHED" | "DRAFT", clinicalCaseId: string | null = null, deletedAt: Date | null = null) =>
@@ -132,12 +132,12 @@ async function checkContent(adminId: string, f: Awaited<ReturnType<typeof fixtur
   catalog = await loadYearExams(yearId);
   expect("student catalog sees the 4 published questions", catalog.find((e) => e.id === id)?.questionCount === 4);
 
-  const list = await exams.listExamsAdmin(tableStateFromParams({ q: PREFIX.slice(0, -3) }, EXAM_TABLE));
+  const list = await exams.listExamsAdmin(facultyId, tableStateFromParams({ q: PREFIX.slice(0, -3) }, EXAM_TABLE));
   const row = list.rows.find((r) => r.id === id);
   expect("admin list row counts", row?.published === 4 && row.drafts === 0 && row.deleted === 1 && row.cases === 1);
 
-  const options = await exams.getExamFormOptions();
-  const coverage = await exams.getExamCoverage(options, f.moduleA, current.sourceId, new Date());
+  const options = await exams.getExamFormOptions(facultyId);
+  const coverage = await exams.getExamCoverage(options, f.moduleA, current.kind, new Date());
   const cell = coverage?.grid.rows.find((r) => r.year === 2002)?.cells.find((c) => c.period === "P2");
   expect("coverage grid shows the exam in its cell", cell?.exam?.id === id && cell.exam.published === 4);
 }
@@ -157,12 +157,13 @@ async function cleanup(adminId: string) {
 async function main() {
   const admin = await prisma.user.findFirst({ where: { role: "ADMIN", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
   if (!admin) throw new Error("No seeded admin: run `npm run seed:demo` first");
-  const year = await prisma.studyYear.findUniqueOrThrow({ where: { slug: "3a" }, select: { id: true } });
+  const faculty = await loadDefaultFaculty();
+  const year = await prisma.facultyYear.findFirstOrThrow({ where: { facultyId: faculty.id, studyYear: { slug: "3a" } }, select: { id: true } });
   await cleanup(admin.id); // leftovers of a crashed run
   try {
     const f = await fixture(year.id);
     const { id, current } = await checkCrud(admin.id, f);
-    await checkContent(admin.id, f, id, current, year.id);
+    await checkContent(admin.id, f, id, current, year.id, faculty.id);
   } catch (error) {
     failures++;
     console.error("✘ check crashed:", error);

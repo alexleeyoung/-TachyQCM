@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { showPaymentDetails } from "@/lib/constants/payment";
 import { requireUser } from "@/server/auth";
+import { getDefaultFaculty } from "@/server/faculties";
 import { getSubscriptionPageData } from "@/server/subscriptions";
 
 export const metadata: Metadata = { title: "Abonnement · TachyQCM" };
@@ -28,9 +29,10 @@ export default function SubscriptionPage() {
 
 // Data loading outside the component (the current time is read per request)
 async function loadPage() {
-  const user = await requireUser();
+  // TODO(faculty-2): the faculty comes from the URL
+  const [user, faculty] = await Promise.all([requireUser(), getDefaultFaculty()]);
   const now = new Date();
-  const data = await getSubscriptionPageData(user.id, now);
+  const data = await getSubscriptionPageData(user.id, faculty.id, now);
   return { data, now: now.getTime() };
 }
 

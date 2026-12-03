@@ -12,6 +12,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdow
 import { examAdminLabel } from "@/lib/admin/exams";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { kindLabel } from "@/lib/sessions/filters";
 import type { AdminExamRow } from "@/types/admin-exams";
 
 interface ExamTableProps {
@@ -54,13 +55,9 @@ export function ExamTable({ rows, totalAll, now, onEdit, onDelete }: ExamTablePr
     },
     { key: "year", header: "Année", cell: (e) => <span className="text-muted-foreground">{e.studyYearName}</span> },
     {
-      key: "source",
-      header: "Source",
-      cell: (e) => (
-        <span className="flex items-center gap-2">
-          {e.sourceName} <SourceKindBadge kind={e.sourceKind} />
-        </span>
-      ),
+      key: "kind",
+      header: "Type",
+      cell: (e) => <SourceKindBadge kind={e.kind} />,
     },
     { key: "published", header: "Publiées", numeric: true, cell: (e) => <Count n={e.published} /> },
     { key: "drafts", header: "Brouil.", numeric: true, cell: (e) => <Count n={e.drafts} tone="font-medium text-amber-700 dark:text-amber-400" /> },
@@ -81,8 +78,8 @@ export function ExamTable({ rows, totalAll, now, onEdit, onDelete }: ExamTablePr
       mobileCard={(e) => ({
         title: title(e),
         meta: [
-          <span key="source" className="flex items-center gap-2">
-            {e.sourceName} · {e.studyYearName} {e.isFreeSample && <FreeTag />}
+          <span key="kind" className="flex items-center gap-2">
+            {kindLabel(e.kind)} · {e.studyYearName} {e.isFreeSample && <FreeTag />}
           </span>,
           `${plural(e.published, "publiée")} · ${plural(e.drafts, "brouillon")} · ${e.cases} cas`,
         ],

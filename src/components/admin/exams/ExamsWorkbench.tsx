@@ -60,11 +60,11 @@ export function ExamsWorkbench(props: ExamsWorkbenchProps) {
         <>
           <TableToolbar
             searchLabel="Rechercher un examen"
-            searchPlaceholder="Module, source, année…"
+            searchPlaceholder="Module, type, année…"
             filters={[
               { key: "studyYear", label: "Année d'étude", options: props.page.options.studyYear },
               { key: "module", label: "Module", options: props.page.options.module },
-              { key: "source", label: "Source", options: props.page.options.source },
+              { key: "kind", label: "Type", options: props.page.options.kind },
               { key: "examYear", label: "Année d'examen", options: props.page.options.examYear },
               { key: "period", label: "Période", options: props.page.options.period },
               { key: "content", label: "Contenu", options: props.page.options.content },

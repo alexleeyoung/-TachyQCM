@@ -20,19 +20,19 @@ describe("detectImageType", () => {
 
 describe("receipt form", () => {
   it("accepts a receipt with only the year", () => {
-    const result = receiptFormSchema.safeParse({ studyYearId: "y3" });
-    expect(result.success && result.data).toEqual({ studyYearId: "y3", note: null, paidOn: null });
+    const result = receiptFormSchema.safeParse({ facultyYearId: "y3" });
+    expect(result.success && result.data).toEqual({ facultyYearId: "y3", note: null, paidOn: null });
   });
 
   it("parses the optional fields", () => {
-    const result = receiptFormSchema.safeParse({ studyYearId: "y3", note: " payé à la poste ", paidOn: "2026-12-01" });
+    const result = receiptFormSchema.safeParse({ facultyYearId: "y3", note: " payé à la poste ", paidOn: "2026-12-01" });
     expect(result.success && result.data.note).toBe("payé à la poste");
     expect(result.success && result.data.paidOn?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
   });
 
   it("rejects a bad date and a missing year", () => {
-    expect(receiptFormSchema.safeParse({ studyYearId: "y3", paidOn: "01/12/2026" }).success).toBe(false);
-    expect(receiptFormSchema.safeParse({ studyYearId: "" }).success).toBe(false);
+    expect(receiptFormSchema.safeParse({ facultyYearId: "y3", paidOn: "01/12/2026" }).success).toBe(false);
+    expect(receiptFormSchema.safeParse({ facultyYearId: "" }).success).toBe(false);
   });
 
   it("requires a known rejection reason", () => {
@@ -52,7 +52,7 @@ describe("approveProofWith", () => {
       claimPending: vi.fn(async () => {
         if (!pending) return null;
         pending = false;
-        return { userId: "u1", studyYearId: "y3" };
+        return { userId: "u1", facultyYearId: "y3" };
       }),
       grant: vi.fn(async () => ({ startsAt: now, expiresAt: new Date("2027-12-02T10:00:00Z") })),
       audit: vi.fn(async () => undefined),
@@ -71,7 +71,7 @@ describe("approveProofWith", () => {
 
   it("approves a deleted account's receipt without a subscription", async () => {
     const o = ops();
-    o.claimPending = vi.fn(async () => ({ userId: null, studyYearId: "y3" }));
+    o.claimPending = vi.fn(async () => ({ userId: null, facultyYearId: "y3" }));
     expect(await approveProofWith("p1", "admin", now, o)).toEqual({ ok: true, userId: null, expiresAt: null });
     expect(o.grant).not.toHaveBeenCalled();
   });

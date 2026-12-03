@@ -12,7 +12,7 @@ import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL
 
 import { prisma } from "@/lib/prisma";
 import { MAX_SESSION_EXAMS, createExamSessionSchema, type CreateExamSessionInput } from "@/lib/validations/session";
-import { getAccessibleStudyYearIds } from "@/server/access";
+import { canOpenFacultyYear } from "@/server/access";
 import { getPlayerData } from "@/server/player";
 import { createExamMistakesSession, createExamSession, getExamProgress } from "@/server/sessions";
 // `use cache` only works inside Next: load the catalog uncached here
@@ -71,7 +71,7 @@ async function checkCatalog(yearId: string) {
 
   const real = await prisma.question.groupBy({
     by: ["examId"],
-    where: { status: "PUBLISHED", deletedAt: null, exam: { module: { studyYearId: yearId } } },
+    where: { status: "PUBLISHED", deletedAt: null, exam: { module: { facultyYearId: yearId } } },
     _count: { _all: true },
   });
   const realCounts = new Map(real.map((r) => [r.examId, r._count._all]));
@@ -106,7 +106,7 @@ async function expectedProgress(userId: string, yearId: string): Promise<Map<str
     where: {
       session: { userId },
       answeredAt: { not: null },
-      question: { status: "PUBLISHED", deletedAt: null, exam: { module: { studyYearId: yearId } } },
+      question: { status: "PUBLISHED", deletedAt: null, exam: { module: { facultyYearId: yearId } } },
     },
     select: { questionId: true, isCorrect: true, answeredAt: true, question: { select: { examId: true } } },
   });
@@ -125,7 +125,7 @@ async function expectedProgress(userId: string, yearId: string): Promise<Map<str
   }
 
   const sessions = await prisma.studySession.findMany({
-    where: { userId, studyYearId: yearId, mode: "BY_EXAM", completedAt: null },
+    where: { userId, facultyYearId: yearId, mode: "BY_EXAM", completedAt: null },
     orderBy: { updatedAt: "desc" },
     select: { id: true, exams: { select: { examId: true } } },
   });
@@ -200,15 +200,15 @@ async function checkMistakes(userId: string, yearId: string, catalog: { id: stri
     expect("an exam without wrong answers → nothing created", !none.ok && none.reason === "empty");
   } else console.log("  – every answered exam has a mistake: 'empty' not exercised");
 
-  const otherYearExam = await prisma.exam.findFirstOrThrow({ where: { module: { studyYearId: { not: yearId } } }, select: { id: true } });
+  const otherYearExam = await prisma.exam.findFirstOrThrow({ where: { module: { facultyYearId: { not: yearId } } }, select: { id: true } });
   const refused = await createExamMistakesSession(userId, { yearId, examId: otherYearExam.id });
   expect("an exam of another year is refused", !refused.ok && refused.reason === "exams");
 }
 
 async function main() {
   const demo = await prisma.user.findUniqueOrThrow({ where: { email: DEMO_EMAIL }, select: { id: true } });
-  const year3a = await prisma.studyYear.findUniqueOrThrow({ where: { slug: "3a" }, select: { id: true } });
-  expect("demo@ can open 3ème année", (await getAccessibleStudyYearIds(demo.id)).includes(year3a.id));
+  const year3a = await prisma.facultyYear.findFirstOrThrow({ where: { faculty: { slug: "alger" }, studyYear: { slug: "3a" } }, select: { id: true } });
+  expect("demo@ can open 3ème année", await canOpenFacultyYear(demo.id, year3a.id));
 
   const catalog = await checkCatalog(year3a.id);
   await checkProgress(demo.id, year3a.id);
@@ -264,7 +264,7 @@ async function main() {
   await checkProgress(demo.id, year3a.id);
 
   console.log("Refusals");
-  const otherYearExam = await prisma.exam.findFirstOrThrow({ where: { module: { studyYearId: { not: year3a.id } } }, select: { id: true } });
+  const otherYearExam = await prisma.exam.findFirstOrThrow({ where: { module: { facultyYearId: { not: year3a.id } } }, select: { id: true } });
   const mixed = await createExamSession(demo.id, input(year3a.id, [withCase.id, otherYearExam.id]));
   expect("an exam of another year is refused", !mixed.ok && mixed.reason === "exams");
 
@@ -272,7 +272,7 @@ async function main() {
   expect("an unknown exam is refused", !unknown.ok && unknown.reason === "exams");
 
   const emptyExam = await prisma.exam.findFirst({
-    where: { module: { studyYearId: year3a.id }, questions: { none: { status: "PUBLISHED", deletedAt: null } } },
+    where: { module: { facultyYearId: year3a.id }, questions: { none: { status: "PUBLISHED", deletedAt: null } } },
     select: { id: true },
   });
   if (emptyExam) {
@@ -287,7 +287,7 @@ async function main() {
   const students = await prisma.user.findMany({ where: { role: "USER", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
   let lockedChecked = false;
   for (const s of students) {
-    if ((await getAccessibleStudyYearIds(s.id)).includes(year3a.id)) continue;
+    if (await canOpenFacultyYear(s.id, year3a.id)) continue;
     const locked = await createExamSession(s.id, input(year3a.id, [withCase.id]));
     expect("a year without subscription is refused", !locked.ok && locked.reason === "year");
     lockedChecked = true;

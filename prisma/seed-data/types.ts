@@ -1,6 +1,9 @@
-import type { ExamPeriod } from "../../src/generated/prisma/enums";
+import type { ExamPeriod, SourceKind } from "../../src/generated/prisma/enums";
 
 export type YearSlug = "1a" | "2a" | "3a" | "4a" | "5a" | "6a" | "residanat";
+
+/** Faculties that get demo content (Constantine stays empty: "Bientôt"). */
+export type SeedFaculty = "alger" | "oran";
 
 export type FiveOptions = [string, string, string, string, string];
 
@@ -63,13 +66,15 @@ export interface SeedModuleContent {
 }
 
 export interface SeedExam {
-  source: string;
+  kind: SourceKind;
   year: number;
   period: ExamPeriod;
   freeSample?: boolean;
 }
 
 export interface SeedModule {
+  /** Default: Alger. */
+  faculty?: SeedFaculty;
   year: YearSlug;
   name: string;
   courses: string[];

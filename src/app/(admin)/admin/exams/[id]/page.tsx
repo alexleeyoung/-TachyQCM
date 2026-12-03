@@ -14,6 +14,7 @@ import { examAdminLabel } from "@/lib/admin/exams";
 import { plural } from "@/lib/format";
 import { getExamFormOptions, getExamOutline } from "@/server/admin/exams";
 import { requirePermission } from "@/server/auth";
+import { getDefaultFaculty } from "@/server/faculties";
 
 export const metadata: Metadata = { title: "Examen" };
 
@@ -28,7 +29,9 @@ export default function ExamPage({ params }: PageProps<"/admin/exams/[id]">) {
 async function ExamContent({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("structure.manage");
   const { id } = await params;
-  const [outline, options] = await Promise.all([getExamOutline(id), getExamFormOptions()]);
+  // TODO(faculty-2): the faculty comes from the admin's faculty picker
+  const faculty = await getDefaultFaculty();
+  const [outline, options] = await Promise.all([getExamOutline(id), getExamFormOptions(faculty.id)]);
   if (!outline) notFound();
   const { exam } = outline;
   const label = examAdminLabel(exam);
@@ -39,7 +42,7 @@ async function ExamContent({ params }: { params: Promise<{ id: string }> }) {
       title={label}
       summary={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {exam.sourceName} <SourceKindBadge kind={exam.sourceKind} /> · {exam.studyYearName}
+          <SourceKindBadge kind={exam.kind} /> · {exam.studyYearName}
           {exam.isFreeSample && (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
               · <Gift className="size-3.5" aria-hidden="true" /> Échantillon gratuit

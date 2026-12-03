@@ -4,13 +4,18 @@ import type { QuestionKind } from "@/lib/question-types";
 
 export const QUESTION_KINDS: QuestionKind[] = ["QCM", "QCS", "QROC", "CAS_CLINIQUE"];
 
-export type SourceKind = "EXTERNAT" | "INTERNAT" | "RESIDANAT";
-export const SOURCE_KINDS: SourceKind[] = ["EXTERNAT", "INTERNAT", "RESIDANAT"];
+/** Kind of exam (the city is the exam's faculty). */
+export type SourceKind = "EXTERNAT" | "RESIDANAT";
+export const SOURCE_KINDS: SourceKind[] = ["EXTERNAT", "RESIDANAT"];
 export const SOURCE_KIND_LABELS: Record<SourceKind, string> = {
   EXTERNAT: "Externat",
-  INTERNAT: "Internat",
   RESIDANAT: "Résidanat",
 };
+
+/** Label of an exam kind; unknown values are shown as they are. */
+export function kindLabel(kind: string): string {
+  return SOURCE_KIND_LABELS[kind as SourceKind] ?? kind;
+}
 
 /** Which questions: every one, never answered, latest answer wrong, favorites. */
 export type QuestionPool = "ALL" | "UNSEEN" | "MISTAKES" | "FAVORITES";

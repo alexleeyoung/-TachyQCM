@@ -3,7 +3,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { drawSessionQuestions } from "@/lib/sessions/draw";
 import { buildExamSessionName, buildMistakesSessionName, type ExamProgress } from "@/lib/sessions/exams";
-import type { QuestionFilters, QuestionGroup, SourceKind } from "@/lib/sessions/filters";
+import type { QuestionFilters, QuestionGroup } from "@/lib/sessions/filters";
 import { MASTERY_MIN_ANSWERS, hotCourseIds, type CourseExamCount } from "@/lib/sessions/insights";
 import { buildSessionName, dedupeName } from "@/lib/sessions/naming";
 import type {
@@ -12,7 +12,7 @@ import type {
   ExamMistakesInput,
   QuestionFiltersInput,
 } from "@/lib/validations/session";
-import { getAccessibleStudyYearIds } from "@/server/access";
+import { canOpenFacultyYear } from "@/server/access";
 import {
   countSelectedQuestions,
   listExamMistakeQuestionIds,
@@ -23,6 +23,9 @@ import {
 import { getYearCourseExamCounts, getYearModules } from "@/server/structure";
 import type { ShellModule, ShellYear } from "@/types/dashboard";
 import type { BuilderData, BuilderModule, BuilderSetup } from "@/types/session";
+
+// `yearId` is a FacultyYear id everywhere in this file.
+// TODO(faculty-3): also check that the year belongs to the faculty of the URL.
 
 type LoadModules = (yearId: string) => Promise<ShellModule[]>;
 type LoadExamCounts = (yearId: string) => Promise<CourseExamCount[]>;
@@ -48,7 +51,7 @@ async function getQuestionGroups(userId: string, yearId: string): Promise<Questi
     SELECT q.course_id AS "courseId",
            CASE WHEN q.clinical_case_id IS NOT NULL THEN 'CAS_CLINIQUE' ELSE q.question_type::text END AS "kind",
            e.exam_year AS "examYear",
-           src.kind::text AS "sourceKind",
+           e.kind::text AS "sourceKind",
            (l.question_id IS NOT NULL) AS "seen",
            COALESCE(l.is_correct = false, false) AS "wrong",
            (f.question_id IS NOT NULL) AS "favorite",
@@ -57,16 +60,15 @@ async function getQuestionGroups(userId: string, yearId: string): Promise<Questi
     JOIN courses c ON c.id = q.course_id
     JOIN modules m ON m.id = c.module_id
     JOIN exams e ON e.id = q.exam_id
-    JOIN sources src ON src.id = e.source_id
     LEFT JOIN latest l ON l.question_id = q.id
     LEFT JOIN favorites f ON f.question_id = q.id AND f.user_id = ${userId}
-    WHERE m.study_year_id = ${yearId} AND q.status = 'PUBLISHED' AND q.deleted_at IS NULL
+    WHERE m.faculty_year_id = ${yearId} AND q.status = 'PUBLISHED' AND q.deleted_at IS NULL
     GROUP BY 1, 2, 3, 4, 5, 6, 7`;
 }
 
 async function getCourseMastery(userId: string, yearId: string) {
   const stats = await prisma.userCourseStat.findMany({
-    where: { userId, answeredCount: { gte: MASTERY_MIN_ANSWERS }, course: { module: { studyYearId: yearId } } },
+    where: { userId, answeredCount: { gte: MASTERY_MIN_ANSWERS }, course: { module: { facultyYearId: yearId } } },
     select: { courseId: true, answeredCount: true, correctCount: true },
   });
   return new Map(
@@ -77,17 +79,17 @@ async function getCourseMastery(userId: string, yearId: string) {
 /** Setup of the student's latest BY_QCM session of the year. */
 async function getLastSetup(userId: string, yearId: string): Promise<BuilderSetup | null> {
   const last = await prisma.studySession.findFirst({
-    where: { userId, studyYearId: yearId, mode: "BY_QCM" },
+    where: { userId, facultyYearId: yearId, mode: "BY_QCM" },
     orderBy: { createdAt: "desc" },
     select: {
       typeFilters: true,
+      kindFilters: true,
       examYearFrom: true,
       examYearTo: true,
       shuffle: true,
       timing: true,
       timeLimitMinutes: true,
       courses: { select: { courseId: true } },
-      sources: { select: { source: { select: { kind: true } } } },
     },
   });
   if (!last || last.courses.length === 0) return null;
@@ -96,7 +98,7 @@ async function getLastSetup(userId: string, yearId: string): Promise<BuilderSetu
     types: last.typeFilters,
     yearFrom: last.examYearFrom,
     yearTo: last.examYearTo,
-    sourceKinds: [...new Set(last.sources.map((s) => s.source.kind))],
+    sourceKinds: last.kindFilters,
     shuffle: last.shuffle,
     timing: last.timing,
     timeLimitMinutes: last.timeLimitMinutes,
@@ -137,11 +139,10 @@ export type FilterCheck = { ok: true; filters: QuestionFilters } | { ok: false; 
 
 /** Never trust ids from the client: the year must be accessible and every course must belong to it. */
 async function checkFilters(userId: string, input: QuestionFiltersInput): Promise<FilterCheck> {
-  const accessible = await getAccessibleStudyYearIds(userId);
-  if (!accessible.includes(input.yearId)) return { ok: false, reason: "year" };
+  if (!(await canOpenFacultyYear(userId, input.yearId))) return { ok: false, reason: "year" };
 
   const found = await prisma.course.count({
-    where: { id: { in: input.courseIds }, module: { studyYearId: input.yearId } },
+    where: { id: { in: input.courseIds }, module: { facultyYearId: input.yearId } },
   });
   if (found !== input.courseIds.length) return { ok: false, reason: "courses" };
 
@@ -182,12 +183,6 @@ async function uniqueName(userId: string, base: string): Promise<string> {
   return dedupeName(base, existing.map((s) => s.name));
 }
 
-async function sourceIdsOf(kinds: SourceKind[]): Promise<string[]> {
-  if (kinds.length === 0) return [];
-  const sources = await prisma.source.findMany({ where: { kind: { in: kinds } }, select: { id: true } });
-  return sources.map((s) => s.id);
-}
-
 /**
  * Business Rule 4: checks, count first (0 → nothing created), then the session,
  * its filters and every SessionQuestion in one transaction.
@@ -197,7 +192,7 @@ export async function createQcmSession(userId: string, input: CreateQcmSessionIn
   if (!check.ok) return check;
   const { filters } = check;
 
-  const [name, sourceIds] = await Promise.all([sessionName(userId, input, filters), sourceIdsOf(filters.sourceKinds)]);
+  const name = await sessionName(userId, input, filters);
 
   return prisma.$transaction(
     async (tx): Promise<CreateOutcome> => {
@@ -212,7 +207,7 @@ export async function createQcmSession(userId: string, input: CreateQcmSessionIn
       const session = await tx.studySession.create({
         data: {
           userId,
-          studyYearId: input.filters.yearId,
+          facultyYearId: input.filters.yearId,
           name,
           mode: "BY_QCM",
           timing: input.timing,
@@ -220,10 +215,10 @@ export async function createQcmSession(userId: string, input: CreateQcmSessionIn
           examYearFrom: filters.yearFrom,
           examYearTo: filters.yearTo,
           typeFilters: filters.types,
+          kindFilters: filters.sourceKinds,
           shuffle: input.shuffle,
           questionsCount: questionIds.length,
           courses: { createMany: { data: filters.courseIds.map((courseId) => ({ courseId })) } },
-          sources: { createMany: { data: sourceIds.map((sourceId) => ({ sourceId })) } },
         },
         select: { id: true },
       });
@@ -245,14 +240,14 @@ export type CreateExamOutcome = { ok: true; sessionId: string } | { ok: false; r
 /** The exams, in the given order, when every one of them belongs to this year; else null. */
 async function findYearExams(yearId: string, examIds: string[]) {
   const found = await prisma.exam.findMany({
-    where: { id: { in: examIds }, module: { studyYearId: yearId } },
+    where: { id: { in: examIds }, module: { facultyYearId: yearId } },
     select: {
       id: true,
       moduleId: true,
+      kind: true,
       examYear: true,
       period: true,
       module: { select: { name: true } },
-      source: { select: { name: true } },
     },
   });
   if (found.length !== examIds.length) return null;
@@ -275,7 +270,7 @@ async function insertExamSession(userId: string, rows: ExamSessionRows): Promise
   const session = await prisma.studySession.create({
     data: {
       userId,
-      studyYearId: rows.yearId,
+      facultyYearId: rows.yearId,
       name: await uniqueName(userId, rows.name),
       mode: "BY_EXAM",
       timing: rows.timing,
@@ -298,8 +293,7 @@ async function insertExamSession(userId: string, rows: ExamSessionRows): Promise
  * SessionQuestion rows in one nested write (all or nothing).
  */
 export async function createExamSession(userId: string, input: CreateExamSessionInput): Promise<CreateExamOutcome> {
-  const accessible = await getAccessibleStudyYearIds(userId);
-  if (!accessible.includes(input.yearId)) return { ok: false, reason: "year" };
+  if (!(await canOpenFacultyYear(userId, input.yearId))) return { ok: false, reason: "year" };
 
   const exams = await findYearExams(input.yearId, input.examIds);
   if (!exams) return { ok: false, reason: "exams" };
@@ -326,8 +320,7 @@ export async function createExamSession(userId: string, input: CreateExamSession
  * is wrong, clinical cases whole, in the exam's order. Practice mode.
  */
 export async function createExamMistakesSession(userId: string, input: ExamMistakesInput): Promise<CreateExamOutcome> {
-  const accessible = await getAccessibleStudyYearIds(userId);
-  if (!accessible.includes(input.yearId)) return { ok: false, reason: "year" };
+  if (!(await canOpenFacultyYear(userId, input.yearId))) return { ok: false, reason: "year" };
 
   const exams = await findYearExams(input.yearId, [input.examId]);
   if (!exams) return { ok: false, reason: "exams" };
@@ -370,7 +363,7 @@ export async function getExamProgress(userId: string, yearId: string): Promise<E
       JOIN exams e ON e.id = q.exam_id
       JOIN modules m ON m.id = e.module_id
       WHERE s.user_id = ${userId} AND sq.answered_at IS NOT NULL
-        AND m.study_year_id = ${yearId} AND q.status = 'PUBLISHED' AND q.deleted_at IS NULL
+        AND m.faculty_year_id = ${yearId} AND q.status = 'PUBLISHED' AND q.deleted_at IS NULL
       ORDER BY sq.question_id, sq.answered_at DESC
     ),
     answers AS (
@@ -385,7 +378,7 @@ export async function getExamProgress(userId: string, yearId: string): Promise<E
       SELECT s.id, s.completed_at, s.updated_at, MIN(se.exam_id) AS exam_id
       FROM study_sessions s
       JOIN session_exams se ON se.session_id = s.id
-      WHERE s.user_id = ${userId} AND s.study_year_id = ${yearId} AND s.mode = 'BY_EXAM'
+      WHERE s.user_id = ${userId} AND s.faculty_year_id = ${yearId} AND s.mode = 'BY_EXAM'
       GROUP BY s.id
       HAVING COUNT(*) = 1
     ),

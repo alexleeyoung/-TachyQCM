@@ -9,13 +9,11 @@ export interface AdminExamRow {
   id: string;
   moduleId: string;
   moduleName: string;
-  studyYearId: string;
+  facultyYearId: string;
   studyYearName: string;
   studyYearSlug: string;
   studyYearOrder: number;
-  sourceId: string;
-  sourceName: string;
-  sourceKind: SourceKind;
+  kind: SourceKind;
   examYear: number;
   period: ExamPeriod;
   isFreeSample: boolean;
@@ -48,18 +46,17 @@ export interface AdminExamPage {
   options: {
     studyYear: FacetOption[];
     module: FacetOption[];
-    source: FacetOption[];
+    kind: FacetOption[];
     examYear: FacetOption[];
     period: FacetOption[];
     content: FacetOption[];
   };
 }
 
-/** What the create / edit form chooses from. */
+/** What the create / edit form chooses from (one faculty's years; `id` = FacultyYear id). */
 export interface ExamFormOptions {
   years: { id: string; name: string; slug: string }[];
-  modules: { id: string; name: string; studyYearId: string }[];
-  sources: { id: string; name: string; kind: SourceKind }[];
+  modules: { id: string; name: string; facultyYearId: string }[];
 }
 
 export interface CoverageCell {
@@ -73,10 +70,10 @@ export interface CoverageGrid {
 }
 
 export interface ExamCoverage {
-  module: { id: string; name: string; studyYearId: string; studyYearName: string };
-  /** Sources that have exams in this module first, then the others. */
-  sources: { id: string; name: string; examsCount: number }[];
-  sourceId: string | null;
+  module: { id: string; name: string; facultyYearId: string; studyYearName: string };
+  /** Every exam kind with its number of exams in this module. */
+  kinds: { kind: SourceKind; examsCount: number }[];
+  kind: SourceKind;
   grid: CoverageGrid;
 }
 

@@ -1,10 +1,10 @@
 import { addMinutes, subDays } from "date-fns";
 
-import type { ExamPeriod, Prisma, QuestionType } from "../../src/generated/prisma/client";
+import type { ExamPeriod, Prisma, QuestionType, SourceKind } from "../../src/generated/prisma/client";
 import { QUESTIONS } from "../seed-data/questions";
 import { STRUCTURE } from "../seed-data/structure";
 import type { SeedCaseQuestion, SeedClinicalCase, SeedModule, SeedQuestion, YearSlug } from "../seed-data/types";
-import type { SeedContext } from "./context";
+import { facultyYearId, type SeedContext } from "./context";
 import type { NamedKey } from "./people";
 import { faker, newId } from "./random";
 
@@ -12,9 +12,10 @@ const LABELS = ["A", "B", "C", "D", "E"];
 
 export interface BuiltExam {
   id: string;
+  /** Module key: its name in Alger, "Oran · name" in Oran (see moduleKey). */
   moduleName: string;
   year: YearSlug;
-  sourceId: string;
+  kind: SourceKind;
   examYear: number;
   period: ExamPeriod;
   /** Index in the module's exam list (0–3). */
@@ -25,6 +26,7 @@ export interface BuiltExam {
 
 export interface BuiltQuestion {
   id: string;
+  /** Module key (see moduleKey). */
   moduleName: string;
   year: YearSlug;
   examId: string;
@@ -71,6 +73,11 @@ function buildOptions(q: Choice) {
   return order.map((written, pos) => ({ label: LABELS[pos], text: q.options[written], isCorrect: correctIdx.includes(written) }));
 }
 
+/** Alger modules keep their name as key; other faculties' are prefixed so lookups by name stay on Alger. */
+export function moduleKey(m: Pick<SeedModule, "faculty" | "name">): string {
+  return !m.faculty || m.faculty === "alger" ? m.name : `Oran · ${m.name}`;
+}
+
 class ContentBuilder {
   c: Content = {
     exams: [], examById: new Map(), questions: [], courseIds: new Map(), moduleCourseIds: new Map(),
@@ -86,14 +93,15 @@ class ContentBuilder {
 
   addModule(m: SeedModule) {
     const moduleId = newId();
-    this.c.modules.push({ id: moduleId, studyYearId: this.ctx.yearIds[m.year], name: m.name, sortOrder: this.c.modules.length });
+    const key = moduleKey(m);
+    this.c.modules.push({ id: moduleId, facultyYearId: facultyYearId(this.ctx, m.year, m.faculty), name: m.name, sortOrder: this.c.modules.length });
     const ids = m.courses.map((name, i) => {
       const id = newId();
       this.c.courses.push({ id, moduleId, name, sortOrder: i });
-      this.c.courseIds.set(`${m.name}|${name}`, id);
+      this.c.courseIds.set(`${key}|${name}`, id);
       return id;
     });
-    this.c.moduleCourseIds.set(m.name, ids);
+    this.c.moduleCourseIds.set(key, ids);
     if (m.exams.length > 0) this.addExams(m, moduleId);
   }
 
@@ -102,24 +110,23 @@ class ContentBuilder {
     if (!content) throw new Error(`No questions for module ${m.name}`);
 
     const exams = m.exams.map((e, index) => {
-      const sourceId = this.ctx.sourceIds.get(e.source);
-      if (!sourceId) throw new Error(`Unknown source ${e.source}`);
       const exam: BuiltExam = {
-        id: newId(), moduleName: m.name, year: m.year, sourceId, examYear: e.year, period: e.period, index, order: this.examOrder++,
+        id: newId(), moduleName: moduleKey(m), year: m.year, kind: e.kind, examYear: e.year, period: e.period, index, order: this.examOrder++,
       };
       this.c.exams.push(exam);
       this.c.examById.set(exam.id, exam);
       this.c.examRows.push({
-        id: exam.id, moduleId, sourceId, examYear: e.year, period: e.period,
+        id: exam.id, moduleId, kind: e.kind, examYear: e.year, period: e.period,
         isFreeSample: e.freeSample ?? false, createdAt: subDays(this.ctx.now, 400 - exam.order * 5),
       });
       return exam;
     });
 
-    // Standalone questions spread round-robin, clinical cases at the end of their exam
+    // Standalone questions spread round-robin, clinical cases at the end of their exam.
+    // Oran modules reuse Alger's content with fewer exams, so exam indexes wrap.
     const items: (SeedQuestion | SeedClinicalCase)[][] = exams.map(() => []);
-    content.questions.forEach((q, i) => items[q.exam ?? i % exams.length].push(q));
-    content.cases.forEach((cc) => items[cc.exam].push(cc));
+    content.questions.forEach((q, i) => items[(q.exam ?? i) % exams.length].push(q));
+    content.cases.forEach((cc) => items[cc.exam % exams.length].push(cc));
     exams.forEach((exam, e) => items[e].forEach((item, slot) => this.addItem(m, exam, item, slot + 1)));
   }
 
@@ -140,7 +147,7 @@ class ContentBuilder {
     sortKey: [number, number, number],
     clinicalCaseId: string | null,
   ) {
-    const courseId = this.c.courseIds.get(`${m.name}|${q.course}`);
+    const courseId = this.c.courseIds.get(`${moduleKey(m)}|${q.course}`);
     if (!courseId) throw new Error(`Unknown course "${q.course}" in ${m.name}`);
 
     const draft = "draft" in q && q.draft === true;
@@ -152,7 +159,7 @@ class ContentBuilder {
     const id = newId();
 
     const built: BuiltQuestion = {
-      id, moduleName: m.name, year: m.year, examId: exam.id, courseId, courseName: q.course, clinicalCaseId,
+      id, moduleName: moduleKey(m), year: m.year, examId: exam.id, courseId, courseName: q.course, clinicalCaseId,
       type: q.type, status: draft ? "DRAFT" : "PUBLISHED", deletedAt, statement: q.statement, explanation: q.explanation,
       answerText: q.type === "QROC" ? q.answer : null, options: options.map(({ label, isCorrect }) => ({ label, isCorrect })),
       createdById, sortKey,
@@ -171,7 +178,22 @@ class ContentBuilder {
 export function buildContent(ctx: SeedContext, staff: Record<NamedKey, string>): Content {
   const builder = new ContentBuilder(ctx, staff);
   STRUCTURE.forEach((m) => builder.addModule(m));
+  setPublishedAt(builder.c, ctx);
   return builder.c;
+}
+
+/**
+ * `publishedAt` = creation date for exams with published questions (like the
+ * migration), except Alger's newest Cardiologie exam: published 2 days ago, so
+ * demo@ (last visit 5 days ago) has something new.
+ */
+function setPublishedAt(c: Content, ctx: SeedContext) {
+  const published = new Set(c.questions.filter((q) => q.status === "PUBLISHED").map((q) => q.examId));
+  const fresh = c.exams.find((e) => e.moduleName === "Cardiologie" && e.index === 3);
+  for (const row of c.examRows) {
+    if (!published.has(row.id!)) continue;
+    row.publishedAt = row.id === fresh?.id ? subDays(ctx.now, 2) : row.createdAt;
+  }
 }
 
 /** Finds a seeded question by module and statement prefix (throws if missing). */

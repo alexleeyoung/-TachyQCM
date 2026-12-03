@@ -10,7 +10,7 @@ import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL
 import { prisma } from "@/lib/prisma";
 import { computeFacets, EMPTY_FILTERS, type QuestionFilters } from "@/lib/sessions/filters";
 import type { CreateQcmSessionInput } from "@/lib/validations/session";
-import { getAccessibleStudyYearIds } from "@/server/access";
+import { canOpenFacultyYear } from "@/server/access";
 import { countSelectedQuestions } from "@/server/session-questions";
 import { createQcmSession, getBuilderData, previewQcmSession } from "@/server/sessions";
 // `use cache` only works inside Next: load the structure uncached here
@@ -69,21 +69,24 @@ async function casesAreWhole(sessionId: string): Promise<boolean> {
 
 async function main() {
   const demo = await prisma.user.findUniqueOrThrow({ where: { email: DEMO_EMAIL }, select: { id: true } });
-  const year3a = await prisma.studyYear.findUniqueOrThrow({ where: { slug: "3a" }, select: { id: true, slug: true, name: true } });
-  const accessible = await getAccessibleStudyYearIds(demo.id);
-  expect("demo@ can open 3ème année", accessible.includes(year3a.id));
+  const fy3a = await prisma.facultyYear.findFirstOrThrow({
+    where: { faculty: { slug: "alger" }, studyYear: { slug: "3a" } },
+    select: { id: true, studyYear: { select: { slug: true, name: true } } },
+  });
+  const year3a = { id: fy3a.id, slug: fy3a.studyYear.slug, name: fy3a.studyYear.name };
+  expect("demo@ can open 3ème année", await canOpenFacultyYear(demo.id, year3a.id));
 
   console.log("Builder data");
   const data = await getBuilderData(demo.id, year3a, loadYearModules, loadYearCourseExamCounts);
   const published = await prisma.question.count({
-    where: { status: "PUBLISHED", deletedAt: null, course: { module: { studyYearId: year3a.id } } },
+    where: { status: "PUBLISHED", deletedAt: null, course: { module: { facultyYearId: year3a.id } } },
   });
   const groupTotal = data.groups.reduce((n, g) => n + g.count, 0);
   expect("groups cover every published question of the year", groupTotal === published, `${groupTotal} vs ${published}`);
   expect("some courses are 'souvent tombé'", data.modules.some((m) => m.courses.some((c) => c.hot)));
   expect("mastery present for demo@ weak courses", data.modules.some((m) => m.courses.some((c) => c.mastery !== null)));
   expect("demo@ has mistakes for the quick start", data.groups.some((g) => g.wrong));
-  expect("an Internat source exists in 3A", data.groups.some((g) => g.sourceKind === "INTERNAT"));
+  expect("a Résidanat exam exists in 3A", data.groups.some((g) => g.sourceKind === "RESIDANAT"));
 
   const cardio = data.modules.find((m) => m.name === "Cardiologie");
   const pneumo = data.modules.find((m) => m.name === "Pneumologie");
@@ -96,7 +99,7 @@ async function main() {
     ["Cardiologie, everything", { courseIds: cardioIds }],
     ["whole year, Cas clinique only", { courseIds: allIds, types: ["CAS_CLINIQUE"] }],
     ["whole year, QCM + QCS, 2023–2024", { courseIds: allIds, types: ["QCM", "QCS"], yearFrom: 2023, yearTo: 2024 }],
-    ["whole year, Internat only", { courseIds: allIds, sourceKinds: ["INTERNAT"] }],
+    ["whole year, Résidanat only", { courseIds: allIds, sourceKinds: ["RESIDANAT"] }],
     ["whole year, Mes erreurs", { courseIds: allIds, pool: "MISTAKES" }],
     ["whole year, Jamais vues", { courseIds: allIds, pool: "UNSEEN" }],
   ];
@@ -129,11 +132,11 @@ async function main() {
     expect("limited + shuffled: cases still whole", await casesAreWhole(limited.sessionId));
   } else expect("limited session created", false, limited.reason);
 
-  const internat = await create(demo.id, input(year3a.id, { courseIds: allIds, sourceKinds: ["INTERNAT"] }, { name: "Check – sources" }));
-  if (internat.ok) {
-    const sources = await prisma.sessionSource.findMany({ where: { sessionId: internat.sessionId }, select: { source: { select: { kind: true } } } });
-    expect("source kinds stored as SessionSource rows", sources.length > 0 && sources.every((s) => s.source.kind === "INTERNAT"));
-  }
+  const residanat = await create(demo.id, input(year3a.id, { courseIds: allIds, sourceKinds: ["RESIDANAT"] }, { name: "Check – kinds" }));
+  if (residanat.ok) {
+    const s = await prisma.studySession.findUniqueOrThrow({ where: { id: residanat.sessionId }, select: { kindFilters: true } });
+    expect("kinds stored on the session", s.kindFilters.join() === "RESIDANAT", s.kindFilters.join());
+  } else expect("Résidanat session created", false, residanat.reason);
 
   console.log("Names");
   const again = await create(demo.id, input(year3a.id, { courseIds: cardioIds }, { name: "Check – Cardiologie, everything" }));
@@ -146,15 +149,14 @@ async function main() {
   const empty = await createQcmSession(demo.id, input(year3a.id, { courseIds: cardioIds, yearFrom: 2099, yearTo: 2099 }));
   expect("0 matches → nothing created", !empty.ok && empty.reason === "empty");
 
-  const otherYear = await prisma.course.findFirstOrThrow({ where: { module: { studyYearId: { not: year3a.id } } }, select: { id: true } });
+  const otherYear = await prisma.course.findFirstOrThrow({ where: { module: { facultyYearId: { not: year3a.id } } }, select: { id: true } });
   const mixed = await previewQcmSession(demo.id, { yearId: year3a.id, ...EMPTY_FILTERS, courseIds: [cardioIds[0], otherYear.id] });
   expect("a course of another year is refused", !mixed.ok && mixed.reason === "courses");
 
   const students = await prisma.user.findMany({ where: { role: "USER", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
   let lockedChecked = false;
   for (const s of students) {
-    const ids = await getAccessibleStudyYearIds(s.id);
-    if (ids.includes(year3a.id)) continue;
+    if (await canOpenFacultyYear(s.id, year3a.id)) continue;
     const locked = await previewQcmSession(s.id, { yearId: year3a.id, ...EMPTY_FILTERS, courseIds: cardioIds });
     expect("a year without subscription is refused", !locked.ok && locked.reason === "year");
     lockedChecked = true;

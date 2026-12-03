@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { MIN_EXAM_YEAR } from "@/lib/admin/exams";
 import { PERIOD_ORDER, type ExamPeriod } from "@/lib/sessions/exams";
+import { SOURCE_KINDS, type SourceKind } from "@/lib/sessions/filters";
 
 const id = z.string().trim().min(1).max(40);
 
@@ -12,10 +13,10 @@ const examYear = z.coerce
   // Checked at parse time: next year's exams can be typed in December
   .refine((y) => y <= new Date().getFullYear() + 1, { error: "Année trop lointaine." });
 
-/** What identifies an exam: one per module, source, year and period. */
+/** What identifies an exam: one per module, kind, year and period. */
 export const examKeySchema = z.object({
   moduleId: z.string().trim().min(1, "Choisis un module.").max(40),
-  sourceId: z.string().trim().min(1, "Choisis une source.").max(40),
+  kind: z.enum(SOURCE_KINDS as [SourceKind, ...SourceKind[]], { error: "Choisis un type d'examen." }),
   examYear,
   period: z.enum(PERIOD_ORDER as [ExamPeriod, ...ExamPeriod[]], { error: "Choisis une période." }),
 });

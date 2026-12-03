@@ -108,12 +108,12 @@ describe("exam builder: filters", () => {
   it("a one-tap fix removes one filter, or the search", () => {
     const base = run([
       { type: "toggleFilter", toggle: { key: "periods", value: "P2" } },
-      { type: "toggleFilter", toggle: { key: "sourceKinds", value: "INTERNAT" } },
+      { type: "toggleFilter", toggle: { key: "sourceKinds", value: "RESIDANAT" } },
       { type: "query", query: "oran" },
     ]);
     const noPeriod = run([{ type: "relax", key: "periods" }], base);
     expect(noPeriod.filters.periods).toEqual([]);
-    expect(noPeriod.filters.sourceKinds).toEqual(["INTERNAT"]);
+    expect(noPeriod.filters.sourceKinds).toEqual(["RESIDANAT"]);
     expect(noPeriod.query).toBe("oran");
     expect(run([{ type: "relax", key: "search" }], base).query).toBe("");
   });

@@ -19,14 +19,16 @@ import type { ShellModule } from "@/types/dashboard";
  */
 export const STRUCTURE_CACHE_TAG = "structure";
 
-/** Modules of one year with their courses and published-question counts (no cache). */
+// `yearId` is a FacultyYear id everywhere in this file.
+
+/** Modules of one faculty year with their courses and published-question counts (no cache). */
 export async function loadYearModules(yearId: string): Promise<ShellModule[]> {
   const modules = await prisma.module.findMany({
-    where: { studyYearId: yearId },
+    where: { facultyYearId: yearId },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: {
       id: true,
-      studyYearId: true,
+      facultyYearId: true,
       name: true,
       courses: {
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -62,16 +64,14 @@ export async function loadYearCourseExamCounts(yearId: string): Promise<CourseEx
     FROM questions q
     JOIN courses c ON c.id = q.course_id
     JOIN modules m ON m.id = c.module_id
-    WHERE m.study_year_id = ${yearId} AND q.status = 'PUBLISHED' AND q.deleted_at IS NULL
+    WHERE m.faculty_year_id = ${yearId} AND q.status = 'PUBLISHED' AND q.deleted_at IS NULL
     GROUP BY q.course_id`;
 }
 
 interface CatalogExamRow {
   id: string;
   moduleId: string;
-  sourceId: string;
-  sourceName: string;
-  sourceKind: SourceKind;
+  kind: SourceKind;
   examYear: number;
   period: ExamPeriod;
   createdAt: Date;
@@ -86,15 +86,13 @@ interface CatalogExamRow {
 
 /**
  * Exams of the year that have at least one published question, with their
- * counts (no cache). Newest first, then P1 … P6, Rattrapage, Synthèse, then source.
+ * counts (no cache). Newest first, then P1 … P6, Rattrapage, Synthèse, then kind.
  */
 export async function loadYearExams(yearId: string): Promise<CatalogExam[]> {
   const rows = await prisma.$queryRaw<CatalogExamRow[]>`
     SELECT e.id,
            e.module_id AS "moduleId",
-           src.id AS "sourceId",
-           src.name AS "sourceName",
-           src.kind::text AS "sourceKind",
+           e.kind::text AS "kind",
            e.exam_year AS "examYear",
            e.period::text AS "period",
            e.created_at AS "createdAt",
@@ -107,16 +105,15 @@ export async function loadYearExams(yearId: string): Promise<CatalogExam[]> {
            array_agg(DISTINCT q.course_id) AS "courseIds"
     FROM exams e
     JOIN modules m ON m.id = e.module_id
-    JOIN sources src ON src.id = e.source_id
     JOIN questions q ON q.exam_id = e.id AND q.status = 'PUBLISHED' AND q.deleted_at IS NULL
-    WHERE m.study_year_id = ${yearId}
-    GROUP BY e.id, src.id
-    ORDER BY e.exam_year DESC, array_position(${PERIOD_ORDER}::text[], e.period::text), src.sort_order, src.name`;
+    WHERE m.faculty_year_id = ${yearId}
+    GROUP BY e.id
+    ORDER BY e.exam_year DESC, array_position(${PERIOD_ORDER}::text[], e.period::text), e.kind`;
 
   return rows.map((r) => ({
     id: r.id,
     moduleId: r.moduleId,
-    source: { id: r.sourceId, name: r.sourceName, kind: r.sourceKind },
+    kind: r.kind,
     examYear: r.examYear,
     period: r.period,
     createdAt: r.createdAt.toISOString(),

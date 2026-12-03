@@ -19,7 +19,7 @@ import { MODULE_ICON_CLASSES } from "@/lib/navigation";
 export function SidebarModules() {
   const { year } = useSelectedYear();
   const { modules } = useShellData();
-  const yearModules = modules.filter((m) => m.studyYearId === year?.id);
+  const yearModules = modules.filter((m) => m.facultyYearId === year?.id);
 
   return (
     <SidebarGroup className="min-h-0 flex-1 group-data-[collapsible=icon]:hidden">

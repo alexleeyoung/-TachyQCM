@@ -1,6 +1,4 @@
-import type { PageWindow } from "@/lib/admin/table-url";
-import type { SourceKind } from "@/lib/sessions/filters";
-
+/** A level with one faculty's price and visibility (`id` = StudyYear id). */
 export interface AdminStudyYear {
   id: string;
   name: string;
@@ -14,14 +12,7 @@ export interface AdminStudyYear {
   activeSubscribers: number;
 }
 
-export interface AdminSource {
-  id: string;
-  name: string;
-  kind: SourceKind;
-  sortOrder: number;
-  examsCount: number;
-}
-
+/** A faculty year in the modules editor (`id` = FacultyYear id). */
 export interface AdminYearChip {
   id: string;
   name: string;
@@ -62,12 +53,4 @@ export interface AdminYearTree {
   modules: AdminModule[];
   /** Every course of the year, in display order within each module. */
   courses: AdminCourse[];
-}
-
-export interface AdminSourcePage {
-  rows: AdminSource[];
-  total: number;
-  /** Sources per kind, whatever the filters (counts of the kind filter). */
-  kindCounts: Record<SourceKind, number>;
-  window: PageWindow;
 }

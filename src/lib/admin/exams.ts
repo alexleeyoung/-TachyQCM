@@ -3,7 +3,8 @@
 
 import { pageWindow, type TableConfig, type TableState } from "@/lib/admin/table-url";
 import { normalizeSearch, searchTerms } from "@/lib/sessions/exam-filters";
-import { comparePeriods, PERIOD_ORDER, periodLabel, type ExamPeriod } from "@/lib/sessions/exams";
+import { compareKinds, comparePeriods, PERIOD_ORDER, periodLabel, type ExamPeriod } from "@/lib/sessions/exams";
+import { kindLabel, SOURCE_KINDS, type SourceKind } from "@/lib/sessions/filters";
 import { first, oneOf, type Params } from "@/lib/sessions/url";
 import type { AdminExamPage, AdminExamRow, CoverageGrid, FacetOption } from "@/types/admin-exams";
 
@@ -44,7 +45,7 @@ export function examContent(exam: Pick<AdminExamRow, "published" | "drafts">): E
 
 export const EXAM_SORTS = ["recent", "module", "year", "fewest"] as const;
 export type ExamSort = (typeof EXAM_SORTS)[number];
-export const EXAM_FILTERS = ["studyYear", "module", "source", "examYear", "period", "content"] as const;
+export const EXAM_FILTERS = ["studyYear", "module", "kind", "examYear", "period", "content"] as const;
 export type ExamFilter = (typeof EXAM_FILTERS)[number];
 
 export const EXAM_SORT_LABELS: Record<ExamSort, string> = {
@@ -57,7 +58,7 @@ export const EXAM_SORT_LABELS: Record<ExamSort, string> = {
 export const EXAM_TABLE: TableConfig<ExamSort, ExamFilter> = {
   sorts: EXAM_SORTS,
   defaultSort: "recent",
-  filters: { studyYear: null, module: null, source: null, examYear: null, period: PERIOD_ORDER, content: EXAM_CONTENTS },
+  filters: { studyYear: null, module: null, kind: SOURCE_KINDS, examYear: null, period: PERIOD_ORDER, content: EXAM_CONTENTS },
 };
 
 export type ExamTableState = TableState<ExamSort, ExamFilter>;
@@ -71,18 +72,18 @@ export function examsViewFromParams(params: Params): ExamsView {
 
 function searchText(row: AdminExamRow): string {
   return normalizeSearch(
-    [row.moduleName, row.sourceName, row.examYear, row.studyYearName, row.studyYearSlug, periodLabel(row.period)].join(" "),
+    [row.moduleName, kindLabel(row.kind), row.examYear, row.studyYearName, row.studyYearSlug, periodLabel(row.period)].join(" "),
   );
 }
 
 function filterValue(row: AdminExamRow, key: ExamFilter): string {
   switch (key) {
     case "studyYear":
-      return row.studyYearId;
+      return row.facultyYearId;
     case "module":
       return row.moduleId;
-    case "source":
-      return row.sourceId;
+    case "kind":
+      return row.kind;
     case "examYear":
       return String(row.examYear);
     case "period":
@@ -103,7 +104,7 @@ function compareRecent(a: AdminExamRow, b: AdminExamRow): number {
 }
 
 function compareExamYear(a: AdminExamRow, b: AdminExamRow): number {
-  return b.examYear - a.examYear || comparePeriods(a.period, b.period) || a.sourceName.localeCompare(b.sourceName, "fr");
+  return b.examYear - a.examYear || comparePeriods(a.period, b.period) || compareKinds(a.kind, b.kind);
 }
 
 const SORTERS: Record<ExamSort, (a: AdminExamRow, b: AdminExamRow) => number> = {
@@ -150,7 +151,7 @@ export function queryExams(all: AdminExamRow[], state: ExamTableState): AdminExa
     EXAM_CONTENTS.indexOf(a.value as ExamContent) - EXAM_CONTENTS.indexOf(b.value as ExamContent);
 
   // Modules: only those of the chosen study years (all when none)
-  const moduleScope = state.filters.studyYear.length === 0 ? all : all.filter((r) => state.filters.studyYear.includes(r.studyYearId));
+  const moduleScope = state.filters.studyYear.length === 0 ? all : all.filter((r) => state.filters.studyYear.includes(r.facultyYearId));
 
   return {
     rows: visible.slice(window.skip, window.skip + window.take),
@@ -167,7 +168,7 @@ export function queryExams(all: AdminExamRow[], state: ExamTableState): AdminExa
         (a, b) => a.row.studyYearOrder - b.row.studyYearOrder || byLabel(a, b),
         moduleScope,
       ),
-      source: facet(poolFor("source"), "source", (r) => r.sourceName, byLabel, all),
+      kind: facet(poolFor("kind"), "kind", (r) => kindLabel(r.kind), (a, b) => compareKinds(a.value as SourceKind, b.value as SourceKind), all),
       examYear: facet(poolFor("examYear"), "examYear", (r) => String(r.examYear), (a, b) => Number(b.value) - Number(a.value), all),
       period: facet(poolFor("period"), "period", (r) => periodLabel(r.period), (a, b) => comparePeriods(a.value as ExamPeriod, b.value as ExamPeriod), all),
       content: EXAM_CONTENTS.map((value) => ({
@@ -180,33 +181,33 @@ export function queryExams(all: AdminExamRow[], state: ExamTableState): AdminExa
 }
 
 // ------------------------------------------------------------
-// Coverage grid: one module and one source, years × periods
+// Coverage grid: one module and one exam kind, years × periods
 // ------------------------------------------------------------
 
 const BASE_PERIODS: ExamPeriod[] = ["P1", "P2", "P3", "RATTRAPAGE", "SYNTHESE"];
 /** At least this many years shown, so the gaps of recent years are visible. */
 const MIN_YEARS_SHOWN = 5;
 
-type CoverageExam = Pick<AdminExamRow, "id" | "sourceId" | "examYear" | "period" | "published" | "drafts">;
+type CoverageExam = Pick<AdminExamRow, "id" | "kind" | "examYear" | "period" | "published" | "drafts">;
 
-/** The source with the most exams in the module (ties: first by name order given). */
-export function pickCoverageSource(exams: Pick<AdminExamRow, "sourceId">[], sourceIds: string[]): string | null {
-  const counts = new Map<string, number>();
-  for (const e of exams) counts.set(e.sourceId, (counts.get(e.sourceId) ?? 0) + 1);
-  let best: string | null = null;
-  for (const id of sourceIds) if (best === null || (counts.get(id) ?? 0) > (counts.get(best) ?? 0)) best = id;
+/** The kind with the most exams in the module (ties: Externat first). */
+export function pickCoverageKind(exams: Pick<AdminExamRow, "kind">[]): SourceKind {
+  const counts = new Map<SourceKind, number>();
+  for (const e of exams) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
+  let best: SourceKind = SOURCE_KINDS[0];
+  for (const kind of SOURCE_KINDS) if ((counts.get(kind) ?? 0) > (counts.get(best) ?? 0)) best = kind;
   return best;
 }
 
 /**
  * Rows: newest year (this year or later exams) down to the oldest exam, at least
  * 5 years. Columns: P1–P3, Rattrapage, Synthèse, plus P4–P6 when the module uses them
- * (any source, so switching source keeps the same columns).
+ * (any kind, so switching kind keeps the same columns).
  */
-export function buildCoverage(moduleExams: CoverageExam[], sourceId: string | null, now: Date): CoverageGrid {
+export function buildCoverage(moduleExams: CoverageExam[], kind: SourceKind, now: Date): CoverageGrid {
   const used = new Set(moduleExams.map((e) => e.period));
   const periods = PERIOD_ORDER.filter((p) => BASE_PERIODS.includes(p) || used.has(p));
-  const own = moduleExams.filter((e) => e.sourceId === sourceId);
+  const own = moduleExams.filter((e) => e.kind === kind);
 
   const years = own.map((e) => e.examYear);
   const top = Math.max(now.getFullYear(), ...years);

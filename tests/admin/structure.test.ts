@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { applyOrder, moveItem } from "@/lib/admin/reorder";
-import { SOURCE_TABLE, structureTabFromParams } from "@/lib/admin/structure-tabs";
+import { EXAM_TABLE } from "@/lib/admin/exams";
+import { structureTabFromParams } from "@/lib/admin/structure-tabs";
 import { isTableFiltered, pageWindow, tableStateFromParams, tableStateToSearch } from "@/lib/admin/table-url";
-import { sourceFieldsSchema, studyYearFieldsSchema } from "@/lib/validations/admin/structure";
+import { studyYearFieldsSchema } from "@/lib/validations/admin/structure";
 
 const rows = [
   { id: "a", sortOrder: 1 },
@@ -50,23 +51,25 @@ describe("moveItem", () => {
 describe("table URL state", () => {
   it("reads valid values and drops the rest", () => {
     const state = tableStateFromParams(
-      { q: "  oran ", sort: "exams", page: "3", size: "50", kind: "INTERNAT,BAD,INTERNAT" },
-      SOURCE_TABLE,
+      { q: "  oran ", sort: "year", page: "3", size: "50", period: "P2,BAD,P2" },
+      EXAM_TABLE,
     );
-    expect(state).toEqual({ q: "oran", sort: "exams", page: 3, size: 50, filters: { kind: ["INTERNAT"] } });
+    expect(state).toMatchObject({ q: "oran", sort: "year", page: 3, size: 50 });
+    expect(state.filters.period).toEqual(["P2"]);
   });
 
   it("falls back to the defaults", () => {
-    const state = tableStateFromParams({ sort: "nope", page: "-2", size: "7" }, SOURCE_TABLE);
-    expect(state).toEqual({ q: "", sort: "order", page: 1, size: 25, filters: { kind: [] } });
+    const state = tableStateFromParams({ sort: "nope", page: "-2", size: "7" }, EXAM_TABLE);
+    expect(state).toMatchObject({ q: "", sort: "recent", page: 1, size: 25 });
+    expect(state.filters.kind).toEqual([]);
     expect(isTableFiltered(state)).toBe(false);
   });
 
   it("round-trips through the query string, defaults left out", () => {
-    const state = tableStateFromParams({ q: "alger", kind: "EXTERNAT", page: "2" }, SOURCE_TABLE);
-    const search = tableStateToSearch(state, SOURCE_TABLE, { tab: "sources" });
-    expect(search).toBe("?tab=sources&q=alger&kind=EXTERNAT&page=2");
-    const back = tableStateFromParams(Object.fromEntries(new URLSearchParams(search)), SOURCE_TABLE);
+    const state = tableStateFromParams({ q: "alger", kind: "EXTERNAT", page: "2" }, EXAM_TABLE);
+    const search = tableStateToSearch(state, EXAM_TABLE, { view: "table" });
+    expect(search).toBe("?view=table&q=alger&kind=EXTERNAT&page=2");
+    const back = tableStateFromParams(Object.fromEntries(new URLSearchParams(search)), EXAM_TABLE);
     expect(back).toEqual(state);
     expect(isTableFiltered(back)).toBe(true);
   });
@@ -78,7 +81,8 @@ describe("table URL state", () => {
   });
 
   it("reads the structure tab", () => {
-    expect(structureTabFromParams({ tab: "sources" })).toBe("sources");
+    expect(structureTabFromParams({ tab: "modules" })).toBe("modules");
+    expect(structureTabFromParams({ tab: "sources" })).toBe("years");
     expect(structureTabFromParams({ tab: "x" })).toBe("years");
     expect(structureTabFromParams({})).toBe("years");
   });
@@ -96,11 +100,5 @@ describe("structure validation", () => {
   it("refuses negative or decimal prices", () => {
     expect(studyYearFieldsSchema.safeParse({ name: "1A", priceDzd: -1, isActive: true }).success).toBe(false);
     expect(studyYearFieldsSchema.safeParse({ name: "1A", priceDzd: 10.5, isActive: true }).success).toBe(false);
-  });
-
-  it("checks the source kind and order", () => {
-    expect(sourceFieldsSchema.safeParse({ name: "Externat Oran", kind: "EXTERNAT", sortOrder: "3" }).success).toBe(true);
-    expect(sourceFieldsSchema.safeParse({ name: "Externat Oran", kind: "WILAYA", sortOrder: 3 }).success).toBe(false);
-    expect(sourceFieldsSchema.safeParse({ name: "E", kind: "EXTERNAT", sortOrder: 3 }).success).toBe(false);
   });
 });

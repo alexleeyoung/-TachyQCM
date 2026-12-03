@@ -54,7 +54,7 @@ describe("URL state", () => {
   const yearCourses = new Set(["hta", "ic", "asthme"]);
 
   it("round-trips the filters", () => {
-    const filters = { ...EMPTY_FILTERS, courseIds: ["hta", "ic"], pool: "MISTAKES" as const, types: ["QCM" as const], yearFrom: 2018, yearTo: 2024, sourceKinds: ["INTERNAT" as const] };
+    const filters = { ...EMPTY_FILTERS, courseIds: ["hta", "ic"], pool: "MISTAKES" as const, types: ["QCM" as const], yearFrom: 2018, yearTo: 2024, sourceKinds: ["RESIDANAT" as const] };
     const search = filtersToSearch("3a", filters);
     const params = Object.fromEntries(new URLSearchParams(search));
     expect(filtersFromParams(params, yearCourses)).toEqual(filters);

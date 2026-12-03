@@ -3,7 +3,7 @@ import type { CoverageStatus } from "@/lib/subscriptions/renewal";
 // Dates are ISO strings so the same shapes go to client components.
 
 export interface SubscriptionYearRow {
-  studyYearId: string;
+  facultyYearId: string;
   slug: string;
   yearName: string;
   unlocksAllYears: boolean;
@@ -19,6 +19,7 @@ export interface SubscriptionYearRow {
   sourceLabel: string;
 }
 
+/** A faculty year on sale: `id` is the FacultyYear id. */
 export interface YearOffer {
   id: string;
   slug: string;
@@ -34,7 +35,7 @@ export type ProofStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface ProofRequest {
   id: string;
-  studyYearId: string;
+  facultyYearId: string;
   yearName: string;
   amountDzd: number;
   status: ProofStatus;
