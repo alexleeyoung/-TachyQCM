@@ -160,7 +160,7 @@ const RELAX_LABELS: Record<RelaxKey, string> = {
   pool: "Toutes les questions",
   type: "Tous les types",
   year: "Toutes les années",
-  source: "Toutes les sources",
+  source: "Tous les types d'examen",
 };
 
 export function relaxFilter(f: QuestionFilters, key: RelaxKey): QuestionFilters {

@@ -42,7 +42,7 @@ export function ExamCard({ yearId, exam, progressState, module, order, disabled,
   // Searched courses are hidden in "Contenu": show why the card matched
   const matchedCourses = terms.length > 0 ? courses.filter((c) => terms.some((t) => normalizeSearch(c.name).includes(t))) : [];
   const minutes = estimateExamMinutes([exam]);
-  const label = examLabel(exam);
+  const label = examLabel({ ...exam, moduleName: module.name });
   const status = !exam.mine
     ? ""
     : exam.mine.status === "done"
@@ -56,7 +56,7 @@ export function ExamCard({ yearId, exam, progressState, module, order, disabled,
       type="button"
       aria-pressed={selected}
       aria-disabled={disabled || undefined}
-      aria-label={`${label}, ${module.name}, ${plural(exam.questionCount, "question")}${exam.isNew ? ", nouveau" : ""}${status}`}
+      aria-label={`${label}, ${plural(exam.questionCount, "question")}${exam.isNew ? ", nouveau" : ""}${status}`}
       onClick={() => !disabled && onToggle(exam.id)}
       className={cn(
         "grid w-full gap-3 rounded-t-2xl p-4 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",

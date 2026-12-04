@@ -37,7 +37,7 @@ export interface ExamFilterRowsProps {
   progressReady: boolean;
 }
 
-/** Statut, Année, Période, Source, Contenu; shared by the inline bar and the mobile sheet. */
+/** Statut, Année, Période, Type d'examen, Contenu; shared by the inline bar and the mobile sheet. */
 export function ExamFilterRows({ options, filters, facets, onToggle, progressReady }: ExamFilterRowsProps) {
   const [allYears, setAllYears] = useState(false);
   const hiddenYears = options.years.slice(YEARS_SHOWN);
@@ -102,18 +102,21 @@ export function ExamFilterRows({ options, filters, facets, onToggle, progressRea
           </FacetChip>
         ))}
       </FilterRow>
-      <FilterRow label="Source">
-        {options.sourceKinds.map((kind) => (
-          <FacetChip
-            key={kind}
-            pressed={filters.sourceKinds.includes(kind)}
-            count={facets.bySource.get(kind) ?? 0}
-            onClick={() => onToggle({ key: "sourceKinds", value: kind })}
-          >
-            {SOURCE_KIND_LABELS[kind]}
-          </FacetChip>
-        ))}
-      </FilterRow>
+      {/* Only useful when the year has both Externat and Résidanat exams */}
+      {options.sourceKinds.length > 1 && (
+        <FilterRow label="Type d'examen">
+          {options.sourceKinds.map((kind) => (
+            <FacetChip
+              key={kind}
+              pressed={filters.sourceKinds.includes(kind)}
+              count={facets.bySource.get(kind) ?? 0}
+              onClick={() => onToggle({ key: "sourceKinds", value: kind })}
+            >
+              {SOURCE_KIND_LABELS[kind]}
+            </FacetChip>
+          ))}
+        </FilterRow>
+      )}
       <FilterRow label="Contenu">
         {EXAM_CONTENTS.map((content) => (
           <FacetChip

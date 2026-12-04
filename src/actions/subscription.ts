@@ -37,17 +37,18 @@ export async function redeemCodeAction(_prev: FormState, formData: FormData): Pr
   try {
     const result = await redeemCode(user.id, code);
     if (!result.ok) {
-      if (result.reason === "format") return { fieldErrors: { code: ["Le code a le format XX-XXXX-XXXX."] }, values };
+      if (result.reason === "format") return { fieldErrors: { code: ["Le code a le format TQ-XXX-XXXX-XXXX."] }, values };
       if (result.reason === "unverified") return { error: UNVERIFIED, values };
       return { error: "Code invalide, déjà utilisé ou expiré.", values };
     }
     // The shell (year switcher, sidebar) reads the subscriptions: refresh the whole route
     refresh();
     const until = formatDate(result.expiresAt.toISOString());
+    // "3ème année · Oran activée": the code names its own faculty, which may not be this page's (S1)
+    const year = `${result.yearName} · ${result.facultyName}`;
     return {
-      message: result.renewed
-        ? `${result.yearName} prolongée jusqu'au ${until} 🎉`
-        : `${result.yearName} activée jusqu'au ${until} 🎉`,
+      message: result.renewed ? `${year} prolongée jusqu'au ${until} 🎉` : `${year} activée jusqu'au ${until} 🎉`,
+      faculty: { slug: result.facultySlug, name: result.facultyName },
     };
   } catch (error) {
     console.error("[redeem-code] failed", error);

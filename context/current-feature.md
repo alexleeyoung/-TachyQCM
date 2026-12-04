@@ -1,18 +1,32 @@
-# Current Feature
+# Current Feature: Faculty Spaces Part 3 – Student data per faculty and speed
 
-<!-- Feature name and a short description -->
+Every student page reads only the current faculty's data (years, offers, modules, exams, sessions, subscriptions), caches are split per faculty, and the `perf-doctor` waterfalls are fixed. Spec: @context/features/faculty-space-3-spec.md (roadmap: @context/features/faculty-space-roadmap.md; needs parts 1 and 2).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress (S1–S4 confirmed by the owner as recommended, 2026-12-04)
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **Decisions S1–S4 confirmed at start** (recommended: S1 redeem another faculty's code with "3ème année · Oran activée" + "Aller à Oran"; S2 streak global, other stats per faculty year; S3 "Tes autres facultés" list; S4 fix the waterfalls here).
+- **Shell and year switcher**: `getShellData(userId, facultyId)` (accessible faculty years, this faculty's subscriptions with latest expiry per year, Résidanat fallback limited to this faculty); `?year=3a` resolved within the faculty (`resolveYear`); `findYearSubscription` on faculty years; sidebar modules from `getYearModules(facultyYearId)`; `NoActiveYearCard` "Aucune année active à Alger" with links to offers and "Changer de faculté".
+- **Dashboard**: this faculty's sessions only (locked by faculty-year access), stats per S2, weak courses of this faculty year, this faculty's subscriptions; `getContinueSessions` sessions + type groups in one `$queryRaw`.
+- **"Nouveau à Alger" banner (I3)**: `getNewExamsSince` counts exams of accessible years with `publishedAt > FacultyVisit.lastSeenAt` (no row = nothing), first two labels + "Voir" → catalog `new=1`; `lastSeenAt` updated on × / "Voir", else at most hourly on dashboard load after reading; own `<Suspense>` with no skeleton. Catalog "Nouveau" badge and `new=1` use `publishedAt` (30 days).
+- **Subscription page**: offers = faculty's active `FacultyYear` rows ("3ème année · Alger"); launch price (I6) struck regular price, "Prix de lancement", "jusqu'au …" / "plus que n jours", same `currentPrice` in drawer and receipt, recomputed on the server at upload; faculty monogram/color on hero and cards (I1); `PaymentProof.facultyYearId`; codes grant their own faculty year (S1) with the generic error unchanged; `CodeRedeemCard` InputOTP 2-3-4-4 pre-filled with the faculty code, paste transformer + `normalizeCode` accept new and old formats, fits at 320px; "Tes autres facultés" (S3).
+- **Session by QCM**: `getBuilderData` per faculty year; "Source" filter → "Type d'examen" chips (only when both kinds exist); `createQcmSession` checks faculty-year access and courses, stores `kindFilters`; URL `src=` → `kind=` (old `src` ignored).
+- **Session by exam**: `getYearExams(facultyYearId)` with kind badge and kind search; `src` filter → `kind`; create / mistakes sessions check every exam belongs to the faculty year; labels "Cardiologie 2024 · P2 · Externat" everywhere (player header, tray, review).
+- **Player**: header shows the kind; favorites / notes / reports / option stats unchanged.
+- **Caches per faculty**: `faculties` tag for `getActiveFaculties` / `getFacultyBySlug`; `structureTag(facultyId)` replaces `STRUCTURE_CACHE_TAG` for year modules, exams, course exam counts and landing numbers; faculty / faculty-year changes also call `updateTag("faculties")`.
+- **Speed (S4)**: dashboard single query; layout and pages start faculty, access and shell promises together and pass promises into `<Suspense>` children; device count + insert in one statement and account lookup with devices in one query; `EXPLAIN` on the dev branch for dashboard and builder queries; `perf-doctor` before/after on `/alger/dashboard`, QCM builder, exam catalog.
+- **Tests**: Vitest for `resolveYear`, `findYearSubscription` (Résidanat same / other faculty), kind filter parsing, `structureTag`, banner count rule, launch price labels; `dashboard:check`, `sessions:check`, `exam-sessions:check` updated (nothing from another faculty, no cross-faculty creation); `faculty:check` (Oran-only student sees no Alger content); browser checks (3 demo accounts, banner, Oran 3A launch price, `TQ-ORA-…` code from Alger + old-format code, 375 / 320px, dark mode).
 
 ## Notes
 
-<!-- any extra notes-->
+- Out of scope: admin screens (part 4), sub admin assignment (part 5), favorites / statistics pages.
+- The admin "catalogue" / exam cache tags are only wired on the admin side in part 4; this part introduces `structureTag(facultyId)`.
+- From part 2: the dev branch has a mini seed (Alger, Oran 3A + Résidanat at a launch price, Constantine with no years; `demo@` subscribed to Oran 3A). The full demo seed run was stopped in part 1, so `*:check` scripts may need data.
+- The Neon dev host sometimes times out from the owner's network (`ErrorEvent`); check scripts may need retries.
+- Never seed production; `next build` locally reads `.env.production`.
 
 ## History
 

@@ -153,6 +153,18 @@ async function main() {
   const mixed = await previewQcmSession(demo.id, { yearId: year3a.id, ...EMPTY_FILTERS, courseIds: [cardioIds[0], otherYear.id] });
   expect("a course of another year is refused", !mixed.ok && mixed.reason === "courses");
 
+  // Same level, other faculty: Oran's 3A course in Alger's 3A session
+  const oranCourse = await prisma.course.findFirst({
+    where: { module: { facultyYear: { faculty: { slug: "oran" }, studyYear: { slug: "3a" } } } },
+    select: { id: true },
+  });
+  if (oranCourse) {
+    const crossPreview = await previewQcmSession(demo.id, { yearId: year3a.id, ...EMPTY_FILTERS, courseIds: [cardioIds[0], oranCourse.id] });
+    expect("a course of Oran's 3A is refused in Alger's 3A (preview)", !crossPreview.ok && crossPreview.reason === "courses");
+    const crossCreate = await createQcmSession(demo.id, input(year3a.id, { courseIds: [oranCourse.id] }));
+    expect("a course of Oran's 3A is refused in Alger's 3A (create)", !crossCreate.ok && crossCreate.reason === "courses");
+  } else expect("Oran 3A has a course (seed)", false);
+
   const students = await prisma.user.findMany({ where: { role: "USER", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
   let lockedChecked = false;
   for (const s of students) {

@@ -3,6 +3,8 @@
 import { CircleCheck, Crown, GraduationCap, ListChecks, X } from "lucide-react";
 import { createContext, use, useCallback, useState } from "react";
 
+import { useFaculty } from "@/components/faculty/FacultyProvider";
+import { LaunchPrice } from "@/components/subscription/LaunchPrice";
 import { ReceiptUploadForm } from "@/components/subscription/ReceiptUploadForm";
 import { yearStyle } from "@/components/subscription/year-style";
 import { Button } from "@/components/ui/button";
@@ -94,6 +96,7 @@ function PaymentContent({ year, index, canUpload, uploadAvailable, showPaymentDe
   const Icon = year.unlocksAllYears ? Crown : GraduationCap;
   const Title = isMobile ? DrawerTitle : SheetTitle;
   const Description = isMobile ? DrawerDescription : SheetDescription;
+  const faculty = useFaculty();
   const newEnd = year.coverageEnd ? formatDate(addOneYear(new Date(year.coverageEnd)).toISOString()) : null;
 
   const blockedReason = !canUpload
@@ -114,11 +117,18 @@ function PaymentContent({ year, index, canUpload, uploadAvailable, showPaymentDe
           </span>
           <div className="min-w-0 flex-1">
             <Title className="text-lg font-semibold">
-              {year.coverageEnd ? "Renouveler" : "Acheter"} {year.name}
+              {year.coverageEnd ? "Renouveler" : "Acheter"} {year.name} · {faculty.name}
             </Title>
             <Description className="text-sm text-muted-foreground">
+              {year.launchLabel && (
+                <s className="mr-1 tabular-nums">
+                  <span className="sr-only">Prix habituel </span>
+                  {formatPrice(year.regularPriceDzd)}
+                </s>
+              )}
               {formatPrice(year.priceDzd)} · 1 an{newEnd && ` · prolonge jusqu'au ${newEnd}`}
             </Description>
+            {year.launchLabel && <LaunchPrice label={year.launchLabel} className="mt-1.5" />}
           </div>
           <Button variant="ghost" size="icon" className="-mt-1 -mr-2 shrink-0" onClick={onClose} aria-label="Fermer">
             <X />

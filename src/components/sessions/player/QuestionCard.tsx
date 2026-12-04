@@ -12,7 +12,6 @@ import { OptionItem, type OptionLook } from "@/components/sessions/player/Option
 import { QrocAnswer } from "@/components/sessions/player/QrocAnswer";
 import { TEXT_CLASSES } from "@/components/sessions/player/use-text-size";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
-import { periodLabel } from "@/lib/sessions/exams";
 import type { CaseInfo } from "@/lib/sessions/map";
 import { optionState } from "@/lib/sessions/reveal";
 import { cn } from "@/lib/utils";
@@ -58,7 +57,6 @@ export function QuestionCard(props: QuestionCardProps) {
     title.current?.focus({ preventScroll: true });
   }, []);
 
-  const period = periodLabel(q.source.period);
   const showConfidence = q.type !== "QROC" && editable && q.answer.selected.length > 0;
 
   return (
@@ -76,7 +74,7 @@ export function QuestionCard(props: QuestionCardProps) {
             <meta.icon aria-hidden="true" /> {q.type}
           </Badge>
           <span className="text-xs text-muted-foreground">
-            {q.source.name} · {q.source.examYear} · {period}
+            {q.examLabel}
           </span>
           {q.note && (
             <button type="button" onClick={props.onNote} className="ml-auto text-muted-foreground hover:text-foreground" aria-label="Voir ma note">

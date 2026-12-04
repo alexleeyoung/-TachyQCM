@@ -19,6 +19,7 @@ import {
   estimateMinutes,
   examYearBounds,
   relaxSuggestions,
+  SOURCE_KINDS,
   type QuestionFilters,
 } from "@/lib/sessions/filters";
 import { weakestCourseIds, type CourseMastery } from "@/lib/sessions/insights";
@@ -47,6 +48,7 @@ export function QcmSessionBuilder({ data, initialFilters }: QcmSessionBuilderPro
     [modules],
   );
   const examYears = useMemo(() => yearRange(examYearBounds(groups)), [groups]);
+  const examKinds = useMemo(() => SOURCE_KINDS.filter((k) => groups.some((g) => g.sourceKind === k)), [groups]);
   const reducer = useMemo(() => builderReducer(moduleCourses), [moduleCourses]);
 
   const [state, dispatch] = useReducer(reducer, undefined, () => initialBuilderState(initialFilters, moduleCourses));
@@ -161,6 +163,7 @@ export function QcmSessionBuilder({ data, initialFilters }: QcmSessionBuilderPro
             filters={filters}
             facets={facets}
             examYears={examYears}
+            examKinds={examKinds}
             onPool={(pool) => dispatch({ type: "pool", pool })}
             onTypes={(types) => dispatch({ type: "types", types })}
             onYearFrom={(y) => dispatch({ type: "yearFrom", year: y })}

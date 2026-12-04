@@ -40,7 +40,7 @@ function exam(e: ExamInput): CatalogExam {
     kind: e.kind ?? "EXTERNAT",
     examYear: e.year,
     period: e.period,
-    createdAt: "2026-01-01T00:00:00.000Z",
+    publishedAt: "2026-01-01T00:00:00.000Z",
     questionCount: e.questions ?? 20,
     typeCounts: { QCM: 10, QCS: 5, QROC: e.qroc ?? 0, CAS_CLINIQUE: e.cases ? 3 : 0 },
     caseCount: e.cases ?? 0,
@@ -223,7 +223,7 @@ describe("exam filters: URL", () => {
 
   it("drops unknown or foreign values", () => {
     const s = examStateFromParams(
-      { modules: "cardio,ghost", years: "2024,1999,abc", periods: "P2,P9", src: "RESIDANAT,ORAN", content: "QROC,X", sort: "bad", exams: "a,zz,a" },
+      { modules: "cardio,ghost", years: "2024,1999,abc", periods: "P2,P9", kind: "RESIDANAT,ORAN", content: "QROC,X", sort: "bad", exams: "a,zz,a" },
       catalog,
     );
     expect(s.filters).toEqual(filters({ moduleIds: ["cardio"], years: [2024], periods: ["P2"], sourceKinds: ["RESIDANAT"], content: ["QROC"] }));
@@ -235,6 +235,13 @@ describe("exam filters: URL", () => {
     const many = Array.from({ length: MAX_SESSION_EXAMS + 2 }, (_, i) => exam({ id: `x${i}`, year: 2020, period: "P1" }));
     const s = examStateFromParams({ exams: many.map((e) => e.id).join(",") }, catalogIds(many));
     expect(s.examIds).toHaveLength(MAX_SESSION_EXAMS);
+  });
+
+  it("reads the exam type from kind= and ignores the old src=", () => {
+    expect(examStateFromParams({ kind: "EXTERNAT" }, catalog).filters.sourceKinds).toEqual(["EXTERNAT"]);
+    expect(examStateFromParams({ src: "EXTERNAT" }, catalog).filters.sourceKinds).toEqual([]);
+    const search = examStateToSearch("3a", { filters: filters({ sourceKinds: ["RESIDANAT"] }), sort: "recent", query: "", examIds: [] });
+    expect(search).toBe("?year=3a&kind=RESIDANAT");
   });
 
   it("leaves defaults out of the URL", () => {

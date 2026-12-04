@@ -339,7 +339,7 @@ const RELAX_LABELS: Record<ExamRelaxKey, string> = {
   moduleIds: "Retirer Module",
   years: "Retirer Année",
   periods: "Retirer Période",
-  sourceKinds: "Retirer Source",
+  sourceKinds: "Retirer Type d'examen",
   content: "Retirer Contenu",
   status: "Retirer Statut",
   fresh: `Retirer ${FRESH_LABEL}`,
@@ -403,7 +403,8 @@ export function examStateFromParams(params: Params, catalog: ExamCatalogIds): Ex
       moduleIds: unique(list(params.modules)).filter((id) => catalog.moduleIds.has(id)),
       years: unique(list(params.years).filter((y) => /^\d{4}$/.test(y)).map(Number)).filter((y) => catalog.years.has(y)),
       periods: oneOf<ExamPeriod>(PERIOD_ORDER, list(params.periods)),
-      sourceKinds: oneOf<SourceKind>(SOURCE_KINDS, list(params.src)),
+      // `kind=` (exam type); old `src=` links are ignored
+      sourceKinds: oneOf<SourceKind>(SOURCE_KINDS, list(params.kind)),
       content: oneOf<ExamContent>(EXAM_CONTENTS, list(params.content)),
       status: oneOf<ExamStatus>(EXAM_STATUSES, list(params.status)),
       fresh: first(params.new) === "1" ? ["NEW"] : [],
@@ -421,7 +422,7 @@ export function examStateToSearch(yearSlug: string, s: ExamUrlState): string {
   if (f.moduleIds.length > 0) params.set("modules", f.moduleIds.join(","));
   if (f.years.length > 0) params.set("years", f.years.join(","));
   if (f.periods.length > 0) params.set("periods", f.periods.join(","));
-  if (f.sourceKinds.length > 0) params.set("src", f.sourceKinds.join(","));
+  if (f.sourceKinds.length > 0) params.set("kind", f.sourceKinds.join(","));
   if (f.content.length > 0) params.set("content", f.content.join(","));
   if (f.status.length > 0) params.set("status", f.status.join(","));
   if (f.fresh.length > 0) params.set("new", "1");

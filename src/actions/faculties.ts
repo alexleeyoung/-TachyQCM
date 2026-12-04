@@ -7,6 +7,7 @@ import { facultyInterestSchema, facultySlugSchema } from "@/lib/validations/facu
 import { getSessionUser } from "@/server/auth";
 import { getFacultyBySlug, registerFacultyInterest, rememberLastFaculty } from "@/server/faculties";
 import { clientIp, rateLimit } from "@/server/rate-limit";
+import { touchFacultyVisit } from "@/server/dashboard";
 
 export interface InterestState {
   success?: boolean;
@@ -63,4 +64,20 @@ export async function registerInterestAction(_prev: InterestState, formData: For
     return { error: "L'enregistrement a échoué. Réessaie." };
   }
   return { success: true };
+}
+
+/**
+ * "Nouveau à …" banner closed (×) or "Voir" clicked: the exams it listed are seen.
+ * The faculty comes from the URL slug, resolved on the server.
+ */
+export async function dismissNewExamsAction(slug: unknown): Promise<void> {
+  const parsed = facultySlugSchema.safeParse(slug);
+  if (!parsed.success) return;
+  const [faculty, user] = await Promise.all([getFacultyBySlug(parsed.data), getSessionUser()]);
+  if (!faculty || !user) return;
+  try {
+    await touchFacultyVisit(user.id, faculty.id);
+  } catch (error) {
+    console.error("[dismiss-new-exams] failed", error);
+  }
 }

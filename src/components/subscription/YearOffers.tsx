@@ -2,6 +2,8 @@
 
 import { ArrowRight, Check, CircleCheck, Clock, Crown, GraduationCap, Sparkles, Store } from "lucide-react";
 
+import { useFaculty } from "@/components/faculty/FacultyProvider";
+import { LaunchPrice } from "@/components/subscription/LaunchPrice";
 import { usePurchase } from "@/components/subscription/PurchaseProvider";
 import { yearStyle } from "@/components/subscription/year-style";
 import { Button } from "@/components/ui/button";
@@ -42,6 +44,7 @@ function OfferStatus({ year, included }: { year: YearOffer; included: boolean })
 /** "Acheter une année": one offer card per study year; the button opens the payment drawer. */
 export function YearOffers({ years, residanatActive }: { years: YearOffer[]; residanatActive: boolean }) {
   const { open } = usePurchase();
+  const faculty = useFaculty();
 
   return (
     <Card id="years" className="scroll-mt-24 motion-safe:animate-rise-in">
@@ -78,12 +81,23 @@ export function YearOffers({ years, residanatActive }: { years: YearOffer[]; res
                         <Icon className="size-5" aria-hidden="true" />
                       </span>
                       <p className="text-right">
+                        {year.launchLabel && (
+                          <s className="block text-xs text-muted-foreground tabular-nums">
+                            <span className="sr-only">Prix habituel </span>
+                            {formatPrice(year.regularPriceDzd)}
+                          </s>
+                        )}
                         <span className="text-2xl font-bold tracking-tight tabular-nums">{formatPrice(year.priceDzd)}</span>
                         <span className="text-xs text-muted-foreground"> / an</span>
                       </p>
                     </div>
                     <div className="flex flex-1 flex-col gap-3 p-4 pt-3">
-                      <p className="font-semibold">{year.name}</p>
+                      <div className="grid gap-1.5">
+                        <p className="font-semibold">
+                          {year.name} <span className="font-normal text-muted-foreground">· {faculty.name}</span>
+                        </p>
+                        {year.launchLabel && <LaunchPrice label={year.launchLabel} />}
+                      </div>
                       <ul className="grid gap-1.5">
                         {(year.unlocksAllYears ? RESIDANAT_FEATURES : YEAR_FEATURES).map((feature) => (
                           <li key={feature} className="flex items-center gap-2 text-sm text-muted-foreground">

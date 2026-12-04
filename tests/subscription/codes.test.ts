@@ -49,7 +49,7 @@ function deps(claim: Awaited<ReturnType<RedeemOps["claimCode"]>>, verified = tru
 }
 
 describe("redeemCodeWith", () => {
-  const valid = { id: "code1", facultyYearId: "y3", yearName: "3ème année" };
+  const valid = { id: "code1", facultyYearId: "y3", yearName: "3ème année", facultyName: "Oran", facultySlug: "oran" };
 
   it("activates the code's own year", async () => {
     const { d, ops, grant } = deps(valid);

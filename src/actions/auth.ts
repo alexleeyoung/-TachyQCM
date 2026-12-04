@@ -34,6 +34,8 @@ export interface FormState {
   fieldErrors?: FieldErrors;
   /** Submitted values to refill the form after an error (never passwords). */
   values?: Record<string, string>;
+  /** A faculty the success concerns, e.g. a code redeemed for another faculty ("Aller à Oran"). */
+  faculty?: { slug: string; name: string };
 }
 
 const GENERIC_LOGIN_ERROR = "Email ou mot de passe incorrect.";

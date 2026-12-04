@@ -40,10 +40,18 @@ async function switcherFaculties(userId: string, role: Parameters<typeof getUser
 // Reads the remembered collapsed/expanded state written by the shadcn sidebar and
 // the session in parallel (both read cookies: per request), then the user's shell data.
 async function StudentShell({ children, params }: { children: ReactNode; params: LayoutProps<"/[faculty]">["params"] }) {
-  const [cookieStore, user, { faculty: slug }] = await Promise.all([cookies(), requireUser(), params]);
+  // Everything that doesn't depend on something else starts at once: the shell waits only
+  // for the user and the faculty, the switcher only for the user.
+  const userPromise = requireUser();
+  const facultyPromise = params.then((p) => resolveFaculty(p.faculty));
+  const [cookieStore, user, faculty, shell, faculties] = await Promise.all([
+    cookies(),
+    userPromise,
+    facultyPromise,
+    Promise.all([userPromise, facultyPromise]).then(([u, f]) => getShellData(u.id, f.id)),
+    userPromise.then((u) => switcherFaculties(u.id, u.role)),
+  ]);
   const defaultOpen = cookieStore.get(SIDEBAR_COOKIE)?.value !== "false";
-  const faculty = await resolveFaculty(slug);
-  const [shell, faculties] = await Promise.all([getShellData(user.id, faculty.id), switcherFaculties(user.id, user.role)]);
   const work = workAreaFor(user.role);
   const viewSwitch: ViewSwitch | undefined = work
     ? {

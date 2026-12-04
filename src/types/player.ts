@@ -71,7 +71,8 @@ export interface PlayerQuestion {
   imageUrl: string | null;
   options: { label: string; text: string }[];
   courseName: string;
-  source: { name: string; examYear: number; period: string };
+  /** "Cardiologie 2024 · P2 · Externat" */
+  examLabel: string;
   clinicalCase: { id: string; statement: string; imageUrl: string | null } | null;
   favorite: boolean;
   note: string | null;

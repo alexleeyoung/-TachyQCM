@@ -69,11 +69,10 @@ export function ExamTray({ items, totals, onRemove, onMove, onClear, hiddenCount
                   {i + 1}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{examLabel(exam)}</span>
+                  <span className="block truncate text-sm font-medium">{examLabel({ ...exam, moduleName: module.name })}</span>
                   <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <span className={cn("size-1.5 shrink-0 rounded-full", moduleDot(module.index))} aria-hidden="true" />
-                    <span className="truncate">{module.name}</span>
-                    <span className="shrink-0 tabular-nums">· {exam.questionCount} q.</span>
+                    <span className="shrink-0 tabular-nums">{exam.questionCount} questions</span>
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center">
@@ -82,7 +81,7 @@ export function ExamTray({ items, totals, onRemove, onMove, onClear, hiddenCount
                     size="icon-xs"
                     onClick={() => onMove(exam.id, -1)}
                     disabled={i === 0}
-                    aria-label={`Monter ${examLabel(exam)}`}
+                    aria-label={`Monter ${examLabel({ ...exam, moduleName: module.name })}`}
                   >
                     <ArrowUp aria-hidden="true" />
                   </Button>
@@ -91,7 +90,7 @@ export function ExamTray({ items, totals, onRemove, onMove, onClear, hiddenCount
                     size="icon-xs"
                     onClick={() => onMove(exam.id, 1)}
                     disabled={i === items.length - 1}
-                    aria-label={`Descendre ${examLabel(exam)}`}
+                    aria-label={`Descendre ${examLabel({ ...exam, moduleName: module.name })}`}
                   >
                     <ArrowDown aria-hidden="true" />
                   </Button>
@@ -100,7 +99,7 @@ export function ExamTray({ items, totals, onRemove, onMove, onClear, hiddenCount
                     size="icon-xs"
                     className="hover:text-destructive"
                     onClick={() => onRemove(exam.id)}
-                    aria-label={`Retirer ${examLabel(exam)}`}
+                    aria-label={`Retirer ${examLabel({ ...exam, moduleName: module.name })}`}
                   >
                     <X aria-hidden="true" />
                   </Button>

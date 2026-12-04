@@ -274,6 +274,18 @@ async function main() {
   const mixed = await createExamSession(demo.id, input(year3a.id, [withCase.id, otherYearExam.id]));
   expect("an exam of another year is refused", !mixed.ok && mixed.reason === "exams");
 
+  // Same level, other faculty: Oran's 3A exam in Alger's 3A session (and its mistakes session)
+  const oranExam = await prisma.exam.findFirst({
+    where: { module: { facultyYear: { faculty: { slug: "oran" }, studyYear: { slug: "3a" } } } },
+    select: { id: true },
+  });
+  if (oranExam) {
+    const cross = await createExamSession(demo.id, input(year3a.id, [withCase.id, oranExam.id]));
+    expect("an exam of Oran's 3A is refused in Alger's 3A", !cross.ok && cross.reason === "exams");
+    const crossMistakes = await createExamMistakesSession(demo.id, { yearId: year3a.id, examId: oranExam.id });
+    expect("an Oran exam is refused for Alger's mistakes session", !crossMistakes.ok && crossMistakes.reason === "exams");
+  } else expect("Oran 3A has an exam (seed)", false);
+
   const unknown = await createExamSession(demo.id, input(year3a.id, ["not-an-exam"]));
   expect("an unknown exam is refused", !unknown.ok && unknown.reason === "exams");
 

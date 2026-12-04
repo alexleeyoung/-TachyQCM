@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { EmailVerificationBanner } from "@/components/dashboard/EmailVerificationBanner";
 import { CodeRedeemCard } from "@/components/subscription/CodeRedeemCard";
+import { OtherFaculties } from "@/components/subscription/OtherFaculties";
 import { ProofRequests } from "@/components/subscription/ProofRequests";
 import { PurchaseProvider } from "@/components/subscription/PurchaseProvider";
 import { SubscriptionHero } from "@/components/subscription/SubscriptionHero";
@@ -13,7 +14,7 @@ import { showPaymentDetails } from "@/lib/constants/payment";
 import { requireUser } from "@/server/auth";
 import { resolveFaculty } from "@/server/faculties";
 import { facultyMetadata } from "@/server/faculty-metadata";
-import { getSubscriptionPageData } from "@/server/subscriptions";
+import { getOtherFacultySubscriptions, getSubscriptionPageData } from "@/server/subscriptions";
 
 export const generateMetadata = facultyMetadata("Abonnement");
 
@@ -29,24 +30,27 @@ export default function SubscriptionPage({ params }: PageProps<"/[faculty]/subsc
   );
 }
 
-// Data loading outside the component (the current time is read per request)
+// Data loading outside the component (the current time is read per request).
+// The user and the faculty are resolved together, then both lists load in parallel.
 async function loadPage(params: Params) {
-  const [{ faculty: slug }, user] = await Promise.all([params, requireUser()]);
-  const faculty = await resolveFaculty(slug);
+  const [faculty, user] = await Promise.all([params.then((p) => resolveFaculty(p.faculty)), requireUser()]);
   const now = new Date();
-  const data = await getSubscriptionPageData(user.id, faculty.id, now);
-  return { data, now: now.getTime() };
+  const [data, others] = await Promise.all([
+    getSubscriptionPageData(user.id, faculty.id, now),
+    getOtherFacultySubscriptions(user.id, faculty.id, now),
+  ]);
+  return { faculty, data, others, now: now.getTime() };
 }
 
 async function SubscriptionContent({ params }: { params: Params }) {
-  const { data, now } = await loadPage(params);
+  const { faculty, data, others, now } = await loadPage(params);
 
   return (
     <>
-      <SubscriptionHero data={data} />
+      <SubscriptionHero data={data} faculty={faculty} />
       <EmailVerificationBanner />
       <CodeRedeemCard disabled={!data.emailVerified} />
-      <SubscriptionList rows={data.subscriptions} now={now} />
+      <SubscriptionList rows={data.subscriptions} now={now} facultyName={faculty.name} />
       <PurchaseProvider
         years={data.years}
         canUpload={data.emailVerified}
@@ -56,6 +60,7 @@ async function SubscriptionContent({ params }: { params: Params }) {
         <YearOffers years={data.years} residanatActive={data.residanatActive} />
         <ProofRequests proofs={data.proofs} />
       </PurchaseProvider>
+      <OtherFaculties faculties={others} />
     </>
   );
 }

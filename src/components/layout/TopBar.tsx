@@ -17,11 +17,11 @@ interface TopBarProps {
 
 export function TopBar({ viewSwitch, faculties }: TopBarProps) {
   return (
-    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-border/60 bg-background/75 px-3 backdrop-blur-xl md:px-6">
+    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-border/60 bg-background/75 px-3 backdrop-blur-xl max-[359px]:gap-1 max-[359px]:px-2 md:px-6">
       <SidebarTrigger className="text-muted-foreground hover:text-foreground" />
       {/* With a faculty switcher, its emblem names the faculty on phones: keeps the bar within 375px */}
       <FacultyLogo facultyFromSm={faculties.length > 1} />
-      <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+      <div className="ml-auto flex items-center gap-1.5 max-[359px]:gap-1 sm:gap-2">
         {viewSwitch && <ViewSwitcher {...viewSwitch} />}
         {faculties.length > 1 && <FacultySwitcher faculties={faculties} />}
         <YearSwitcher />

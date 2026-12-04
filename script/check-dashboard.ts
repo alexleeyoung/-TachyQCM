@@ -12,12 +12,16 @@ import { countTypes, getDominantType } from "@/lib/question-types";
 import { algiersDay, computeStreak, computeStreakFromDays } from "@/lib/streak";
 import { resolveYear } from "@/lib/years";
 import { getAccessibleFacultyYearIds } from "@/server/access";
-import { getContinueSessions, getDashboardStats, getShellData, getWeakestCourses } from "@/server/dashboard";
-import { loadFacultyBySlug } from "@/server/faculties";
+import { getContinueSessions, getDashboardStats, getNewExamsSince, getShellData, getWeakestCourses } from "@/server/dashboard";
 // `use cache` (getYearModules) only works inside Next: load the structure uncached here
 import { loadYearModules } from "@/server/structure";
 
 let failures = 0;
+
+// Not from @/server/faculties: it imports next/navigation (notFound), which only loads inside Next
+function loadFacultyBySlug(slug: string) {
+  return prisma.faculty.findUnique({ where: { slug }, select: { id: true, slug: true } });
+}
 
 function expect(label: string, ok: boolean, detail = "") {
   if (ok) console.log(`  ✔ ${label}`);
@@ -136,11 +140,82 @@ async function checkFaculties() {
   expect("multi@ in Oran: Résidanat opens Oran's 2 years", slugs(multiOran) === "3a,residanat", slugs(multiOran));
 }
 
+/** Faculty year ids of one faculty. */
+async function yearIdsOf(facultySlug: string): Promise<Set<string>> {
+  const rows = await prisma.facultyYear.findMany({ where: { faculty: { slug: facultySlug } }, select: { id: true } });
+  return new Set(rows.map((r) => r.id));
+}
+
+async function checkIsolation() {
+  console.log("Nothing from another faculty (Alger's dashboard)");
+  const alger = await yearIdsOf("alger");
+  for (const email of ["demo@tachyqcm.test", "multi@tachyqcm.test", "oran@tachyqcm.test", "expired@tachyqcm.test"]) {
+    const d = await load(email);
+    const sessionYears = await prisma.studySession.findMany({
+      where: { id: { in: d.sessions.map((x) => x.id) } },
+      select: { facultyYearId: true },
+    });
+    const ok =
+      sessionYears.every((x) => alger.has(x.facultyYearId)) &&
+      d.shell.subscriptions.every((x) => alger.has(x.facultyYearId)) &&
+      d.shell.modules.every((m) => alger.has(m.facultyYearId)) &&
+      d.shell.years.every((y) => alger.has(y.id));
+    expect(`${email}: sessions, subscriptions, modules and years are Alger's`, ok);
+  }
+
+  // The one-query session list gives the same answered counts as counting the rows
+  const demo = await load("demo@tachyqcm.test");
+  const answered = await prisma.sessionQuestion.groupBy({
+    by: ["sessionId"],
+    where: { sessionId: { in: demo.sessions.map((x) => x.id) }, answeredAt: { not: null } },
+    _count: { _all: true },
+  });
+  const byId = new Map(answered.map((a) => [a.sessionId, a._count._all]));
+  expect("getContinueSessions: answered counts match the rows", demo.sessions.every((x) => x.answeredCount === (byId.get(x.id) ?? 0)));
+}
+
+/** "Nouveau à Alger": the visit row of demo@ is moved back, then restored. */
+async function checkNewExamsBanner() {
+  console.log("\"Nouveau à Alger\" banner");
+  const faculty = await loadFacultyBySlug("alger");
+  const demo = await prisma.user.findUniqueOrThrow({ where: { email: "demo@tachyqcm.test" }, select: { id: true } });
+  const oran = await prisma.user.findUniqueOrThrow({ where: { email: "oran@tachyqcm.test" }, select: { id: true } });
+  const accessible = await getAccessibleFacultyYearIds(demo.id, faculty!.id);
+  const exam = await prisma.exam.findFirst({
+    where: { publishedAt: { not: null }, module: { facultyYearId: { in: accessible } } },
+    orderBy: { publishedAt: "desc" },
+    select: { publishedAt: true },
+  });
+  if (!exam?.publishedAt) {
+    console.log("  – skipped: no published exam with publishedAt in demo@'s Alger years");
+    return;
+  }
+  const key = { userId_facultyId: { userId: demo.id, facultyId: faculty!.id } };
+  const before = await prisma.facultyVisit.findUnique({ where: key, select: { lastSeenAt: true } });
+  try {
+    await prisma.facultyVisit.deleteMany({ where: { userId: demo.id, facultyId: faculty!.id } });
+    expect("first visit: no banner", (await getNewExamsSince(demo.id, faculty!.id, accessible)).banner === null);
+
+    const lastSeenAt = new Date(exam.publishedAt.getTime() - 1000);
+    await prisma.facultyVisit.create({ data: { userId: demo.id, facultyId: faculty!.id, lastSeenAt } });
+    const { banner } = await getNewExamsSince(demo.id, faculty!.id, accessible);
+    expect("exam published since the visit: banner with labels", !!banner && banner.count >= 1 && banner.labels.length >= 1, JSON.stringify(banner));
+
+    const oranAccess = await getAccessibleFacultyYearIds(oran.id, faculty!.id);
+    expect("oran@ in Alger: no banner (no Alger year)", (await getNewExamsSince(oran.id, faculty!.id, oranAccess)).banner === null);
+  } finally {
+    await prisma.facultyVisit.deleteMany({ where: { userId: demo.id, facultyId: faculty!.id } });
+    if (before) await prisma.facultyVisit.create({ data: { userId: demo.id, facultyId: faculty!.id, lastSeenAt: before.lastSeenAt } });
+  }
+}
+
 async function main() {
   checkPureFunctions();
   await checkDemo();
   await checkOthers();
   await checkFaculties();
+  await checkIsolation();
+  await checkNewExamsBanner();
   console.log(failures === 0 ? "\nAll dashboard checks passed." : `\n${failures} check(s) failed.`);
   process.exitCode = failures === 0 ? 0 : 1;
 }

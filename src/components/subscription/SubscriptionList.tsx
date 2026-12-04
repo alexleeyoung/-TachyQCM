@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { deName } from "@/lib/faculty/labels";
 import { formatDate } from "@/lib/format";
 import type { CoverageStatus } from "@/lib/subscriptions/renewal";
 import { cn } from "@/lib/utils";
@@ -50,7 +51,7 @@ function currentShare(row: SubscriptionYearRow, now: number): number {
   return total <= 0 ? 100 : Math.max(5, Math.min(95, ((end - now) / total) * 100));
 }
 
-function YearCard({ row, now }: { row: SubscriptionYearRow; now: number }) {
+function YearCard({ row, now, facultyName }: { row: SubscriptionYearRow; now: number; facultyName: string }) {
   const status = STATUS[row.status];
   const SourceIcon = SOURCE_ICONS[row.sourceLabel] ?? KeyRound;
   const periodDaysLeft = Math.max(0, Math.ceil((new Date(row.periodEnd).getTime() - now) / DAY_MS));
@@ -71,7 +72,9 @@ function YearCard({ row, now }: { row: SubscriptionYearRow; now: number }) {
       <div className="grid min-w-0 flex-1 gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           {row.unlocksAllYears && <Crown className="size-4 text-amber-500" aria-hidden="true" />}
-          <p className="font-semibold">{row.yearName}</p>
+          <p className="font-semibold">
+            {row.yearName} <span className="font-normal text-muted-foreground">· {facultyName}</span>
+          </p>
           <Badge variant="outline" className={status.badge}>
             <status.icon aria-hidden="true" /> {status.label}
           </Badge>
@@ -79,7 +82,7 @@ function YearCard({ row, now }: { row: SubscriptionYearRow; now: number }) {
         <p className="text-sm text-muted-foreground">
           {row.status === "expired" ? `Expiré le ${formatDate(row.coverageEnd)}` : `Jusqu'au ${formatDate(row.periodEnd)}`}
         </p>
-        {row.unlocksAllYears && <p className="text-xs text-amber-700 dark:text-amber-400">Toutes les années incluses (1ère à 6ème)</p>}
+        {row.unlocksAllYears && <p className="text-xs text-amber-700 dark:text-amber-400">Toutes les années {deName(facultyName)} incluses (1ère à 6ème)</p>}
 
         {row.renewed && (
           <div className="mt-1 grid gap-1">
@@ -115,7 +118,7 @@ function YearCard({ row, now }: { row: SubscriptionYearRow; now: number }) {
   );
 }
 
-export function SubscriptionList({ rows, now }: { rows: SubscriptionYearRow[]; now: number }) {
+export function SubscriptionList({ rows, now, facultyName }: { rows: SubscriptionYearRow[]; now: number; facultyName: string }) {
   return (
     <Card className="motion-safe:animate-rise-in">
       <CardHeader>
@@ -145,7 +148,7 @@ export function SubscriptionList({ rows, now }: { rows: SubscriptionYearRow[]; n
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
             {rows.map((row) => (
-              <YearCard key={row.facultyYearId} row={row} now={now} />
+              <YearCard key={row.facultyYearId} row={row} now={now} facultyName={facultyName} />
             ))}
           </ul>
         )}

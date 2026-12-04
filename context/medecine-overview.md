@@ -1269,7 +1269,7 @@ export async function redeemCode(userId: string, rawCode: string) {
 1. Validate input with Zod. Check on the server that every chosen course, module and exam belongs to the chosen year **and** that the year is accessible. Never trust IDs from the client.
 2. Build the question filter:
    - Always: `status = PUBLISHED`, `deletedAt = null`.
-   - **BY_QCM**: `courseId IN (…)`, optional `exam.examYear BETWEEN from AND to`, optional `exam.source.kind IN (…)` (stored as the `SessionSource` rows of those kinds), optional pool (never answered / latest answer wrong / favorite).
+   - **BY_QCM**: `courseId IN (…)`, optional `exam.examYear BETWEEN from AND to`, optional `exam.kind IN (…)` (stored in `StudySession.kindFilters`; every course and exam checked to belong to the chosen **faculty year**), optional pool (never answered / latest answer wrong / favorite).
    - **Type filters**: `QCM` / `QCS` / `QROC` match **standalone** questions of that type. `CAS_CLINIQUE` matches every question that has a `clinicalCaseId`.
    - **BY_EXAM**: `examId IN (…)` (every exam checked to belong to the chosen year), ordered by the chosen exam order, then position inside each exam (`listExamQuestionIds`); one `SessionExam` row per exam.
 3. When a matched question belongs to a clinical case, include the **whole case**, in order.

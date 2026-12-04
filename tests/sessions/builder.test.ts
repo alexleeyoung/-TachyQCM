@@ -67,6 +67,12 @@ describe("URL state", () => {
     expect(parsed.types).toEqual(["QCM"]);
     expect([parsed.yearFrom, parsed.yearTo]).toEqual([2019, 2025]);
   });
+
+  it("reads the exam type from kind= and ignores the old src=", () => {
+    expect(filtersFromParams({ kind: "EXTERNAT,ORAN" }, yearCourses).sourceKinds).toEqual(["EXTERNAT"]);
+    expect(filtersFromParams({ src: "RESIDANAT" }, yearCourses).sourceKinds).toEqual([]);
+    expect(filtersToSearch("3a", { ...EMPTY_FILTERS, sourceKinds: ["RESIDANAT"] })).toBe("?year=3a&kind=RESIDANAT");
+  });
 });
 
 describe("questionFiltersSchema", () => {

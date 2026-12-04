@@ -24,7 +24,12 @@ export interface YearOffer {
   id: string;
   slug: string;
   name: string;
+  /** What the student pays now (the launch price while it runs): the drawer and the receipt use it. */
   priceDzd: number;
+  /** The usual price; higher than `priceDzd` only during a launch price. */
+  regularPriceDzd: number;
+  /** "jusqu'au 31 janvier" / "plus que 3 jours" during a launch price, else null. */
+  launchLabel: string | null;
   unlocksAllYears: boolean;
   /** Coverage end when the year is active, else null. */
   coverageEnd: string | null;
@@ -68,4 +73,15 @@ export interface PendingProof {
   hasImage: boolean;
   /** Other receipts with the same image or the same reference. */
   duplicates: { id: string; status: string; studentEmail: string | null; createdAt: string }[];
+}
+
+/** A faculty where the student also has an active year ("Tes autres facultés"). */
+export interface OtherFaculty {
+  slug: string;
+  name: string;
+  code: string;
+  color: string;
+  emblemKey: string | null;
+  /** Active years there, in level order, with the latest expiry of each. */
+  years: { name: string; expiresAt: string }[];
 }

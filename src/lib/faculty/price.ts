@@ -23,3 +23,20 @@ export function currentPrice(year: PricedFacultyYear, now: Date): CurrentPrice {
     ? { price: year.promoPriceDzd!, regularPrice: year.priceDzd, promoEndsAt: year.promoEndsAt }
     : { price: year.priceDzd, regularPrice: year.priceDzd, promoEndsAt: null };
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** In the last days of a launch price, the label counts down instead of giving the date. */
+export const LAUNCH_COUNTDOWN_DAYS = 7;
+
+const END_DAY = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", timeZone: "Africa/Algiers" });
+
+/**
+ * "jusqu'au 31 janvier", or "plus que 3 jours" in the last 7 days. `promoEndsAt` is the
+ * first instant without the launch price, so the last day shown is the day before it.
+ */
+export function launchPriceLabel(promoEndsAt: Date, now: Date): string {
+  const left = Math.ceil((promoEndsAt.getTime() - now.getTime()) / DAY_MS);
+  if (left <= LAUNCH_COUNTDOWN_DAYS) return left <= 1 ? "plus que 1 jour" : `plus que ${left} jours`;
+  return `jusqu'au ${END_DAY.format(new Date(promoEndsAt.getTime() - 1))}`;
+}

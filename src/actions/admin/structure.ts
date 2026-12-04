@@ -1,34 +1,26 @@
 "use server";
 
-import { refresh, updateTag } from "next/cache";
-
 import { adminAction } from "@/actions/admin/action";
+import { contentChanged } from "@/actions/admin/revalidate";
 import { moveSchema, setStudyYearActiveSchema, updateStudyYearSchema } from "@/lib/validations/admin/structure";
 import { moveStudyYear, setStudyYearActive, updateStudyYear } from "@/server/admin/structure";
 import { getAdminFaculty } from "@/server/faculties";
-import { STRUCTURE_CACHE_TAG } from "@/server/structure";
-
-/** Students see the change at once (sidebar, catalogs), and so does this admin page. */
-function changed(): void {
-  updateTag(STRUCTURE_CACHE_TAG);
-  refresh();
-}
 
 // Study years (TODO(faculty-4): the faculty comes from the admin URL) -----
 
 export const updateStudyYearAction = adminAction("structure.manage", updateStudyYearSchema, async (input, user) => {
   const faculty = await getAdminFaculty();
   await updateStudyYear(user.id, faculty.id, input.id, input.values, input.expected);
-  changed();
+  await contentChanged({ faculties: true });
 });
 
 export const setStudyYearActiveAction = adminAction("structure.manage", setStudyYearActiveSchema, async (input, user) => {
   const faculty = await getAdminFaculty();
   await setStudyYearActive(user.id, faculty.id, input.id, input.isActive);
-  changed();
+  await contentChanged({ faculties: true });
 });
 
 export const moveStudyYearAction = adminAction("structure.manage", moveSchema, async (input, user) => {
   await moveStudyYear(user.id, input.id, input.direction);
-  changed();
+  await contentChanged({ faculties: true });
 });

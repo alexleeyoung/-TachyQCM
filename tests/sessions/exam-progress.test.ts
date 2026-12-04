@@ -32,7 +32,7 @@ function exam(id: string, year: number, period: ExamPeriod, extra: Partial<Catal
     kind: "EXTERNAT",
     examYear: year,
     period,
-    createdAt: "2026-01-01T00:00:00.000Z",
+    publishedAt: "2026-01-01T00:00:00.000Z",
     questionCount: 20,
     typeCounts: { QCM: 20, QCS: 0, QROC: 0, CAS_CLINIQUE: 0 },
     caseCount: 0,
@@ -81,10 +81,11 @@ describe("examStatus and examScore", () => {
 describe("isNewExam", () => {
   const now = new Date("2026-12-03T12:00:00.000Z");
   it("is new for 30 days after creation", () => {
-    expect(isNewExam({ createdAt: "2026-11-20T00:00:00.000Z" }, now)).toBe(true);
-    expect(isNewExam({ createdAt: "2026-11-04T13:00:00.000Z" }, now)).toBe(true);
-    expect(isNewExam({ createdAt: "2026-11-03T11:00:00.000Z" }, now)).toBe(false);
-    expect(isNewExam({ createdAt: "not a date" }, now)).toBe(false);
+    expect(isNewExam({ publishedAt: "2026-11-20T00:00:00.000Z" }, now)).toBe(true);
+    expect(isNewExam({ publishedAt: "2026-11-04T13:00:00.000Z" }, now)).toBe(true);
+    expect(isNewExam({ publishedAt: "2026-11-03T11:00:00.000Z" }, now)).toBe(false);
+    expect(isNewExam({ publishedAt: "not a date" }, now)).toBe(false);
+    expect(isNewExam({ publishedAt: null }, now)).toBe(false);
   });
 });
 

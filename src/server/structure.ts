@@ -9,15 +9,21 @@ import type { CourseExamCount } from "@/lib/sessions/insights";
 import type { ShellModule } from "@/types/dashboard";
 
 /**
- * Cache tag of the year structure (modules, courses, published-question counts,
- * course exam counts, the exam catalog of getYearExams).
- * The admin content features must expire it after changing modules, courses or
- * question status: `updateTag(STRUCTURE_CACHE_TAG)` in Server Actions (the admin
- * sees the change at once), `revalidateTag(STRUCTURE_CACHE_TAG, "max")` in Route
- * Handlers (Next 16 requires the profile argument). Until then the sidebar can be
- * up to the `hours` profile out of date.
+ * Cache tag of one faculty's structure (modules, courses, published-question counts,
+ * course exam counts, the exam catalog, the landing page numbers). An edit in Oran
+ * never empties Alger's entries. Admin content changes expire it:
+ * `updateTag(structureTag(facultyId))` in Server Actions, `revalidateTag(tag, "max")`
+ * in Route Handlers (Next 16 requires the profile argument).
  */
-export const STRUCTURE_CACHE_TAG = "structure";
+export function structureTag(facultyId: string): string {
+  return `structure:${facultyId}`;
+}
+
+/** Tags a cached per-year entry with its faculty's structure tag (one small read, on a cache miss only). */
+async function tagYearFaculty(yearId: string): Promise<void> {
+  const year = await prisma.facultyYear.findUnique({ where: { id: yearId }, select: { facultyId: true } });
+  if (year) cacheTag(structureTag(year.facultyId));
+}
 
 // `yearId` is a FacultyYear id everywhere in this file.
 
@@ -52,9 +58,9 @@ export async function loadYearModules(yearId: string): Promise<ShellModule[]> {
  */
 export async function getYearModules(yearId: string): Promise<ShellModule[]> {
   "use cache";
-  cacheTag(STRUCTURE_CACHE_TAG);
   cacheLife("hours");
-  return loadYearModules(yearId);
+  const [modules] = await Promise.all([loadYearModules(yearId), tagYearFaculty(yearId)]);
+  return modules;
 }
 
 /** Number of distinct exams each course of the year appears in (published questions only, no cache). */
@@ -74,7 +80,7 @@ interface CatalogExamRow {
   kind: SourceKind;
   examYear: number;
   period: ExamPeriod;
-  createdAt: Date;
+  publishedAt: Date | null;
   questionCount: number;
   qcm: number;
   qcs: number;
@@ -95,7 +101,7 @@ export async function loadYearExams(yearId: string): Promise<CatalogExam[]> {
            e.kind::text AS "kind",
            e.exam_year AS "examYear",
            e.period::text AS "period",
-           e.created_at AS "createdAt",
+           e.published_at AS "publishedAt",
            COUNT(*)::int AS "questionCount",
            COUNT(*) FILTER (WHERE q.clinical_case_id IS NULL AND q.question_type = 'QCM')::int AS "qcm",
            COUNT(*) FILTER (WHERE q.clinical_case_id IS NULL AND q.question_type = 'QCS')::int AS "qcs",
@@ -116,7 +122,7 @@ export async function loadYearExams(yearId: string): Promise<CatalogExam[]> {
     kind: r.kind,
     examYear: r.examYear,
     period: r.period,
-    createdAt: r.createdAt.toISOString(),
+    publishedAt: r.publishedAt?.toISOString() ?? null,
     questionCount: r.questionCount,
     typeCounts: { QCM: r.qcm, QCS: r.qcs, QROC: r.qroc, CAS_CLINIQUE: r.inCases },
     caseCount: r.caseCount,
@@ -127,15 +133,15 @@ export async function loadYearExams(yearId: string): Promise<CatalogExam[]> {
 /** Cached version, shared by every user of the year (same tag: it changes with questions). */
 export async function getYearExams(yearId: string): Promise<CatalogExam[]> {
   "use cache";
-  cacheTag(STRUCTURE_CACHE_TAG);
   cacheLife("hours");
-  return loadYearExams(yearId);
+  const [exams] = await Promise.all([loadYearExams(yearId), tagYearFaculty(yearId)]);
+  return exams;
 }
 
 /** Cached version (same tag as the structure: it changes with questions). */
 export async function getYearCourseExamCounts(yearId: string): Promise<CourseExamCount[]> {
   "use cache";
-  cacheTag(STRUCTURE_CACHE_TAG);
   cacheLife("hours");
-  return loadYearCourseExamCounts(yearId);
+  const [counts] = await Promise.all([loadYearCourseExamCounts(yearId), tagYearFaculty(yearId)]);
+  return counts;
 }

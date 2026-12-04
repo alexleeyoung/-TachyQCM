@@ -38,9 +38,13 @@ describe("periods", () => {
 });
 
 describe("examLabel", () => {
-  it("shows kind, year and period", () => {
-    expect(examLabel(exam())).toBe("Externat 2024 · P2");
-    expect(examLabel(exam({ period: "RATTRAPAGE" }))).toBe("Externat 2024 · Rattrapage");
+  it("shows module, year, period and kind", () => {
+    expect(examLabel(exam())).toBe("Cardiologie 2024 · P2 · Externat");
+    expect(examLabel(exam({ period: "RATTRAPAGE" }))).toBe("Cardiologie 2024 · Rattrapage · Externat");
+  });
+
+  it("starts with the year without a module name", () => {
+    expect(examLabel({ kind: "RESIDANAT", examYear: 2025, period: "SYNTHESE" })).toBe("2025 · Synthèse · Résidanat");
   });
 });
 

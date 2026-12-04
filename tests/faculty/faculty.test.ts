@@ -52,6 +52,6 @@ describe("exam kinds", () => {
   });
 
   it("labels an exam by its kind instead of a city", () => {
-    expect(examLabel({ kind: "RESIDANAT", examYear: 2025, period: "SYNTHESE" })).toBe("Résidanat 2025 · Synthèse");
+    expect(examLabel({ kind: "RESIDANAT", examYear: 2025, period: "SYNTHESE" })).toBe("2025 · Synthèse · Résidanat");
   });
 });

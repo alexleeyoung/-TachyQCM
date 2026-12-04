@@ -11,12 +11,14 @@ export interface CredentialsUserRow {
   role: Role;
   passwordHash: string | null;
   maxDevices: number;
+  /** Read with the account in the same query: device count, and whether this deviceId is one of them. */
+  devices: { total: number; isKnown: boolean };
 }
 
 export interface CredentialsDeps {
-  findUserByEmail(email: string): Promise<CredentialsUserRow | null>;
+  /** The account with its devices, in one query. */
+  findUserByEmail(email: string, deviceId: string): Promise<CredentialsUserRow | null>;
   comparePassword(password: string, hash: string): Promise<boolean>;
-  countDevices(userId: string, deviceId: string): Promise<{ total: number; isKnown: boolean }>;
 }
 
 export type CredentialsResult =
@@ -36,14 +38,14 @@ export async function verifyCredentials(
   const { email, password } = parsed.data;
   const deviceId = parsed.data.deviceId || fallbackDeviceId;
 
-  const user = await deps.findUserByEmail(email);
+  const user = await deps.findUserByEmail(email, deviceId);
   // Google-only accounts have no password: same generic failure as a wrong password
   const passwordOk = await deps.comparePassword(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !user.passwordHash || !passwordOk) return { ok: false, reason: "invalid" };
 
   if (user.role === "USER") {
     if (!deviceId) return { ok: false, reason: "invalid" };
-    const { total, isKnown } = await deps.countDevices(user.id, deviceId);
+    const { total, isKnown } = user.devices;
     if (!isDeviceAllowed({ role: user.role, maxDevices: user.maxDevices, isKnownDevice: isKnown, deviceCount: total })) {
       return { ok: false, reason: "device_limit" };
     }

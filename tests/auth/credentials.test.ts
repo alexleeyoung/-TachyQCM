@@ -10,7 +10,7 @@ beforeAll(async () => {
   passwordHash = await bcrypt.hash("12345678a", 4); // low cost: tests only
 });
 
-function user(overrides: Partial<CredentialsUserRow> = {}): CredentialsUserRow {
+function user(overrides: Partial<Omit<CredentialsUserRow, "devices">> = {}): Omit<CredentialsUserRow, "devices"> {
   return {
     id: "u1",
     name: "Amine",
@@ -23,11 +23,10 @@ function user(overrides: Partial<CredentialsUserRow> = {}): CredentialsUserRow {
   };
 }
 
-function deps(row: CredentialsUserRow | null, devices = { total: 0, isKnown: false }): CredentialsDeps {
+function deps(row: Omit<CredentialsUserRow, "devices"> | null, devices = { total: 0, isKnown: false }): CredentialsDeps {
   return {
-    findUserByEmail: vi.fn(async () => row),
+    findUserByEmail: vi.fn(async () => (row ? { ...row, devices } : null)),
     comparePassword: (password, hash) => bcrypt.compare(password, hash),
-    countDevices: vi.fn(async () => devices),
   };
 }
 
@@ -38,7 +37,7 @@ describe("verifyCredentials", () => {
     const d = deps(user());
     const result = await verifyCredentials(input, "", d);
     expect(result).toEqual({ ok: true, user: expect.objectContaining({ id: "u1", role: "USER", deviceId: DEVICE }) });
-    expect(d.findUserByEmail).toHaveBeenCalledWith("amine@tachyqcm.test");
+    expect(d.findUserByEmail).toHaveBeenCalledWith("amine@tachyqcm.test", DEVICE);
   });
 
   it("refuses a wrong password with the generic reason", async () => {
@@ -79,6 +78,5 @@ describe("verifyCredentials", () => {
   it("doesn't apply the device limit to staff", async () => {
     const d = deps(user({ role: "ADMIN" }), { total: 5, isKnown: false });
     expect((await verifyCredentials(input, "", d)).ok).toBe(true);
-    expect(d.countDevices).not.toHaveBeenCalled();
   });
 });

@@ -53,7 +53,8 @@ export function filtersFromParams(params: Params, yearCourseIds: Set<string>): Q
     types: oneOf<QuestionKind>(QUESTION_KINDS, list(params.types)),
     yearFrom,
     yearTo,
-    sourceKinds: oneOf<SourceKind>(SOURCE_KINDS, list(params.src)),
+    // `kind=` (exam type); links from before faculty spaces used `src=`: ignored
+    sourceKinds: oneOf<SourceKind>(SOURCE_KINDS, list(params.kind)),
   };
 }
 
@@ -65,6 +66,6 @@ export function filtersToSearch(yearSlug: string, f: QuestionFilters): string {
   if (f.types.length > 0) params.set("types", f.types.join(","));
   if (f.yearFrom !== null) params.set("from", String(f.yearFrom));
   if (f.yearTo !== null) params.set("to", String(f.yearTo));
-  if (f.sourceKinds.length > 0) params.set("src", f.sourceKinds.join(","));
+  if (f.sourceKinds.length > 0) params.set("kind", f.sourceKinds.join(","));
   return `?${params.toString()}`;
 }

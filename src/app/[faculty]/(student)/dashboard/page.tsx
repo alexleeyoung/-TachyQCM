@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { after } from "next/server";
 import { ContinueSessions } from "@/components/dashboard/ContinueSessions";
 import { EmailVerificationBanner } from "@/components/dashboard/EmailVerificationBanner";
 import { BodyColumns, DashboardBodySkeleton, DashboardPageFrame } from "@/components/dashboard/DashboardLayout";
@@ -7,11 +8,20 @@ import { NewSessionCards } from "@/components/dashboard/NewSessionCards";
 import { QuickStats } from "@/components/dashboard/QuickStats";
 import { SubscriptionsCard } from "@/components/dashboard/SubscriptionsCard";
 import { WeakestCourses } from "@/components/dashboard/WeakestCourses";
+import { NewExamsBanner } from "@/components/dashboard/NewExamsBanner";
 import { NoActiveYearCard } from "@/components/dashboard/NoActiveYearCard";
+import { shouldTouchVisit } from "@/lib/faculty/new-exams";
 import { resolveYear } from "@/lib/years";
 import { getAccessibleFacultyYearIds } from "@/server/access";
 import { requireUser } from "@/server/auth";
-import { getContinueSessions, getDashboardStats, getShellData, getWeakestCourses } from "@/server/dashboard";
+import {
+  getContinueSessions,
+  getDashboardStats,
+  getNewExamsSince,
+  getShellData,
+  getWeakestCourses,
+  touchFacultyVisit,
+} from "@/server/dashboard";
 import { resolveFaculty } from "@/server/faculties";
 import { facultyMetadata } from "@/server/faculty-metadata";
 
@@ -26,6 +36,9 @@ export default function DashboardPage({ params, searchParams }: Props) {
       <Suspense fallback={<GreetingSkeleton />}>
         <DashboardGreeting params={params} searchParams={searchParams} />
       </Suspense>
+      <Suspense fallback={null}>
+        <DashboardNewExams params={params} searchParams={searchParams} />
+      </Suspense>
       <EmailVerificationBanner />
       <NewSessionCards />
       <Suspense fallback={<DashboardBodySkeleton />}>
@@ -37,10 +50,14 @@ export default function DashboardPage({ params, searchParams }: Props) {
 
 // requireUser() reads the session cookie, so the render is per request: the data is
 // per user and reads the current time, never prerendered or cached across users.
-// getShellData / getAccessibleFacultyYearIds are cached per request (shared with the layout).
+// The user and the faculty are resolved together, then the shell and the access list
+// (both cached per request, shared with the layout).
 async function loadContext({ params, searchParams }: Input) {
-  const [{ faculty: facultySlug }, { year: slug }, user] = await Promise.all([params, searchParams, requireUser()]);
-  const faculty = await resolveFaculty(facultySlug);
+  const [faculty, { year: slug }, user] = await Promise.all([
+    params.then((p) => resolveFaculty(p.faculty)),
+    searchParams,
+    requireUser(),
+  ]);
   const userId = user.id;
   const [shell, accessibleYearIds] = await Promise.all([
     getShellData(userId, faculty.id),
@@ -54,6 +71,19 @@ async function loadContext({ params, searchParams }: Input) {
 async function DashboardGreeting(input: Input) {
   const { shell, year, now } = await loadContext(input);
   return <Greeting firstName={shell.user.firstName} yearName={year?.name ?? null} now={now} />;
+}
+
+/**
+ * "Nouveau à Alger" (I3). Its own boundary with no fallback: nothing shows while it loads,
+ * so the page never shifts for a banner most visits don't have. The visit date moves
+ * forward after the response (at most once an hour), so the banner shows on this visit.
+ */
+async function DashboardNewExams(input: Input) {
+  const { userId, facultyId, accessibleYearIds } = await loadContext(input);
+  const { banner, lastSeenAt } = await getNewExamsSince(userId, facultyId, accessibleYearIds);
+  if (shouldTouchVisit(lastSeenAt, new Date())) after(() => touchFacultyVisit(userId, facultyId));
+  // Always rendered (even empty) so a re-render of the page keeps the banner already shown
+  return <NewExamsBanner banner={banner} />;
 }
 
 async function DashboardBody(input: Input) {
@@ -81,4 +111,3 @@ async function DashboardBody(input: Input) {
     />
   );
 }
-

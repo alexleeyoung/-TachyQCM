@@ -22,11 +22,21 @@ export async function redeemCode(userId: string, rawCode: unknown, now: Date = n
             if (claimed.count !== 1) return null;
             const row = await tx.approvalCode.findUniqueOrThrow({
               where: { code },
-              select: { id: true, facultyYearId: true, facultyYear: { select: { studyYear: { select: { name: true } } } } },
+              select: {
+                id: true,
+                facultyYearId: true,
+                facultyYear: { select: { studyYear: { select: { name: true } }, faculty: { select: { name: true, slug: true } } } },
+              },
             });
-            return { id: row.id, facultyYearId: row.facultyYearId, yearName: row.facultyYear.studyYear.name };
+            return {
+              id: row.id,
+              facultyYearId: row.facultyYearId,
+              yearName: row.facultyYear.studyYear.name,
+              facultyName: row.facultyYear.faculty.name,
+              facultySlug: row.facultyYear.faculty.slug,
+            };
           },
-          // The code's own faculty year only (one faculty, one level)
+          // The code's own faculty year only, whatever the page it is typed on (S1)
           grant: (uid, facultyYearId, approvalCodeId, at) =>
             grantYear(tx, uid, facultyYearId, { source: "CODE", approvalCodeId }, at),
         }),

@@ -37,7 +37,7 @@ export function YearSwitcher() {
       <Select value={shownSlug} onValueChange={changeYear} disabled={!year}>
         <SelectTrigger
           size="sm"
-          className="w-34 rounded-xl bg-card font-medium shadow-card dark:shadow-none"
+          className="w-34 rounded-xl bg-card max-[359px]:w-28 max-[359px]:px-2 font-medium shadow-card dark:shadow-none"
           aria-label="Année d'étude"
           aria-busy={isPending || undefined}
         >

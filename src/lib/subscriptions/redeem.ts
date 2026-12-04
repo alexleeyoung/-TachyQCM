@@ -4,9 +4,18 @@ import { redeemCodeSchema } from "@/lib/subscriptions/codes";
 // The real implementation is in src/server/codes.ts. A code grants its own
 // faculty year only (one faculty, one level).
 
+/** A claimed code: its own faculty year, which may belong to another faculty than the page (S1). */
+export interface ClaimedCode {
+  id: string;
+  facultyYearId: string;
+  yearName: string;
+  facultyName: string;
+  facultySlug: string;
+}
+
 export interface RedeemOps {
   /** Atomic claim: marks the code used only if it is unused and not past validUntil. */
-  claimCode(code: string, userId: string, now: Date): Promise<{ id: string; facultyYearId: string; yearName: string } | null>;
+  claimCode(code: string, userId: string, now: Date): Promise<ClaimedCode | null>;
   grant(userId: string, facultyYearId: string, approvalCodeId: string, now: Date): Promise<{ startsAt: Date; expiresAt: Date }>;
 }
 
@@ -17,7 +26,7 @@ export interface RedeemDeps {
 }
 
 export type RedeemResult =
-  | { ok: true; facultyYearId: string; yearName: string; expiresAt: Date; renewed: boolean }
+  | { ok: true; facultyYearId: string; yearName: string; facultyName: string; facultySlug: string; expiresAt: Date; renewed: boolean }
   | { ok: false; reason: "format" | "invalid" | "unverified" };
 
 export async function redeemCodeWith(
@@ -39,6 +48,8 @@ export async function redeemCodeWith(
       ok: true,
       facultyYearId: code.facultyYearId,
       yearName: code.yearName,
+      facultyName: code.facultyName,
+      facultySlug: code.facultySlug,
       expiresAt: window.expiresAt,
       renewed: window.startsAt.getTime() > now.getTime(),
     } as const;

@@ -12,7 +12,7 @@ import { authConfig, googleProvider } from "@/lib/auth.config";
 import { verifyCredentials } from "@/lib/auth/credentials";
 import { DEVICE_COOKIE, DEVICE_RECHECK_MS, isValidDeviceId } from "@/lib/auth/devices";
 import { prisma } from "@/lib/prisma";
-import { canSignInFromDevice, countDevices, registerDevice, revalidateDeviceSession } from "@/server/devices";
+import { canSignInFromDevice, findUserWithDevices, registerDevice, revalidateDeviceSession } from "@/server/devices";
 import { clientIp, rateLimit } from "@/server/rate-limit";
 
 /** ?error=CredentialsSignin&code=DeviceLimit, or thrown from signIn() in the login action. */
@@ -48,13 +48,8 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
 
         const cookieDevice = cookieValue(request.headers.get("cookie"), DEVICE_COOKIE);
         const result = await verifyCredentials(credentials, isValidDeviceId(cookieDevice) ? cookieDevice : "", {
-          findUserByEmail: (e) =>
-            prisma.user.findUnique({
-              where: { email: e },
-              select: { id: true, name: true, email: true, image: true, role: true, passwordHash: true, maxDevices: true },
-            }),
+          findUserByEmail: findUserWithDevices,
           comparePassword: (password, hash) => bcrypt.compare(password, hash),
-          countDevices,
         });
         if (result.ok) return result.user;
         if (result.reason === "device_limit") throw new DeviceLimitError();
@@ -79,12 +74,11 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
       // Sign-in: user is the authorize() result or the adapter's database user (Google)
       if (user?.id) {
         const deviceId = user.deviceId || (await deviceIdFromCookie());
-        const [dbUser, userAgent] = await Promise.all([
-          prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { role: true } }),
-          headers().then((h) => h.get("user-agent")),
-        ]);
-        await registerDevice(user.id, deviceId, userAgent);
-        return { ...token, id: user.id, role: dbUser.role, deviceId, checkedAt: now };
+        const userAgent = (await headers()).get("user-agent");
+        // One statement: device limit re-checked with the insert, current role returned
+        const registered = await registerDevice(user.id, deviceId, userAgent);
+        if (!registered) return null;
+        return { ...token, id: user.id, role: registered.role, deviceId, checkedAt: now };
       }
 
       if (!token.id || !token.deviceId) return null;

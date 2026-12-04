@@ -34,6 +34,8 @@ interface FilterPanelProps {
   filters: QuestionFilters;
   facets: Facets;
   examYears: number[];
+  /** Exam kinds present in the faculty year. */
+  examKinds: SourceKind[];
   onPool: (pool: QuestionPool) => void;
   onTypes: (types: QuestionKind[]) => void;
   onYearFrom: (year: number | null) => void;
@@ -107,22 +109,25 @@ export function FilterPanel(props: FilterPanelProps) {
           </div>
         </FilterRow>
 
-        <FilterRow label="Source">
-          <ToggleGroup
-            type="multiple"
-            value={filters.sourceKinds}
-            onValueChange={(v) => props.onSources(v as SourceKind[])}
-            className="flex-wrap"
-            aria-label="Sources"
-          >
-            {SOURCE_KINDS.map((kind) => (
-              <ToggleGroupItem key={kind} value={kind} className={TAG}>
-                {SOURCE_KIND_LABELS[kind]}
-                <Count value={facets.bySource.get(kind) ?? 0} />
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </FilterRow>
+        {/* Only when the faculty year has both Externat and Résidanat exams (or a kind is already chosen) */}
+        {(props.examKinds.length > 1 || filters.sourceKinds.length > 0) && (
+          <FilterRow label="Type d'examen">
+            <ToggleGroup
+              type="multiple"
+              value={filters.sourceKinds}
+              onValueChange={(v) => props.onSources(v as SourceKind[])}
+              className="flex-wrap"
+              aria-label="Types d'examen"
+            >
+              {SOURCE_KINDS.map((kind) => (
+                <ToggleGroupItem key={kind} value={kind} className={TAG}>
+                  {SOURCE_KIND_LABELS[kind]}
+                  <Count value={facets.bySource.get(kind) ?? 0} />
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </FilterRow>
+        )}
       </div>
     </BuilderSection>
   );

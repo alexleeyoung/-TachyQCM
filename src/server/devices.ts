@@ -1,33 +1,72 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+
 import { describeDevice, isDeviceAllowed, type Platform, type Role } from "@/lib/auth/devices";
+import type { CredentialsUserRow } from "@/lib/auth/credentials";
 import { prisma } from "@/lib/prisma";
 
-/** Device count of a user, and whether this deviceId is already one of them. */
-export async function countDevices(userId: string, deviceId: string): Promise<{ total: number; isKnown: boolean }> {
-  const [total, known] = await Promise.all([
-    prisma.userDevice.count({ where: { userId } }),
-    prisma.userDevice.findUnique({ where: { userId_deviceId: { userId, deviceId } }, select: { id: true } }),
-  ]);
-  return { total, isKnown: known !== null };
+/** The account by email with its device count and this device, in ONE query (login). */
+export async function findUserWithDevices(email: string, deviceId: string): Promise<CredentialsUserRow | null> {
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      image: true,
+      role: true,
+      passwordHash: true,
+      maxDevices: true,
+      _count: { select: { devices: true } },
+      devices: { where: { deviceId }, select: { id: true } },
+    },
+  });
+  if (!user) return null;
+  const { _count, devices, ...row } = user;
+  return { ...row, devices: { total: _count.devices, isKnown: devices.length > 0 } };
 }
 
 /** Whether a user (looked up by email) may sign in from this device. Unknown emails are new accounts: allowed. */
 export async function canSignInFromDevice(email: string, deviceId: string): Promise<boolean> {
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, role: true, maxDevices: true } });
+  const user = await findUserWithDevices(email, deviceId);
   if (!user) return true;
-  const { total, isKnown } = await countDevices(user.id, deviceId);
-  return isDeviceAllowed({ role: user.role, maxDevices: user.maxDevices, isKnownDevice: isKnown, deviceCount: total });
+  return isDeviceAllowed({
+    role: user.role,
+    maxDevices: user.maxDevices,
+    isKnownDevice: user.devices.isKnown,
+    deviceCount: user.devices.total,
+  });
 }
 
-/** Creates the device row on sign-in, or refreshes lastSeenAt when it already exists. */
-export async function registerDevice(userId: string, deviceId: string, userAgent: string | null): Promise<void> {
+/**
+ * On sign-in, in ONE statement: creates the device row only while the account is under its
+ * limit (students; staff are unlimited), or refreshes lastSeenAt of a known device. The
+ * count and the insert can't be split by a second sign-in at the same instant.
+ * Returns the user's current role, or null when the device was refused (or the user is gone).
+ */
+export async function registerDevice(
+  userId: string,
+  deviceId: string,
+  userAgent: string | null,
+): Promise<{ role: Role } | null> {
   const { deviceName, platform } = describeDevice(userAgent);
-  await prisma.userDevice.upsert({
-    where: { userId_deviceId: { userId, deviceId } },
-    create: { userId, deviceId, deviceName, platform },
-    update: { lastSeenAt: new Date() },
-  });
+  const rows = await prisma.$queryRaw<{ role: Role; registered: number }[]>`
+    WITH u AS (
+      SELECT id, role, max_devices FROM users WHERE id = ${userId}
+    ), ins AS (
+      INSERT INTO user_devices (id, user_id, device_id, device_name, platform, last_seen_at, created_at)
+      SELECT ${randomUUID()}, u.id, ${deviceId}, ${deviceName}, ${platform}::"Platform", now(), now()
+      FROM u
+      WHERE u.role::text <> 'USER'
+         OR EXISTS (SELECT 1 FROM user_devices d WHERE d.user_id = u.id AND d.device_id = ${deviceId})
+         OR (SELECT count(*) FROM user_devices d WHERE d.user_id = u.id) < u.max_devices
+      ON CONFLICT (user_id, device_id) DO UPDATE SET last_seen_at = now()
+      RETURNING id
+    )
+    SELECT u.role::text AS "role", (SELECT count(*) FROM ins)::int AS "registered" FROM u`;
+  const row = rows[0];
+  return row && row.registered > 0 ? { role: row.role } : null;
 }
 
 /**
@@ -35,13 +74,13 @@ export async function registerDevice(userId: string, deviceId: string, userAgent
  * null when the device was removed (or the user deleted) → the session ends.
  */
 export async function revalidateDeviceSession(userId: string, deviceId: string): Promise<{ role: Role } | null> {
-  const device = await prisma.userDevice.findUnique({
-    where: { userId_deviceId: { userId, deviceId } },
-    select: { id: true, user: { select: { role: true } } },
-  });
-  if (!device) return null;
-  await prisma.userDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } });
-  return { role: device.user.role };
+  // One round trip: refresh lastSeenAt and read the role; no row = device removed
+  const rows = await prisma.$queryRaw<{ role: Role }[]>`
+    UPDATE user_devices d SET last_seen_at = now()
+    FROM users u
+    WHERE d.user_id = ${userId} AND d.device_id = ${deviceId} AND u.id = d.user_id
+    RETURNING u.role::text AS "role"`;
+  return rows[0] ?? null;
 }
 
 export interface DeviceListItem {

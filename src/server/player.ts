@@ -4,7 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { blockRange } from "@/lib/sessions/map";
 import { examDeadline, isPastDeadline } from "@/lib/sessions/time";
-import { kindLabel } from "@/lib/sessions/filters";
+import { examLabel } from "@/lib/sessions/exams";
 import { getAccessibleFacultyYearIds } from "@/server/access";
 import type { Correction, MapEntry, OptionStats, PlayerData, PlayerLoad, PlayerQuestion } from "@/types/player";
 
@@ -183,7 +183,7 @@ async function loadQuestions(userId: string, session: OwnedSession, from: number
           statement: true,
           imageUrl: true,
           course: { select: { name: true } },
-          exam: { select: { examYear: true, period: true, kind: true } },
+          exam: { select: { examYear: true, period: true, kind: true, module: { select: { name: true } } } },
           clinicalCase: { select: { id: true, statement: true, imageUrl: true } },
           options: { select: { label: true, text: true }, orderBy: { label: "asc" } },
         },
@@ -222,7 +222,7 @@ async function loadQuestions(userId: string, session: OwnedSession, from: number
       imageUrl: q.imageUrl,
       options: q.options,
       courseName: q.course.name,
-      source: { name: kindLabel(q.exam.kind), examYear: q.exam.examYear, period: q.exam.period },
+      examLabel: examLabel({ ...q.exam, moduleName: q.exam.module.name }),
       clinicalCase: q.clinicalCase,
       favorite: favoriteIds.has(q.id),
       note: noteById.get(q.id) ?? null,

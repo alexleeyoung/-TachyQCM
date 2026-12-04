@@ -37,10 +37,14 @@ export default function ExamSessionPage({ params, searchParams }: Props) {
 }
 
 // The URL is only a request: the year is validated against the accessible ones
-// (getShellData is cached per request, shared with the layout).
+// (getShellData is cached per request, shared with the layout). The faculty and the
+// user are resolved together.
 async function loadYear(input: Input) {
-  const [{ faculty: facultySlug }, params, user] = await Promise.all([input.params, input.searchParams, requireUser()]);
-  const faculty = await resolveFaculty(facultySlug);
+  const [faculty, params, user] = await Promise.all([
+    input.params.then((p) => resolveFaculty(p.faculty)),
+    input.searchParams,
+    requireUser(),
+  ]);
   const shell = await getShellData(user.id, faculty.id);
   const slug = typeof params.year === "string" ? params.year : undefined;
   return { params, userId: user.id, year: resolveYear(shell.years, slug) ?? null };
@@ -58,7 +62,7 @@ async function Builder(input: Input) {
   // Per student and never cached: not awaited, so the cards render at once and
   // the badges appear when it resolves (streamed to the client)
   const progress = getExamProgress(userId, year.id);
-  // Both cached per year and shared by every student (STRUCTURE_CACHE_TAG)
+  // Both cached per year and shared by every student (structureTag)
   const [yearModules, exams] = await Promise.all([getYearModules(year.id), getYearExams(year.id)]);
   if (exams.length === 0) return <NoExams yearSlug={year.slug} />;
 

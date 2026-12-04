@@ -11,8 +11,14 @@ import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL
 
 import { prisma } from "@/lib/prisma";
 import { formatCode } from "@/lib/subscriptions/codes";
+import { EMPTY_FILTERS } from "@/lib/sessions/filters";
 import { getAccessibleFacultyYearIds } from "@/server/access";
 import { redeemCode } from "@/server/codes";
+import { getContinueSessions, getNewExamsSince, getShellData } from "@/server/dashboard";
+import { createExamSession, createQcmSession, getExamProgress, previewQcmSession } from "@/server/sessions";
+// `use cache` (getYearModules) only works inside Next: load the structure uncached here
+import { loadYearModules } from "@/server/structure";
+import { getOtherFacultySubscriptions, getSubscriptionPageData } from "@/server/subscriptions";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -94,10 +100,57 @@ async function checkCode(faculties: Record<string, string>, years: Years) {
   });
   const result = await redeemCode(user.id, TEMP_CODE);
   expect("code redeemed", result.ok, JSON.stringify(result));
+  // S1: typed on Alger's page, the success names the code's own faculty
+  expect("the result names Oran", result.ok && result.facultySlug === "oran" && result.facultyName === "Oran", JSON.stringify(result));
   const subs = await prisma.subscription.findMany({ where: { userId: user.id }, select: { facultyYearId: true } });
   expect("one subscription, on Oran's 3A", subs.length === 1 && subs[0].facultyYearId === years.oran["3a"]);
   expect("opens Oran's 3A", (await getAccessibleFacultyYearIds(user.id, faculties.oran)).includes(years.oran["3a"]));
   expect("opens nothing in Alger", (await getAccessibleFacultyYearIds(user.id, faculties.alger)).length === 0);
+}
+
+/** oran@ (subscribed in Oran only) asks every student service for Alger's content. */
+async function checkOranOnlySeesNoAlger(faculties: Record<string, string>, years: Years) {
+  console.log("oran@ sees no Alger content on any service");
+  const user = await prisma.user.findUniqueOrThrow({ where: { email: "oran@tachyqcm.test" }, select: { id: true } });
+  const alger = faculties.alger;
+  const accessible = await getAccessibleFacultyYearIds(user.id, alger);
+  const shell = await getShellData(user.id, alger, loadYearModules);
+  expect("shell: no year, no module, no subscription", shell.years.length === 0 && shell.modules.length === 0 && shell.subscriptions.length === 0);
+  const sessions = await getContinueSessions(user.id, alger, null, accessible);
+  const algerYearIds = new Set(Object.values(years.alger));
+  const sessionYears = await prisma.studySession.findMany({ where: { id: { in: sessions.map((x) => x.id) } }, select: { facultyYearId: true } });
+  expect("dashboard sessions: none outside Alger (and none of Oran)", sessionYears.every((x) => algerYearIds.has(x.facultyYearId)));
+  expect("banner: nothing", (await getNewExamsSince(user.id, alger, accessible)).banner === null);
+
+  const page = await getSubscriptionPageData(user.id, alger, new Date());
+  expect("subscription page: no Alger subscription", page.subscriptions.length === 0);
+  expect("subscription page: offers are Alger's years", page.years.every((y) => algerYearIds.has(y.id)));
+  const others = await getOtherFacultySubscriptions(user.id, alger, new Date());
+  expect("\"Tes autres facultés\": Oran only", others.length === 1 && others[0].slug === "oran", JSON.stringify(others.map((o) => o.slug)));
+
+  const course = await prisma.course.findFirst({ where: { module: { facultyYearId: years.alger["3a"] } }, select: { id: true } });
+  const exam = await prisma.exam.findFirst({ where: { module: { facultyYearId: years.alger["3a"] } }, select: { id: true } });
+  if (course) {
+    const preview = await previewQcmSession(user.id, { yearId: years.alger["3a"], ...EMPTY_FILTERS, courseIds: [course.id] });
+    expect("QCM counter on Alger's 3A: refused", !preview.ok && preview.reason === "year");
+    const created = await createQcmSession(user.id, {
+      filters: { yearId: years.alger["3a"], ...EMPTY_FILTERS, courseIds: [course.id] },
+      name: "",
+      limit: null,
+      timing: "PRACTICE",
+      timeLimitMinutes: null,
+      shuffle: false,
+    });
+    expect("QCM session on Alger's 3A: refused", !created.ok && created.reason === "year");
+  }
+  if (exam) {
+    const created = await createExamSession(user.id, { yearId: years.alger["3a"], examIds: [exam.id], name: "", timing: "PRACTICE", timeLimitMinutes: null });
+    expect("exam session on Alger's 3A: refused", !created.ok && created.reason === "year");
+  }
+  // Same level in Oran: its own catalog progress never includes Alger's exams
+  const progress = await getExamProgress(user.id, years.oran["3a"]);
+  const algerExams = new Set((await prisma.exam.findMany({ where: { module: { facultyYearId: { in: [...algerYearIds] } } }, select: { id: true } })).map((e) => e.id));
+  expect("Oran 3A progress: no Alger exam", progress.every((p) => !algerExams.has(p.examId)));
 }
 
 async function cleanup() {
@@ -114,6 +167,7 @@ async function main() {
     const { faculties, years } = await loadYears();
     await checkAccess(faculties, years);
     await checkCode(faculties, years);
+    await checkOranOnlySeesNoAlger(faculties, years);
   } finally {
     await cleanup();
   }

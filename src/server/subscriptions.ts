@@ -1,11 +1,11 @@
 import "server-only";
 
 import type { Prisma, SubscriptionSource } from "@/generated/prisma/client";
-import { currentPrice } from "@/lib/faculty/price";
+import { currentPrice, launchPriceLabel } from "@/lib/faculty/price";
 import { prisma } from "@/lib/prisma";
 import { isReceiptStorageConfigured } from "@/lib/r2";
 import { computeGrantWindow, coverageStatus, daysLeft } from "@/lib/subscriptions/renewal";
-import type { SubscriptionPageData, SubscriptionYearRow } from "@/types/subscription";
+import type { OtherFaculty, SubscriptionPageData, SubscriptionYearRow } from "@/types/subscription";
 
 type Tx = Prisma.TransactionClient;
 
@@ -131,12 +131,15 @@ export async function getSubscriptionPageData(userId: string, facultyId: string,
     subscriptions: rows,
     years: years.map((y) => {
       const row = rows.find((r) => r.facultyYearId === y.id);
+      // Shown here and in the drawer; the server computes it again when a receipt is uploaded
+      const price = currentPrice(y, now);
       return {
         id: y.id,
         slug: y.studyYear.slug,
         name: y.studyYear.name,
-        // The launch price is shown to students in part 3; the amount paid already uses it
-        priceDzd: currentPrice(y, now).price,
+        priceDzd: price.price,
+        regularPriceDzd: price.regularPrice,
+        launchLabel: price.promoEndsAt ? launchPriceLabel(price.promoEndsAt, now) : null,
         unlocksAllYears: y.studyYear.unlocksAllYears,
         coverageEnd: row && row.status !== "expired" ? row.coverageEnd : null,
         pendingProof: proofs.some((p) => p.facultyYearId === y.id && p.status === "PENDING"),
@@ -153,4 +156,57 @@ export async function getSubscriptionPageData(userId: string, facultyId: string,
       reviewedAt: p.reviewedAt?.toISOString() ?? null,
     })),
   };
+}
+
+/**
+ * "Tes autres facultés" (S3): the student's active subscriptions in OTHER active faculties,
+ * one entry per faculty with its years (latest expiry per year), in picker order.
+ */
+export async function getOtherFacultySubscriptions(userId: string, facultyId: string, now: Date): Promise<OtherFaculty[]> {
+  const rows = await prisma.subscription.findMany({
+    where: { userId, startsAt: { lte: now }, expiresAt: { gt: now }, facultyYear: { facultyId: { not: facultyId }, faculty: { isActive: true } } },
+    orderBy: { expiresAt: "desc" },
+    select: {
+      facultyYearId: true,
+      expiresAt: true,
+      facultyYear: {
+        select: {
+          studyYear: { select: { name: true, sortOrder: true } },
+          faculty: { select: { id: true, slug: true, name: true, code: true, color: true, emblemKey: true, sortOrder: true } },
+        },
+      },
+    },
+  });
+
+  type Entry = Omit<OtherFaculty, "years"> & { order: number; years: (OtherFaculty["years"][number] & { order: number })[] };
+  const faculties = new Map<string, Entry>();
+  const seenYears = new Set<string>();
+  for (const r of rows) {
+    // Ordered by expiry, latest first: the first row of a year is its coverage end
+    if (seenYears.has(r.facultyYearId)) continue;
+    seenYears.add(r.facultyYearId);
+    const f = r.facultyYear.faculty;
+    const entry = faculties.get(f.id) ?? {
+      slug: f.slug,
+      name: f.name,
+      code: f.code,
+      color: f.color,
+      emblemKey: f.emblemKey,
+      order: f.sortOrder,
+      years: [],
+    };
+    entry.years.push({ name: r.facultyYear.studyYear.name, expiresAt: r.expiresAt.toISOString(), order: r.facultyYear.studyYear.sortOrder });
+    faculties.set(f.id, entry);
+  }
+
+  return [...faculties.values()]
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+    .map((f) => ({
+      slug: f.slug,
+      name: f.name,
+      code: f.code,
+      color: f.color,
+      emblemKey: f.emblemKey,
+      years: f.years.sort((a, b) => a.order - b.order).map((y) => ({ name: y.name, expiresAt: y.expiresAt })),
+    }));
 }

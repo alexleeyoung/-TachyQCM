@@ -38,8 +38,8 @@ export interface CatalogExam {
   kind: SourceKind;
   examYear: number;
   period: ExamPeriod;
-  /** ISO date. */
-  createdAt: string;
+  /** ISO date its first questions were published; null when never set ("Nouveau" badge). */
+  publishedAt: string | null;
   /** Published, non-deleted questions. */
   questionCount: number;
   /** QCM / QCS / QROC = standalone questions; CAS_CLINIQUE = questions of a clinical case. */
@@ -54,9 +54,10 @@ interface LabelledExam {
   period: string;
 }
 
-/** "Externat 2024 · P2" */
-export function examLabel(exam: LabelledExam): string {
-  return `${kindLabel(exam.kind)} ${exam.examYear} · ${periodLabel(exam.period)}`;
+/** "Cardiologie 2024 · P2 · Externat", or "2024 · P2 · Externat" without a module name. */
+export function examLabel(exam: LabelledExam & { moduleName?: string }): string {
+  const year = exam.moduleName ? `${exam.moduleName} ${exam.examYear}` : String(exam.examYear);
+  return `${year} · ${periodLabel(exam.period)} · ${kindLabel(exam.kind)}`;
 }
 
 /** Externat before Résidanat. */
@@ -171,13 +172,14 @@ export function examMine(progress: ExamProgress | undefined, questionCount: numb
 /** A catalog exam as this student's page shows it. `mine` is null while the progress loads (or failed). */
 export type ExamView = CatalogExam & { isNew: boolean; mine: ExamMine | null };
 
-/** "Nouveau": created in the last 30 days. */
+/** "Nouveau": published in the last 30 days. */
 export const NEW_EXAM_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function isNewExam(exam: Pick<CatalogExam, "createdAt">, now: Date): boolean {
-  const created = new Date(exam.createdAt).getTime();
-  return Number.isFinite(created) && now.getTime() - created < NEW_EXAM_DAYS * DAY_MS;
+export function isNewExam(exam: Pick<CatalogExam, "publishedAt">, now: Date): boolean {
+  if (!exam.publishedAt) return false;
+  const published = new Date(exam.publishedAt).getTime();
+  return Number.isFinite(published) && now.getTime() - published < NEW_EXAM_DAYS * DAY_MS;
 }
 
 // ------------------------------------------------------------

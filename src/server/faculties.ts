@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import type { Role } from "@/lib/auth/devices";
 import { currentPrice } from "@/lib/faculty/price";
 import { prisma } from "@/lib/prisma";
-import { STRUCTURE_CACHE_TAG } from "@/server/structure";
+import { structureTag } from "@/server/structure";
 import type { FacultyLanding, FacultyRef, PickerFaculty } from "@/types/faculty";
 
 /**
@@ -14,11 +14,6 @@ import type { FacultyLanding, FacultyRef, PickerFaculty } from "@/types/faculty"
  * must expire it: `updateTag(FACULTIES_CACHE_TAG)` in Server Actions.
  */
 export const FACULTIES_CACHE_TAG = "faculties";
-
-/** Per-faculty structure tag (part 3 moves every structure cache onto it). */
-export function facultyStructureTag(facultyId: string): string {
-  return `structure:${facultyId}`;
-}
 
 export interface FacultySummary extends FacultyRef {
   isActive: boolean;
@@ -155,9 +150,12 @@ export async function loadPickerFaculties(): Promise<PickerFaculty[]> {
 
 export async function getPickerFaculties(): Promise<PickerFaculty[]> {
   "use cache";
-  cacheTag(FACULTIES_CACHE_TAG, STRUCTURE_CACHE_TAG);
+  cacheTag(FACULTIES_CACHE_TAG);
   cacheLife("hours");
-  return loadPickerFaculties();
+  const faculties = await loadPickerFaculties();
+  // The numbers change with each faculty's content
+  for (const f of faculties) cacheTag(structureTag(f.id));
+  return faculties;
 }
 
 interface LandingModuleRow {
@@ -236,7 +234,7 @@ export async function loadFacultyLanding(facultyId: string, now: Date): Promise<
  */
 export async function getFacultyLanding(facultyId: string): Promise<FacultyLanding> {
   "use cache";
-  cacheTag(FACULTIES_CACHE_TAG, STRUCTURE_CACHE_TAG, facultyStructureTag(facultyId));
+  cacheTag(FACULTIES_CACHE_TAG, structureTag(facultyId));
   cacheLife("hours");
   return loadFacultyLanding(facultyId, new Date());
 }

@@ -2,7 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
-import { Prisma } from "@/generated/prisma/client";
+import { newExamsBanner, type NewExamCandidate, type NewExamsBanner } from "@/lib/faculty/new-exams";
 import { prisma } from "@/lib/prisma";
 import { countTypes, type TypeGroup } from "@/lib/question-types";
 import { computeStreakFromDays } from "@/lib/streak";
@@ -72,22 +72,24 @@ async function getModules(yearIds: string[], loadModules: LoadYearModules): Prom
 export const getShellData = cache(
   async (userId: string, facultyId: string, loadModules: LoadYearModules = getYearModules): Promise<ShellData> => {
   const now = new Date();
-  const [user, yearIds] = await Promise.all([
-    prisma.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { name: true, email: true, image: true, role: true, emailVerified: true },
-    }),
-    getAccessibleFacultyYearIds(userId, facultyId),
-  ]);
-  const [yearRows, subscriptions, modules, staffCounts] = await Promise.all([
-    prisma.facultyYear.findMany({
-      where: { id: { in: yearIds } },
-      orderBy: { studyYear: { sortOrder: "asc" } },
-      select: { id: true, studyYear: { select: { slug: true, name: true } } },
-    }),
+  // Started together; only the year rows, modules and staff counts wait for what they need
+  const userPromise = prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { name: true, email: true, image: true, role: true, emailVerified: true },
+  });
+  const yearIdsPromise = getAccessibleFacultyYearIds(userId, facultyId);
+  const [user, yearRows, subscriptions, modules, staffCounts] = await Promise.all([
+    userPromise,
+    yearIdsPromise.then((yearIds) =>
+      prisma.facultyYear.findMany({
+        where: { id: { in: yearIds } },
+        orderBy: { studyYear: { sortOrder: "asc" } },
+        select: { id: true, studyYear: { select: { slug: true, name: true } } },
+      }),
+    ),
     getActiveSubscriptions(userId, facultyId, now),
-    getModules(yearIds, loadModules),
-    getStaffCounts(userId, user.role),
+    yearIdsPromise.then((yearIds) => getModules(yearIds, loadModules)),
+    userPromise.then((u) => getStaffCounts(userId, u.role)),
   ]);
 
   const name = user.name ?? user.email.split("@")[0];
@@ -113,33 +115,22 @@ export const getShellData = cache(
 // Dashboard sections
 // ------------------------------------------------------------
 
-interface SessionTypeGroup extends TypeGroup {
-  sessionId: string;
-}
-
-/** Question-type counts of the given sessions, grouped in the database. */
-async function getSessionTypeGroups(sessionIds: string[]): Promise<Map<string, TypeGroup[]>> {
-  const groups = new Map<string, TypeGroup[]>();
-  if (sessionIds.length === 0) return groups;
-
-  const rows = await prisma.$queryRaw<SessionTypeGroup[]>`
-    SELECT sq.session_id AS "sessionId",
-           q.question_type::text AS "questionType",
-           (q.clinical_case_id IS NOT NULL) AS "inClinicalCase",
-           COUNT(*)::int AS "count"
-    FROM session_questions sq
-    JOIN questions q ON q.id = sq.question_id
-    WHERE sq.session_id IN (${Prisma.join(sessionIds)})
-    GROUP BY 1, 2, 3`;
-  for (const { sessionId, ...group } of rows) {
-    groups.set(sessionId, [...(groups.get(sessionId) ?? []), group]);
-  }
-  return groups;
+interface ContinueRow extends Omit<TypeGroup, "questionType"> {
+  /** Null only for a session without questions (LEFT JOIN). */
+  questionType: TypeGroup["questionType"] | null;
+  id: string;
+  name: string;
+  mode: ContinueSession["mode"];
+  facultyYearId: string;
+  questionsCount: number;
+  updatedAt: Date;
+  answered: number;
 }
 
 /**
  * Unfinished sessions of the selected year, plus locked unfinished sessions of this
- * faculty's years that are no longer accessible. Two queries, whatever the session size.
+ * faculty's years that are no longer accessible. ONE query, whatever the session size:
+ * the latest sessions, each with its answered count and question-type groups.
  */
 export async function getContinueSessions(
   userId: string,
@@ -147,32 +138,49 @@ export async function getContinueSessions(
   yearId: string | null,
   accessibleYearIds: string[],
 ): Promise<ContinueSession[]> {
-  const yearFilter = [{ facultyYearId: { notIn: accessibleYearIds } }, ...(yearId ? [{ facultyYearId: yearId }] : [])];
-  const sessions = await prisma.studySession.findMany({
-    where: { userId, completedAt: null, facultyYear: { facultyId }, OR: yearFilter },
-    orderBy: { updatedAt: "desc" },
-    take: MAX_CONTINUE_SESSIONS,
-    select: {
-      id: true,
-      name: true,
-      mode: true,
-      facultyYearId: true,
-      questionsCount: true,
-      updatedAt: true,
-      _count: { select: { questions: { where: { answeredAt: { not: null } } } } },
-    },
-  });
-  const typeGroups = await getSessionTypeGroups(sessions.map((s) => s.id));
+  const rows = await prisma.$queryRaw<ContinueRow[]>`
+    WITH s AS (
+      SELECT ss.id, ss.name, ss.mode, ss.faculty_year_id, ss.questions_count, ss.updated_at
+      FROM study_sessions ss
+      JOIN faculty_years fy ON fy.id = ss.faculty_year_id AND fy.faculty_id = ${facultyId}
+      WHERE ss.user_id = ${userId}
+        AND ss.completed_at IS NULL
+        AND (ss.faculty_year_id <> ALL(${accessibleYearIds}::text[]) OR ss.faculty_year_id = ${yearId}::text)
+      ORDER BY ss.updated_at DESC
+      LIMIT ${MAX_CONTINUE_SESSIONS}
+    )
+    SELECT s.id, s.name, s.mode::text AS "mode", s.faculty_year_id AS "facultyYearId",
+           s.questions_count AS "questionsCount", s.updated_at AS "updatedAt",
+           q.question_type::text AS "questionType",
+           (q.clinical_case_id IS NOT NULL) AS "inClinicalCase",
+           COUNT(sq.question_id)::int AS "count",
+           COUNT(sq.answered_at)::int AS "answered"
+    FROM s
+    LEFT JOIN session_questions sq ON sq.session_id = s.id
+    LEFT JOIN questions q ON q.id = sq.question_id
+    GROUP BY s.id, s.name, s.mode, s.faculty_year_id, s.questions_count, s.updated_at, 7, 8
+    ORDER BY s.updated_at DESC, s.id`;
 
-  return sessions.map((s) => ({
-    id: s.id,
-    name: s.name,
-    mode: s.mode,
-    questionsCount: s.questionsCount,
-    answeredCount: s._count.questions,
-    updatedAt: s.updatedAt.toISOString(),
-    isLocked: !accessibleYearIds.includes(s.facultyYearId),
-    typeCounts: countTypes(typeGroups.get(s.id) ?? []),
+  // Rows come grouped by session, newest session first (Map keeps that order)
+  const sessions = new Map<string, { row: ContinueRow; answered: number; groups: TypeGroup[] }>();
+  for (const row of rows) {
+    const entry = sessions.get(row.id) ?? { row, answered: 0, groups: [] };
+    entry.answered += row.answered;
+    if (row.questionType) {
+      entry.groups.push({ questionType: row.questionType, inClinicalCase: row.inClinicalCase, count: row.count });
+    }
+    sessions.set(row.id, entry);
+  }
+
+  return [...sessions.values()].map(({ row, answered, groups }) => ({
+    id: row.id,
+    name: row.name,
+    mode: row.mode,
+    questionsCount: row.questionsCount,
+    answeredCount: answered,
+    updatedAt: row.updatedAt.toISOString(),
+    isLocked: !accessibleYearIds.includes(row.facultyYearId),
+    typeCounts: countTypes(groups),
   }));
 }
 
@@ -229,4 +237,56 @@ export async function getWeakestCourses(userId: string, yearId: string): Promise
     }))
     .sort((a, b) => a.successRate - b.successRate)
     .slice(0, MAX_WEAK_COURSES);
+}
+
+// ------------------------------------------------------------
+// "Nouveau à <faculté>" banner (I3)
+// ------------------------------------------------------------
+
+/**
+ * Exams published in this faculty since the student's last visit, among the years they
+ * can open (rules in src/lib/faculty/new-exams.ts). Also returns the visit date, so the
+ * page decides whether to move it forward after rendering.
+ */
+export async function getNewExamsSince(
+  userId: string,
+  facultyId: string,
+  accessibleYearIds: string[],
+): Promise<{ banner: NewExamsBanner | null; lastSeenAt: Date | null }> {
+  const visit = await prisma.facultyVisit.findUnique({
+    where: { userId_facultyId: { userId, facultyId } },
+    select: { lastSeenAt: true },
+  });
+  const lastSeenAt = visit?.lastSeenAt ?? null;
+  if (!lastSeenAt || accessibleYearIds.length === 0) return { banner: null, lastSeenAt };
+
+  const exams = await prisma.exam.findMany({
+    where: { publishedAt: { gt: lastSeenAt }, module: { facultyYearId: { in: accessibleYearIds } } },
+    orderBy: { publishedAt: "desc" },
+    take: 100,
+    select: {
+      examYear: true,
+      period: true,
+      publishedAt: true,
+      module: { select: { name: true, facultyYearId: true, facultyYear: { select: { studyYear: { select: { slug: true } } } } } },
+    },
+  });
+  const candidates: NewExamCandidate[] = exams.map((e) => ({
+    facultyYearId: e.module.facultyYearId,
+    yearSlug: e.module.facultyYear.studyYear.slug,
+    moduleName: e.module.name,
+    examYear: e.examYear,
+    period: e.period,
+    publishedAt: e.publishedAt!,
+  }));
+  return { banner: newExamsBanner(candidates, accessibleYearIds, lastSeenAt), lastSeenAt };
+}
+
+/** Moves the student's visit of this faculty to now (closing the banner, "Voir", or the hourly touch). */
+export async function touchFacultyVisit(userId: string, facultyId: string, now = new Date()): Promise<void> {
+  await prisma.facultyVisit.upsert({
+    where: { userId_facultyId: { userId, facultyId } },
+    create: { userId, facultyId, lastSeenAt: now },
+    update: { lastSeenAt: now },
+  });
 }
