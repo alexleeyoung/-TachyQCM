@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 
 import type { Role } from "@/lib/auth/devices";
-import { ADMIN_ROOT, adminFacultyPath } from "@/lib/faculty/paths";
+import { ADMIN_ROOT, adminFacultyPath, EDITOR_ROOT, editorFacultyPath } from "@/lib/faculty/paths";
 import { can, type Permission } from "@/lib/permissions";
 import type { WorkView } from "@/lib/view";
 
@@ -87,23 +87,32 @@ export const ADMIN_GLOBAL_NAV: WorkNavSection = {
   ],
 };
 
-export const EDITOR_NAV: WorkNavSection[] = [
-  {
-    items: [
-      { label: "Accueil", href: "/redaction", icon: House, permission: "editor.access", ready: true, exact: true },
-      { label: "Mes questions", href: "/redaction/questions", icon: FilePenLine, permission: "question.editOwn", ready: false },
-      { label: "Nouvelle question", href: "/redaction/questions/new", icon: FilePlus2, permission: "question.create", ready: false },
-      { label: "Signalements", href: "/redaction/reports", icon: Flag, permission: "reports.handleOwn", ready: false, badge: "reports" },
-    ],
-  },
-];
+/** The question workspace of one faculty (`/redaction/<slug>/…`); on `/redaction` itself, only the cards. */
+function editorNav(slug: string | null): WorkNavSection[] {
+  if (!slug) {
+    return [{ items: [{ label: "Mes facultés", href: EDITOR_ROOT, icon: Library, permission: "editor.access", ready: true, exact: true }] }];
+  }
+  const path = (p: string) => editorFacultyPath(slug, p);
+  return [
+    {
+      items: [
+        { label: "Accueil", href: path("/"), icon: House, permission: "editor.access", ready: true, exact: true },
+        { label: "Mes questions", href: path("/questions"), icon: FilePenLine, permission: "question.editOwn", ready: false },
+        { label: "Nouvelle question", href: path("/questions/new"), icon: FilePlus2, permission: "question.create", ready: false },
+        { label: "Signalements", href: path("/reports"), icon: Flag, permission: "reports.handleOwn", ready: false, badge: "reports" },
+      ],
+    },
+  ];
+}
 
 /**
  * The area's nav, without the items (and then empty sections) this role can't use.
  * Admin: the faculty's sections when inside one (`facultySlug`), then the global section.
+ * Workspace: the faculty's items when inside one.
  */
 export function workNavFor(area: WorkView, role: Role, facultySlug: string | null = null): WorkNavSection[] {
-  const sections = area === "editor" ? EDITOR_NAV : [...(facultySlug ? adminFacultyNav(facultySlug) : []), ADMIN_GLOBAL_NAV];
+  const sections =
+    area === "editor" ? editorNav(facultySlug) : [...(facultySlug ? adminFacultyNav(facultySlug) : []), ADMIN_GLOBAL_NAV];
   return sections
     .map((section) => ({ ...section, items: section.items.filter((item) => can(role, item.permission)) }))
     .filter((section) => section.items.length > 0);

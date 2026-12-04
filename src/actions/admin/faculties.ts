@@ -6,6 +6,7 @@ import { adminAction, facultyAction } from "@/actions/admin/action";
 import { contentChanged } from "@/actions/admin/revalidate";
 import { AdminError, type ActionResult } from "@/lib/admin/action-result";
 import {
+  assignStaffSchema,
   copyStructureSchema,
   createFacultySchema,
   facultyAvailabilitySchema,
@@ -13,10 +14,12 @@ import {
   moveFacultySchema,
   notifyInterestsSchema,
   setFacultyActiveSchema,
+  unassignStaffSchema,
   updateFacultySchema,
 } from "@/lib/validations/admin/faculties";
 import { copyStructure, listCopySources, planCopyStructure } from "@/server/admin/copy-structure";
 import {
+  assignStaff,
   checkFacultyAvailability,
   createFaculty,
   deleteFaculty,
@@ -26,6 +29,7 @@ import {
   removeFacultyEmblem,
   setFacultyActive,
   setFacultyEmblem,
+  unassignStaff,
   updateFaculty,
 } from "@/server/admin/faculties";
 import { requirePermission } from "@/server/auth";
@@ -98,6 +102,20 @@ export async function setFacultyEmblemAction(formData: FormData): Promise<Action
 export const removeFacultyEmblemAction = adminAction("faculties.manage", facultyIdSchema, async (input, user) => {
   await removeFacultyEmblem(user.id, input.id);
   facultyChanged(input.id);
+});
+
+// Team (E1) ---------------------------------------------------------------
+
+// No cache tag: assignments are read per request (getStaffFacultyIds)
+export const assignStaffAction = adminAction("faculties.manage", assignStaffSchema, async (input, user) => {
+  const result = await assignStaff(user.id, input.id, input.email);
+  refresh();
+  return result;
+});
+
+export const unassignStaffAction = adminAction("faculties.manage", unassignStaffSchema, async (input, user) => {
+  await unassignStaff(user.id, input.id, input.userId);
+  refresh();
 });
 
 // Interested people -------------------------------------------------------

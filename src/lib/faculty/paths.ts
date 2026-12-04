@@ -141,6 +141,24 @@ export function adminSwitchTarget(remembered: string | undefined, adminCookieSlu
   return ADMIN_ROOT;
 }
 
+// ------------------------------------------------------------
+// Question workspace: `/redaction/<slug>/…` (sub admins in their assigned faculties)
+// ------------------------------------------------------------
+
+export const EDITOR_ROOT = "/redaction";
+
+/** `editorFacultyPath("oran")` → `/redaction/oran`. */
+export function editorFacultyPath(slug: string, path: string = "/"): string {
+  return `${EDITOR_ROOT}${facultyPath(slug, path)}`;
+}
+
+/** The faculty slug of a workspace path (`/redaction/oran/…` → "oran"), null on `/redaction`. */
+export function editorFacultySlugOfPath(pathname: string): string | null {
+  const [root, slug] = firstSegments(pathname);
+  if (root !== "redaction" || !slug) return null;
+  return isValidFacultySlug(slug) ? slug : null;
+}
+
 /** Reads the admin faculty cookie from `document.cookie`. */
 export function readAdminFacultyCookie(cookieHeader: string): string | undefined {
   return readCookie(cookieHeader, ADMIN_FACULTY_COOKIE);

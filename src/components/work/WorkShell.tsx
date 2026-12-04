@@ -7,7 +7,7 @@ import { ViewAccent } from "@/components/work/ViewAccent";
 import { WorkSidebar } from "@/components/work/WorkSidebar";
 import { WorkTopBar } from "@/components/work/WorkTopBar";
 import { LAST_PATH_COOKIE, VIEW_HOME, decodeLastPath, lastPathFor, workAreaFor, type ViewSwitch, type WorkView } from "@/lib/view";
-import { requirePermission } from "@/server/auth";
+import { getStaffFacultyIds, requirePermission } from "@/server/auth";
 import { getAllFaculties } from "@/server/faculties";
 import { getStaffCounts, getStaffUser, staffBadge } from "@/server/staff";
 
@@ -22,12 +22,15 @@ export async function WorkShell({ area, children }: { area: WorkView; children: 
     cookies(),
     requirePermission(area === "admin" ? "admin.access" : "editor.access"),
   ]);
-  const [user, counts, faculties] = await Promise.all([
+  const [user, counts, allFaculties, staffFacultyIds] = await Promise.all([
     getStaffUser(session.id),
     getStaffCounts(session.id, session.role),
-    // The admin sidebar shows the faculty of the URL (cached list, hidden faculties included)
-    area === "admin" ? getAllFaculties() : Promise.resolve([]),
+    // The sidebar shows the faculty of the URL (cached list, hidden faculties included)
+    getAllFaculties(),
+    area === "editor" ? getStaffFacultyIds(session.id, session.role) : Promise.resolve([]),
   ]);
+  // The workspace only knows the faculties this staff member works on (F4)
+  const faculties = area === "admin" ? allFaculties : allFaculties.filter((f) => staffFacultyIds.includes(f.id));
 
   // Staff only reach this point, so workAreaFor is never null here
   const work = workAreaFor(user.role) ?? area;

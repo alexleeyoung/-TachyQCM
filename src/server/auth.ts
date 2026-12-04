@@ -1,6 +1,6 @@
 import "server-only";
 
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 
@@ -9,7 +9,11 @@ import type { Role } from "@/lib/auth/devices";
 import { hasRole } from "@/lib/auth/roles";
 import { homeFor } from "@/lib/auth/routes";
 import { CONTINUE_PATH } from "@/lib/faculty/paths";
+import { isValidFacultySlug } from "@/lib/faculty/slug";
+import { facultyAccessRedirect } from "@/lib/faculty/staff";
 import { can, type Permission } from "@/lib/permissions";
+import { getFacultyBySlug, type FacultySummary } from "@/server/faculties";
+import { loadStaffFacultyIds } from "@/server/staff-faculties";
 
 export interface SessionUser {
   id: string;
@@ -41,6 +45,32 @@ export async function requirePermission(permission: Permission): Promise<Session
   const user = await requireUser();
   if (!can(user.role, permission)) redirect(homeFor(user.role));
   return user;
+}
+
+/**
+ * Faculties this staff member works on (decision F4): every faculty for admins, the
+ * `StaffFaculty` rows for sub admins, none for students. Once per request.
+ */
+export const getStaffFacultyIds = cache(
+  (userId: string, role: Role): Promise<string[]> => loadStaffFacultyIds({ id: userId, role }),
+);
+
+/**
+ * A staff page inside a faculty (`/redaction/<slug>/…`): the role must have `permission`
+ * AND work on that faculty. Refused users go to their workspace (sub admin), the faculty
+ * cards (admin) or their own home; an unknown slug is a 404.
+ */
+export async function requireFacultyAccess(
+  permission: Permission,
+  facultySlug: string,
+): Promise<{ user: SessionUser; faculty: FacultySummary }> {
+  const user = await requireUser();
+  const faculty = isValidFacultySlug(facultySlug) ? await getFacultyBySlug(facultySlug) : null;
+  if (!faculty) notFound();
+  const ids = await getStaffFacultyIds(user.id, user.role);
+  const target = facultyAccessRedirect(user.role, permission, faculty.id, ids);
+  if (target) redirect(target);
+  return { user, faculty };
 }
 
 /** The signed-in user with one of these roles; other users are sent to the dashboard. */

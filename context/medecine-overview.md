@@ -36,6 +36,8 @@ Algerian medical students revise from past faculty exams, but those questions ar
 
 **The Solution:** TachyQCM gives each student a clean, searchable bank of past exam questions, organized by **year → module → course → exam**, with verified corrections, explanations, and personal practice sessions that track progress.
 
+Each faculty of medicine teaches and examines its own way, so every faculty gets **its own space** (`/alger`, `/oran`, …): its own levels, prices, modules, courses and exams. A student picks their faculty on the home page (`/`) and works in that space; a faculty that isn't open yet shows "Bientôt" with "Me prévenir".
+
 ---
 
 ## 👥 Target Users
@@ -44,7 +46,7 @@ Algerian medical students revise from past faculty exams, but those questions ar
 | ---------------------------- | ---------------------------------------------------------------- |
 | **Externe (1st–6th year)**   | Practice the past exams of their own year, by course or by exam  |
 | **Résidanat candidate**      | Cross-year revision of the whole curriculum                      |
-| **Content team (sub admin)** | Fast question entry, bulk import, edit their own questions       |
+| **Content team (sub admin)** | Fast question entry, bulk import, edit their own questions, in their assigned faculties |
 | **Owner (admin)**            | Sell access, generate codes, moderate content, watch the numbers |
 
 ---
@@ -53,36 +55,42 @@ Algerian medical students revise from past faculty exams, but those questions ar
 
 One `role` column on `User`, not separate `isAdmin` / `isSubAdmin` booleans: two booleans allow invalid states (both `true`).
 
-| Action                                         | Admin |       Sub admin       | User |
-| ---------------------------------------------- | :---: | :-------------------: | :--: |
-| Read published questions (subscribed years)    |  ✅   |          ✅           |  ✅  |
-| Create / edit / delete own study sessions      |  ✅   |          ✅           |  ✅  |
-| Favorites, private notes, report a question    |  ✅   |          ✅           |  ✅  |
-| Create questions                               |  ✅   | ✅ (start as `DRAFT`) |  ❌  |
-| Edit / delete questions                        |  All  |       Own only        |  ❌  |
-| Publish questions                              |  ✅   |          ❌           |  ❌  |
-| Manage years, modules, courses, sources, exams |  ✅   |          ❌           |  ❌  |
-| Add / delete users, promote to sub admin       |  ✅   |          ❌           |  ❌  |
-| Generate approval codes                        |  ✅   |          ❌           |  ❌  |
-| Handle question reports                        |  ✅   |  Own questions only   |  ❌  |
-| View audit logs                                |  ✅   |          ❌           |  ❌  |
+| Action                                                  | Admin |       Sub admin       | User |
+| ------------------------------------------------------- | :---: | :-------------------: | :--: |
+| Faculties worked on                                     |  All  | Assigned faculties only | –  |
+| Read published questions (subscribed years)             |  ✅   | ✅ (assigned faculties) |  ✅  |
+| Create / edit / delete own study sessions               |  ✅   |          ✅           |  ✅  |
+| Favorites, private notes, report a question             |  ✅   |          ✅           |  ✅  |
+| Create questions                                        |  ✅   | ✅ (start as `DRAFT`) |  ❌  |
+| Edit / delete questions                                 |  All  |       Own only        |  ❌  |
+| Publish questions                                       |  ✅   |          ❌           |  ❌  |
+| Manage faculties, levels, modules, courses, exams       |  ✅   |          ❌           |  ❌  |
+| Assign sub admins to faculties, transfer subscriptions  |  ✅   |          ❌           |  ❌  |
+| Add / delete users, promote to sub admin                |  ✅   |          ❌           |  ❌  |
+| Generate approval codes                                 |  ✅   |          ❌           |  ❌  |
+| Handle question reports                                 |  ✅   |  Own questions only   |  ❌  |
+| View audit logs                                         |  ✅   |          ❌           |  ❌  |
 
 > Permissions are fixed per role, so they live in code (`src/lib/permissions.ts`), **not** in a permissions table. Add a table only if permissions ever need to change from the admin panel.
+>
+> **Faculty scope (F4):** a sub admin works only on the faculties of their `StaffFaculty` rows (assigned by an admin on the faculty page, "Équipe"). `getStaffFacultyIds` / `requireFacultyAccess` (`src/server/auth.ts`) check it on every page, and every staff service that takes a `facultyId` checks it again (`assertStaffFaculty`), so removing an assignment takes effect on the next request. Their questions stay theirs (`createdById`).
 
 ---
 
 ## ✨ Features
 
-### A. Subscriptions per study year
+### A. Faculty spaces and subscriptions per faculty year
 
-- Access is sold **per study year**: 1st, 2nd, 3rd, 4th, 5th, 6th year, and **Résidanat**.
+- Each **faculty** (Alger, Oran, …) has its own space: the admin opens the levels it covers (1st–6th year, **Résidanat**) as **faculty years**, each with its own price and an optional launch price with an end date. A faculty with no open level shows "Bientôt" on the picker.
+- Access is sold **per faculty year** ("3A · Oran"): a subscription in Alger opens nothing in Oran. A student can hold subscriptions in several faculties and switches between them in the top bar.
 - Each activation lasts **1 year from the activation date**.
-- Two ways to activate:
-  - **Approval code**: generated by the admin for **one specific year**. A 1st-year code only unlocks 1st year.
+- Three ways to activate:
+  - **Approval code**: generated by the admin for **one faculty year** (`TQ-ALG-XXXX-XXXX`, the middle part is the faculty code). A 3A Oran code only unlocks 3A in Oran.
   - **Online payment**: EDAHABIA / CIB through Chargily Pay.
   - **Payment receipt**: the student pays at Algérie Poste or with BaridiMob, uploads a photo of the receipt, and an admin approves or rejects it (`PaymentProof`, source `RECEIPT`).
-- **Renewing never loses days**: a new period for a year that is still active starts at its current expiry (see Business Rules).
-- **Résidanat** has its own modules and courses **and** unlocks all years (1st–6th), because Résidanat revision covers the whole curriculum.
+- **Renewing never loses days**: a new period for a faculty year that is still active starts at its current expiry (see Business Rules).
+- **Résidanat** has its own modules and courses **and** unlocks all years (1st–6th) **of the same faculty**, because Résidanat revision covers the whole curriculum.
+- **Transfer (I5)**: a student who changes university can have their subscription moved by an admin to the same level in another faculty; the days left are kept and the old row stays in the history.
 - When a year expires, the student's sessions for that year are **locked, not deleted**. Renewing unlocks them as they were.
 
 ### B. Study sessions (the core feature)
@@ -98,7 +106,7 @@ From the dashboard the student sees two entry points.
    - **Questions**: Toutes, Jamais vues, Mes erreurs (latest answer wrong), Favoris
    - **Exam year range**: from (≥) … to (≤)
    - **Question type**: QCM, QCS, QROC, Cas clinique
-   - **Source kind**: Externat, Internat, Résidanat (never by wilaya: each wilaya will get its own space later)
+   - **Exam type** (`Exam.kind`): Externat, Résidanat, shown only when the faculty year has both (never by wilaya: each faculty has its own space)
 5. A **live counter** shows how many questions match ("142 questions"). The **Create** button is disabled when the count is 0.
 6. A slider chooses **how many** to keep: all of them by default, or a random subset (clinical cases stay whole).
 7. Create → the session opens with those questions (spec: `context/features/session-by-qcm-spec.md`).
@@ -107,7 +115,7 @@ From the dashboard the student sees two entry points.
 
 1. Type a session name (optional: left empty, a name is generated from the exams) and pick an active year.
 2. Pick one or more **modules** of that year to filter the catalog (only modules of that year are shown; none = all).
-3. See **every exam** of those modules as cards: all sources, all years, all periods (P1 … P6, rattrapage, synthèse).
+3. See **every exam** of those modules as cards: both exam types, all years, all periods (P1 … P6, rattrapage, synthèse).
 4. Pick up to **10 exams**, possibly from different modules → the session contains those exams' questions, exams in the **order the student chose**, each in its original order (clinical cases whole). No shuffle.
 5. Specs: `context/features/examen-session-1-spec.md` … `-4-spec.md`.
 
@@ -139,8 +147,10 @@ From the dashboard the student sees two entry points.
 
 ### E. Admin panel
 
-- **Structure**: manage study years (name, price, order), modules, courses, sources.
-- **Exams & questions**: create an exam (module + source + year + period), then add its questions and clinical cases.
+- **Faculties** (`/admin`, `/admin/faculties`): one card per faculty; create, edit, hide, delete faculties; global levels; the faculty page lists its years, interested people and its **team** of sub admins (add by email, remove).
+- **Structure** (`/admin/<faculty>/structure`): the faculty's years (price, launch price, visibility), modules and courses.
+- **Exams & questions** (`/admin/<faculty>/exams`): create an exam (module + type + year + period), then add its questions and clinical cases.
+- **Transfer a subscription** (global block of `/admin`): move a student's subscription to the same level in another faculty, days kept.
 - **Bulk import (suggested, high value)**: upload a CSV/Excel file of an exam's questions instead of typing them one by one. The import is validated row by row, and the preview shows errors before saving.
 - **Duplicate detection (suggested)**: warn when a new question statement is very similar to an existing one (Postgres `pg_trgm`).
 - **Approval codes**: generate codes in **batches** (e.g. "200 codes, 3rd year, batch 'Rentrée 2026'"), export as CSV for printing, see which codes are used.
@@ -167,7 +177,49 @@ From the dashboard the student sees two entry points.
 
 ### Entity Relationship Diagram
 
-The full diagram is split into four parts so the relationships stay readable.
+The full diagram is split into five parts so the relationships stay readable.
+
+#### 0. Faculties and staff
+
+```mermaid
+erDiagram
+    FACULTY ||--o{ FACULTY_YEAR : opens
+    STUDY_YEAR ||--o{ FACULTY_YEAR : "level of"
+    FACULTY ||--o{ STAFF_FACULTY : "worked on by"
+    USER ||--o{ STAFF_FACULTY : "sub admin of"
+    FACULTY ||--o{ FACULTY_VISIT : ""
+    FACULTY ||--o{ FACULTY_INTEREST : "Me prévenir"
+    FACULTY |o--o{ USER : "last faculty of"
+
+    FACULTY {
+        string id PK
+        string slug UK "alger"
+        string name UK
+        string code UK "ALG"
+        string color
+        string emblemKey
+        boolean isActive
+    }
+    STUDY_YEAR {
+        string id PK
+        string slug UK "3a"
+        string name UK
+        boolean unlocksAllYears "Résidanat"
+    }
+    FACULTY_YEAR {
+        string id PK
+        string facultyId FK
+        string studyYearId FK
+        int priceDzd
+        int promoPriceDzd
+        datetime promoEndsAt
+        boolean isActive
+    }
+    STAFF_FACULTY {
+        string userId PK
+        string facultyId PK
+    }
+```
 
 #### 1. Users, access & payments
 
@@ -176,14 +228,14 @@ erDiagram
     USER ||--o{ USER_DEVICE : "logs in from"
     USER ||--o{ ACCOUNT : "OAuth"
     USER ||--o{ SUBSCRIPTION : has
-    STUDY_YEAR ||--o{ SUBSCRIPTION : unlocks
-    STUDY_YEAR ||--o{ APPROVAL_CODE : "valid for"
+    FACULTY_YEAR ||--o{ SUBSCRIPTION : unlocks
+    FACULTY_YEAR ||--o{ APPROVAL_CODE : "valid for"
     USER ||--o{ APPROVAL_CODE : "creates / redeems"
     APPROVAL_CODE |o--o| SUBSCRIPTION : activates
     USER ||--o{ PAYMENT : pays
     PAYMENT |o--o| SUBSCRIPTION : activates
     USER ||--o{ PAYMENT_PROOF : "uploads receipt"
-    STUDY_YEAR ||--o{ PAYMENT_PROOF : "paid for"
+    FACULTY_YEAR ||--o{ PAYMENT_PROOF : "paid for"
     PAYMENT_PROOF |o--o| SUBSCRIPTION : activates
 
     USER {
@@ -192,25 +244,21 @@ erDiagram
         string passwordHash
         enum role "ADMIN, SUB_ADMIN, USER"
         int maxDevices
-    }
-    STUDY_YEAR {
-        string id PK
-        string name UK
-        int priceDzd
-        boolean unlocksAllYears
+        string lastFacultyId FK
     }
     SUBSCRIPTION {
         string id PK
         string userId FK
-        string studyYearId FK
+        string facultyYearId FK
         enum source "CODE, PAYMENT, RECEIPT, ADMIN_GRANT"
+        string grantedById FK
         datetime startsAt
         datetime expiresAt
     }
     APPROVAL_CODE {
         string id PK
-        string code UK
-        string studyYearId FK
+        string code UK "TQ-ALG-XXXX-XXXX"
+        string facultyYearId FK
         string batchLabel
         datetime usedAt
         datetime validUntil
@@ -227,10 +275,9 @@ erDiagram
 
 ```mermaid
 erDiagram
-    STUDY_YEAR ||--o{ MODULE : has
+    FACULTY_YEAR ||--o{ MODULE : has
     MODULE ||--o{ COURSE : has
     MODULE ||--o{ EXAM : has
-    SOURCE ||--o{ EXAM : "held at"
     EXAM ||--o{ CLINICAL_CASE : contains
     EXAM ||--o{ QUESTION : contains
     COURSE ||--o{ QUESTION : "is about"
@@ -240,10 +287,11 @@ erDiagram
     EXAM {
         string id PK
         string moduleId FK
-        string sourceId FK
+        enum kind "EXTERNAT, RESIDANAT"
         int examYear
         enum period "P1..P6, RATTRAPAGE, SYNTHESE"
         boolean isFreeSample
+        datetime publishedAt "first publish (Nouveau)"
     }
     QUESTION {
         string id PK
@@ -267,25 +315,25 @@ erDiagram
 ```mermaid
 erDiagram
     USER ||--o{ STUDY_SESSION : owns
-    STUDY_YEAR ||--o{ STUDY_SESSION : "scoped to"
+    FACULTY_YEAR ||--o{ STUDY_SESSION : "scoped to"
     STUDY_SESSION ||--o{ SESSION_COURSE : "BY_QCM filter"
-    STUDY_SESSION ||--o{ SESSION_SOURCE : "BY_QCM filter"
     STUDY_SESSION ||--o{ SESSION_EXAM : "BY_EXAM filter"
     STUDY_SESSION ||--o{ SESSION_QUESTION : "snapshot + answers"
     COURSE ||--o{ SESSION_COURSE : chosen
-    SOURCE ||--o{ SESSION_SOURCE : chosen
     EXAM ||--o{ SESSION_EXAM : chosen
     QUESTION ||--o{ SESSION_QUESTION : included
 
     STUDY_SESSION {
         string id PK
         string userId FK
+        string facultyYearId FK
         string name
         enum mode "BY_QCM, BY_EXAM"
         enum timing "PRACTICE, EXAM"
         int examYearFrom
         int examYearTo
         enum typeFilters "array"
+        enum kindFilters "array"
         int lastPosition
     }
     SESSION_QUESTION {
@@ -318,15 +366,16 @@ erDiagram
 | When this is deleted                    | These are **deleted** (Cascade)                                                                          | These **survive** (SetNull / Restrict)                                                      |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | **User**                                | accounts, devices, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, stats | questions they wrote, codes they created/used, audit logs, **payments** and **payment receipts** (financial records) |
-| **Study session**                       | its course/source/exam filters, its session questions and answers                                        | –                                                                                           |
+| **Study session**                       | its course/exam filters, its session questions and answers                                               | –                                                                                           |
 | **Question**                            | soft delete only (`deletedAt`), so nothing is removed                                                    | sessions that contain it keep working                                                       |
-| **Exam / course / module / study year** | –                                                                                                        | **Restrict**: cannot be deleted while content or subscriptions point to it                  |
+| **Exam / course / module / faculty year / study year** | –                                                                                         | **Restrict**: cannot be deleted while content or subscriptions point to it                  |
+| **Faculty**                             | its visits, interests and staff assignments (only an empty faculty can be deleted)                      | `User.lastFacultyId` set to null                                                            |
 
 ### Prisma Schema
 
 > Written for **Prisma 7**: generator `prisma-client` with a required `output`, no `url` in the datasource block (connections live in `prisma.config.ts`), and the Neon driver adapter at runtime.
 >
-> This is a copy of `prisma/schema.prisma` from before faculty spaces (`Faculty`, `FacultyYear`, `faculty_year_id` everywhere, `Exam.kind` instead of sources): that file is the source of truth. Columns are snake_case in the database (`@map`), so raw SQL uses `user_id`, `study_year_id`, … while Prisma code keeps camelCase.
+> This is a copy of `prisma/schema.prisma` as of faculty spaces part 5 (2026-12-04): that file is the source of truth. Columns are snake_case in the database (`@map`), so raw SQL uses `user_id`, `faculty_year_id`, … while Prisma code keeps camelCase.
 
 ```prisma
 // Prisma 7: the connection URL lives in prisma.config.ts (CLI) and
@@ -376,10 +425,9 @@ enum PaymentStatus {
   CANCELED
 }
 
-// Kind of exam a source holds: the session filter works on kinds, never on wilayas
+// Kind of exam: the city is the exam's faculty; the session filter works on kinds
 enum SourceKind {
   EXTERNAT
-  INTERNAT
   RESIDANAT
 }
 
@@ -438,6 +486,13 @@ enum ReportStatus {
   REJECTED
 }
 
+// How sure the student was when answering (optional, session player)
+enum Confidence {
+  SURE
+  UNSURE
+  GUESS
+}
+
 enum AuditAction {
   CREATE
   UPDATE
@@ -457,8 +512,14 @@ model User {
   image         String?
   role          Role      @default(USER)
   maxDevices    Int       @default(2) @map("max_devices")
+  lastFacultyId String?   @map("last_faculty_id") // last faculty opened (also in the tq_faculty cookie)
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  lastFaculty      Faculty?          @relation("LastFaculty", fields: [lastFacultyId], references: [id], onDelete: SetNull)
+  staffFaculties   StaffFaculty[]
+  facultyVisits    FacultyVisit[]
+  facultyInterests FacultyInterest[]
 
   accounts            Account[]
   devices             UserDevice[]
@@ -480,6 +541,7 @@ model User {
   paymentProofs       PaymentProof[]
   proofsReviewed      PaymentProof[]       @relation("ProofReviewedBy")
 
+  @@index([lastFacultyId])
   @@map("users")
 }
 
@@ -546,17 +608,87 @@ model UserDevice {
 }
 
 // ============================================
-// STUDY YEARS & ACCESS
+// FACULTIES, STUDY YEARS & ACCESS
 // ============================================
+model Faculty {
+  id        String   @id @default(cuid())
+  slug      String   @unique // "alger": URL segment, lowercase a–z and dashes, not a reserved word
+  name      String   @unique // "Alger": shown under the logo
+  fullName  String   @map("full_name") // "Faculté de médecine d'Alger"
+  code      String   @unique // "ALG": 3 uppercase letters, monogram and code prefix
+  color     String // palette key, e.g. "red", "teal", "violet"; real colors live in globals.css
+  emblemKey String?  @map("emblem_key") // regional emblem image in the PUBLIC R2 bucket; null = monogram
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(false) @map("is_active") // shown on the faculty picker
+  createdAt DateTime @default(now()) @map("created_at")
+
+  years     FacultyYear[]
+  staff     StaffFaculty[]
+  lastUsers User[]            @relation("LastFaculty")
+  visits    FacultyVisit[]
+  interests FacultyInterest[]
+
+  @@map("faculties")
+}
+
+// Last time a student opened a faculty's dashboard ("Nouveau à Alger" banner)
+model FacultyVisit {
+  userId     String   @map("user_id")
+  facultyId  String   @map("faculty_id")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, facultyId])
+  @@index([facultyId])
+  @@map("faculty_visits")
+}
+
+// Email left on a "Bientôt" faculty, to tell them when it opens
+model FacultyInterest {
+  id         String    @id @default(cuid())
+  facultyId  String    @map("faculty_id")
+  email      String // lowercased
+  userId     String?   @map("user_id") // set when the person was logged in
+  createdAt  DateTime  @default(now()) @map("created_at")
+  notifiedAt DateTime? @map("notified_at")
+
+  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([facultyId, email])
+  @@index([facultyId, notifiedAt])
+  @@index([userId])
+  @@map("faculty_interests")
+}
+
+// Level (global): "3ème année", "Résidanat"
 model StudyYear {
   id              String  @id @default(cuid())
   name            String  @unique // "1ère année" … "6ème année", "Résidanat"
   slug            String  @unique // "1a" … "6a", "residanat"
   sortOrder       Int     @map("sort_order")
-  priceDzd        Int     @map("price_dzd")
-  unlocksAllYears Boolean @default(false) @map("unlocks_all_years") // true for Résidanat
-  isActive        Boolean @default(true) @map("is_active")
+  unlocksAllYears Boolean @default(false) @map("unlocks_all_years") // true for Résidanat (its faculty's years only)
 
+  facultyYears FacultyYear[]
+
+  @@map("study_years")
+}
+
+// A level offered in a faculty: what is sold and what content hangs on
+model FacultyYear {
+  id            String    @id @default(cuid())
+  facultyId     String    @map("faculty_id")
+  studyYearId   String    @map("study_year_id")
+  priceDzd      Int       @map("price_dzd")
+  promoPriceDzd Int?      @map("promo_price_dzd") // launch price
+  promoEndsAt   DateTime? @map("promo_ends_at") // the launch price applies while now < promoEndsAt
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  faculty       Faculty        @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+  studyYear     StudyYear      @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
   modules       Module[]
   subscriptions Subscription[]
   approvalCodes ApprovalCode[]
@@ -564,13 +696,29 @@ model StudyYear {
   paymentProofs PaymentProof[]
   studySessions StudySession[]
 
-  @@map("study_years")
+  @@unique([facultyId, studyYearId])
+  @@index([studyYearId])
+  @@map("faculty_years")
+}
+
+// Faculties a sub admin may work on. Admins don't need rows.
+model StaffFaculty {
+  userId    String   @map("user_id")
+  facultyId String   @map("faculty_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, facultyId])
+  @@index([facultyId])
+  @@map("staff_faculties")
 }
 
 model Subscription {
   id             String             @id @default(cuid())
   userId         String             @map("user_id")
-  studyYearId    String             @map("study_year_id")
+  facultyYearId  String             @map("faculty_year_id")
   source         SubscriptionSource
   approvalCodeId String?            @unique @map("approval_code_id")
   paymentId      String?            @unique @map("payment_id")
@@ -581,14 +729,14 @@ model Subscription {
   createdAt      DateTime           @default(now()) @map("created_at")
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
+  facultyYear  FacultyYear   @relation(fields: [facultyYearId], references: [id], onDelete: Restrict)
   approvalCode ApprovalCode? @relation(fields: [approvalCodeId], references: [id], onDelete: Restrict)
   payment      Payment?      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   paymentProof PaymentProof? @relation(fields: [paymentProofId], references: [id], onDelete: Restrict)
   grantedBy    User?         @relation("SubscriptionGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
 
-  @@index([userId, studyYearId, expiresAt])
-  @@index([studyYearId])
+  @@index([userId, facultyYearId, expiresAt])
+  @@index([facultyYearId])
   @@index([grantedById])
   @@map("subscriptions")
 }
@@ -598,7 +746,7 @@ model Subscription {
 model PaymentProof {
   id              String             @id @default(cuid())
   userId          String?            @map("user_id") // SetNull: financial records outlive accounts
-  studyYearId     String             @map("study_year_id")
+  facultyYearId   String             @map("faculty_year_id")
   amountDzd       Int                @map("amount_dzd") // price at upload time
   imageKey        String?            @map("image_key") // object key in the PRIVATE R2 bucket; null once purged
   imageSha256     String             @map("image_sha256")
@@ -613,36 +761,36 @@ model PaymentProof {
   createdAt       DateTime           @default(now()) @map("created_at")
 
   user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
-  studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
+  facultyYear  FacultyYear   @relation(fields: [facultyYearId], references: [id], onDelete: Restrict)
   reviewedBy   User?         @relation("ProofReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
   subscription Subscription?
 
   @@index([status, createdAt])
-  @@index([userId, studyYearId, status])
+  @@index([userId, facultyYearId, status])
   @@index([imageSha256])
   @@index([reference])
   @@index([reviewedById])
-  @@index([studyYearId])
+  @@index([facultyYearId])
   @@map("payment_proofs")
 }
 
 model ApprovalCode {
-  id          String    @id @default(cuid())
-  code        String    @unique // cryptographically random, e.g. "MQ-7K2P-9XWD"
-  batchLabel  String?   @map("batch_label") // e.g. "Rentrée 2026 – 3A"
-  studyYearId String    @map("study_year_id")
-  createdById String?   @map("created_by_id")
-  usedById    String?   @map("used_by_id")
-  usedAt      DateTime? @map("used_at") // source of truth for "used" (see Business Rules)
-  validUntil  DateTime  @map("valid_until") // deadline to redeem, NOT the subscription length
-  createdAt   DateTime  @default(now()) @map("created_at")
+  id            String    @id @default(cuid())
+  code          String    @unique // cryptographically random, e.g. "TQ-ALG-7K2P-9XWD" (old codes: "TQ-7K2P-9XWD")
+  batchLabel    String?   @map("batch_label") // e.g. "Rentrée 2026 – 3A"
+  facultyYearId String    @map("faculty_year_id")
+  createdById   String?   @map("created_by_id")
+  usedById      String?   @map("used_by_id")
+  usedAt        DateTime? @map("used_at") // source of truth for "used" (see Business Rules)
+  validUntil    DateTime  @map("valid_until") // deadline to redeem, NOT the subscription length
+  createdAt     DateTime  @default(now()) @map("created_at")
 
-  studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
+  facultyYear  FacultyYear   @relation(fields: [facultyYearId], references: [id], onDelete: Restrict)
   createdBy    User?         @relation("CodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   usedBy       User?         @relation("CodeUsedBy", fields: [usedById], references: [id], onDelete: SetNull)
   subscription Subscription?
 
-  @@index([studyYearId])
+  @@index([facultyYearId])
   @@index([batchLabel])
   @@index([createdById])
   @@index([usedById])
@@ -650,23 +798,23 @@ model ApprovalCode {
 }
 
 model Payment {
-  id          String        @id @default(cuid())
-  userId      String?       @map("user_id") // SetNull: financial records outlive accounts
-  studyYearId String        @map("study_year_id")
-  amountDzd   Int           @map("amount_dzd")
-  provider    String        @default("chargily")
-  checkoutId  String        @unique @map("checkout_id") // Chargily checkout id, used for webhook idempotency
-  status      PaymentStatus @default(PENDING)
-  paidAt      DateTime?     @map("paid_at")
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @updatedAt @map("updated_at")
+  id            String        @id @default(cuid())
+  userId        String?       @map("user_id") // SetNull: financial records outlive accounts
+  facultyYearId String        @map("faculty_year_id")
+  amountDzd     Int           @map("amount_dzd")
+  provider      String        @default("chargily")
+  checkoutId    String        @unique @map("checkout_id") // Chargily checkout id, used for webhook idempotency
+  status        PaymentStatus @default(PENDING)
+  paidAt        DateTime?     @map("paid_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
 
   user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
-  studyYear    StudyYear     @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
+  facultyYear  FacultyYear   @relation(fields: [facultyYearId], references: [id], onDelete: Restrict)
   subscription Subscription?
 
   @@index([userId])
-  @@index([studyYearId])
+  @@index([facultyYearId])
   @@map("payments")
 }
 
@@ -674,16 +822,16 @@ model Payment {
 // CONTENT
 // ============================================
 model Module {
-  id          String @id @default(cuid())
-  studyYearId String @map("study_year_id")
-  name        String // "Pédiatrie"
-  sortOrder   Int    @default(0) @map("sort_order")
+  id            String @id @default(cuid())
+  facultyYearId String @map("faculty_year_id")
+  name          String // "Pédiatrie"
+  sortOrder     Int    @default(0) @map("sort_order")
 
-  studyYear StudyYear @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
-  courses   Course[]
-  exams     Exam[]
+  facultyYear FacultyYear @relation(fields: [facultyYearId], references: [id], onDelete: Restrict)
+  courses     Course[]
+  exams       Exam[]
 
-  @@unique([studyYearId, name])
+  @@unique([facultyYearId, name])
   @@map("modules")
 }
 
@@ -702,36 +850,23 @@ model Course {
   @@map("courses")
 }
 
-model Source {
-  id        String     @id @default(cuid())
-  name      String     @unique // "Externat Alger", "Externat Oran", …
-  kind      SourceKind @default(EXTERNAT) // what the student filters on (no filter by wilaya)
-  sortOrder Int        @default(0) @map("sort_order")
-
-  exams          Exam[]
-  sessionSources SessionSource[]
-
-  @@map("sources")
-}
-
 model Exam {
   id           String     @id @default(cuid())
   moduleId     String     @map("module_id")
-  sourceId     String     @map("source_id")
+  kind         SourceKind @default(EXTERNAT) // Externat / Résidanat; the city is the module's faculty
   examYear     Int        @map("exam_year") // 2026
   period       ExamPeriod
   isFreeSample Boolean    @default(false) @map("is_free_sample") // visible without subscription
   createdAt    DateTime   @default(now()) @map("created_at")
+  publishedAt  DateTime?  @map("published_at") // when its first questions were published ("Nouveau" badges)
 
   module        Module         @relation(fields: [moduleId], references: [id], onDelete: Restrict)
-  source        Source         @relation(fields: [sourceId], references: [id], onDelete: Restrict)
   clinicalCases ClinicalCase[]
   questions     Question[]
   sessionExams  SessionExam[]
 
-  @@unique([moduleId, sourceId, examYear, period])
+  @@unique([moduleId, kind, examYear, period])
   @@index([moduleId, examYear])
-  @@index([sourceId])
   @@map("exams")
 }
 
@@ -808,7 +943,7 @@ model Option {
 model StudySession {
   id               String        @id @default(cuid())
   userId           String        @map("user_id")
-  studyYearId      String        @map("study_year_id")
+  facultyYearId    String        @map("faculty_year_id")
   name             String
   mode             SessionMode
   timing           SessionTiming @default(PRACTICE)
@@ -816,6 +951,7 @@ model StudySession {
   examYearFrom     Int?          @map("exam_year_from")
   examYearTo       Int?          @map("exam_year_to")
   typeFilters      TypeFilter[]  @map("type_filters")
+  kindFilters      SourceKind[]  @map("kind_filters") // BY_QCM exam-kind filter (empty = all)
   shuffle          Boolean       @default(false)
   questionsCount   Int           @map("questions_count")
   lastPosition     Int           @default(0) @map("last_position")
@@ -825,16 +961,15 @@ model StudySession {
   createdAt        DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @updatedAt @map("updated_at")
 
-  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  studyYear StudyYear         @relation(fields: [studyYearId], references: [id], onDelete: Restrict)
-  courses   SessionCourse[]
-  sources   SessionSource[]
-  exams     SessionExam[]
-  questions SessionQuestion[]
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  facultyYear FacultyYear       @relation(fields: [facultyYearId], references: [id], onDelete: Restrict)
+  courses     SessionCourse[]
+  exams       SessionExam[]
+  questions   SessionQuestion[]
 
   @@index([userId, updatedAt])
   @@index([userId, completedAt]) // dashboard: unfinished / completed sessions
-  @@index([studyYearId])
+  @@index([facultyYearId])
   @@map("study_sessions")
 }
 
@@ -850,18 +985,6 @@ model SessionCourse {
   @@map("session_courses")
 }
 
-model SessionSource {
-  sessionId String @map("session_id")
-  sourceId  String @map("source_id")
-
-  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  source  Source       @relation(fields: [sourceId], references: [id], onDelete: Restrict)
-
-  @@id([sessionId, sourceId])
-  @@index([sourceId])
-  @@map("session_sources")
-}
-
 model SessionExam {
   sessionId String @map("session_id")
   examId    String @map("exam_id")
@@ -875,15 +998,17 @@ model SessionExam {
 }
 
 model SessionQuestion {
-  sessionId       String    @map("session_id")
-  questionId      String    @map("question_id")
-  position        Int
-  selectedOptions String[]  @map("selected_options") // ["A", "C"]
-  answerText      String?   @map("answer_text") // QROC answer
-  isCorrect       Boolean?  @map("is_correct") // null until answered
-  isFlagged       Boolean   @default(false) @map("is_flagged")
-  timeSpentSec    Int?      @map("time_spent_sec")
-  answeredAt      DateTime? @map("answered_at")
+  sessionId         String      @map("session_id")
+  questionId        String      @map("question_id")
+  position          Int
+  selectedOptions   String[]    @map("selected_options") // ["A", "C"]
+  answerText        String?     @map("answer_text") // QROC answer
+  isCorrect         Boolean?    @map("is_correct") // null until answered
+  isFlagged         Boolean     @default(false) @map("is_flagged")
+  timeSpentSec      Int?        @map("time_spent_sec")
+  answeredAt        DateTime?   @map("answered_at")
+  eliminatedOptions String[]    @default([]) @map("eliminated_options") // labels crossed out by the student
+  confidence        Confidence?
 
   session  StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   question Question     @relation(fields: [questionId], references: [id], onDelete: Restrict)
@@ -1074,150 +1199,33 @@ Soft delete is implemented with a Prisma Client **extension** that adds `deleted
 
 ### Seed Data
 
-```typescript
-// prisma/seed.ts
-import "dotenv/config";
-import { PrismaClient } from "../src/generated/prisma/client";
-import { PrismaNeon } from "@prisma/adapter-neon";
-
-const prisma = new PrismaClient({
-  adapter: new PrismaNeon({ connectionString: process.env.DIRECT_URL! }),
-});
-
-// Prices are placeholders: set real prices before launch
-const studyYears = [
-  {
-    slug: "1a",
-    name: "1ère année",
-    sortOrder: 1,
-    priceDzd: 0,
-    unlocksAllYears: false,
-  },
-  {
-    slug: "2a",
-    name: "2ème année",
-    sortOrder: 2,
-    priceDzd: 0,
-    unlocksAllYears: false,
-  },
-  {
-    slug: "3a",
-    name: "3ème année",
-    sortOrder: 3,
-    priceDzd: 0,
-    unlocksAllYears: false,
-  },
-  {
-    slug: "4a",
-    name: "4ème année",
-    sortOrder: 4,
-    priceDzd: 0,
-    unlocksAllYears: false,
-  },
-  {
-    slug: "5a",
-    name: "5ème année",
-    sortOrder: 5,
-    priceDzd: 0,
-    unlocksAllYears: false,
-  },
-  {
-    slug: "6a",
-    name: "6ème année",
-    sortOrder: 6,
-    priceDzd: 0,
-    unlocksAllYears: false,
-  },
-  {
-    slug: "residanat",
-    name: "Résidanat",
-    sortOrder: 7,
-    priceDzd: 0,
-    unlocksAllYears: true,
-  },
-];
-
-// Adjust to the faculties you actually cover
-const sources = [
-  "Externat Alger",
-  "Externat Oran",
-  "Externat Constantine",
-  "Externat Annaba",
-  "Externat Blida",
-  "Externat Tizi Ouzou",
-  "Externat Sétif",
-  "Externat Batna",
-  "Externat Tlemcen",
-  "Externat Sidi Bel Abbès",
-];
-
-async function main() {
-  console.log("Seeding study years...");
-  for (const y of studyYears) {
-    await prisma.studyYear.upsert({
-      where: { slug: y.slug },
-      update: {},
-      create: y,
-    });
-  }
-
-  console.log("Seeding sources...");
-  for (const [i, name] of sources.entries()) {
-    await prisma.source.upsert({
-      where: { name },
-      update: {},
-      create: { name, sortOrder: i },
-    });
-  }
-
-  // Development only: a sample module, course, exam and a few questions
-  // so the session flows can be tested end to end.
-
-  console.log("Seeding complete!");
-}
-
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
-```
+- `prisma/seed.ts` (`npx prisma db seed`): **reference data only**, the 7 study levels (1A … 6A, Résidanat with `unlocksAllYears`). No faculty, no price: the admin creates faculties and opens their years with prices from `/admin`. Never run on production (owner rule).
+- `prisma/seed-demo.ts` (`npm run seed:demo`, dev branch only, guarded by `ALLOWED_SEED_HOSTS`): Alger (the main demo content), Oran (3A + Résidanat at a launch price, an Oran-only sub admin), Constantine (no open year), demo students, codes, receipts, sessions and answers. `npm run seed:mini` is a smaller variant.
 
 ---
 
 ## 📐 Business Rules
 
-### 1. Access to a study year
+### 1. Access to a faculty year
 
-One function, used **everywhere** (dashboard, module and course lists, question queries, session creation, session locking):
+One function, used **everywhere** (dashboard, module and course lists, question queries, session creation, session locking), always for **one faculty**:
 
 ```typescript
-// src/server/access.ts
-export async function getAccessibleStudyYearIds(
-  userId: string,
-): Promise<string[]> {
-  const active = await prisma.subscription.findMany({
-    where: { userId, expiresAt: { gt: new Date() } },
-    select: { studyYear: { select: { id: true, unlocksAllYears: true } } },
-  });
-
-  if (active.some((s) => s.studyYear.unlocksAllYears)) {
-    const all = await prisma.studyYear.findMany({
-      where: { isActive: true },
-      select: { id: true },
-    });
-    return all.map((y) => y.id);
-  }
-  return [...new Set(active.map((s) => s.studyYear.id))];
-}
+// src/server/access.ts (React cache per request); the rules are pure in src/lib/faculty/access.ts
+export const getAccessibleFacultyYearIds = cache(
+  async (userId: string, facultyId: string): Promise<string[]> => {
+    // one query for the user (role, StaffFaculty rows, subscriptions of THIS faculty
+    // with startsAt <= now < expiresAt) and one for the faculty's years, then:
+    return accessibleFacultyYearIds({ role, facultyId, staffFacultyIds, subscribedYears, facultyYears });
+  },
+);
 ```
 
-- Admins and sub admins bypass this check.
+- A student opens the faculty years of their running subscriptions (even a hidden year). A **Résidanat** subscription in this faculty opens all its active years; one in another faculty opens nothing here.
+- Admins open every active year of every faculty; sub admins the same **in their assigned faculties only** (the same `StaffFaculty` rows as `getStaffFacultyIds`).
 - Questions of exams with `isFreeSample = true` are readable by every logged-in user.
-- A session is **locked** when its `studyYearId` is not in the accessible list. This is computed, never stored.
+- A session is **locked** when its `facultyYearId` is not in the accessible list. This is computed, never stored.
+- A hidden faculty (`isActive = false`) stays open to staff and to its students with a running subscription (`canEnterFaculty`); it sells nothing new.
 
 ### 2. Approval code redemption (race-condition safe)
 
@@ -1237,24 +1245,19 @@ export async function redeemCode(userId: string, rawCode: string) {
 
     const ac = await tx.approvalCode.findUniqueOrThrow({ where: { code } });
 
-    return tx.subscription.create({
-      data: {
-        userId,
-        studyYearId: ac.studyYearId, // the code's own year only
-        source: "CODE",
-        approvalCodeId: ac.id,
-        startsAt: now,
-        expiresAt: addYears(now, 1),
-      },
-    });
+    // The code's own faculty year only ("TQ-ORA-…" → Oran), renewal-aware
+    return grantYear(tx, userId, ac.facultyYearId, { source: "CODE", approvalCodeId: ac.id }, now);
   });
 }
 ```
 
+- Codes are `TQ-<faculty code>-XXXX-XXXX` (`formatCode`); the old `TQ-XXXX-XXXX` format is still accepted. A code bought for Oran grants Oran even when typed from Alger's page (the success message says so).
+
 - Use `usedAt`, **not** `usedById`, as the "already used" flag. `usedById` becomes `NULL` if the user deletes their account, which would make the code reusable.
 - `subscriptions.approval_code_id` is `UNIQUE`: a second safety net at the database level.
 - Rate-limit redemption attempts per user and IP to stop code guessing.
-- **Renewal**: the dates come from `grantYear` (`src/server/subscriptions.ts`), used by codes and approved receipts: when the year is still active, the new period starts at its current expiry, so no day is lost. Access (`getAccessibleStudyYearIds`) only counts periods with `startsAt <= now`.
+- **Renewal**: the dates come from `grantYear` (`src/server/subscriptions.ts`), used by codes and approved receipts: when the faculty year is still active, the new period starts at its current expiry, so no day is lost. Access (`getAccessibleFacultyYearIds`) only counts periods with `startsAt <= now`.
+- **Transfer (I5)**: `transferSubscription` (`src/server/admin/subscriptions.ts`) takes the same advisory locks: the old period ends now (one that hasn't started is moved to a 1-second period ending now), and a new `ADMIN_GRANT` period on the same level of the target faculty keeps the time left, starting now or at that year's current expiry. Nothing is deleted; the code, payment or receipt stays on the old row.
 
 ### 3. Online payment (Chargily Pay)
 
@@ -1266,12 +1269,12 @@ export async function redeemCode(userId: string, rawCode: string) {
 
 ### 4. Session creation
 
-1. Validate input with Zod. Check on the server that every chosen course, module and exam belongs to the chosen year **and** that the year is accessible. Never trust IDs from the client.
+1. Validate input with Zod. Check on the server that every chosen course, module and exam belongs to the chosen **faculty year** (of the URL's faculty) **and** that it is accessible. Never trust IDs from the client.
 2. Build the question filter:
    - Always: `status = PUBLISHED`, `deletedAt = null`.
    - **BY_QCM**: `courseId IN (…)`, optional `exam.examYear BETWEEN from AND to`, optional `exam.kind IN (…)` (stored in `StudySession.kindFilters`; every course and exam checked to belong to the chosen **faculty year**), optional pool (never answered / latest answer wrong / favorite).
    - **Type filters**: `QCM` / `QCS` / `QROC` match **standalone** questions of that type. `CAS_CLINIQUE` matches every question that has a `clinicalCaseId`.
-   - **BY_EXAM**: `examId IN (…)` (every exam checked to belong to the chosen year), ordered by the chosen exam order, then position inside each exam (`listExamQuestionIds`); one `SessionExam` row per exam.
+   - **BY_EXAM**: `examId IN (…)` (every exam checked to belong to the chosen faculty year), ordered by the chosen exam order, then position inside each exam (`listExamQuestionIds`); one `SessionExam` row per exam.
 3. When a matched question belongs to a clinical case, include the **whole case**, in order.
 4. **Count first.** If 0 questions match, return a clear error ("No questions match these filters. Try widening the year range or selecting more courses.") and create nothing.
 5. Create the session, its filter rows and all `SessionQuestion` rows in **one transaction**, so there are no half-created or empty sessions.
@@ -1296,7 +1299,7 @@ export async function redeemCode(userId: string, rawCode: string) {
 
 ### 7. Sub admin ownership
 
-- Every question mutation checks `role === 'ADMIN' || question.createdById === currentUser.id`.
+- Every question mutation checks `role === 'ADMIN' || question.createdById === currentUser.id`, **and** that the question's faculty is one of the sub admin's assigned faculties (`assertStaffFaculty`). A sub admin removed from a faculty keeps authorship of their questions there; admins can still edit them.
 - Every mutation on questions, options, exams, users, roles and codes writes an `AuditLog` row with `before` / `after`.
 - The service layer validates that a question's course belongs to the **same module** as its exam.
 
@@ -1452,11 +1455,11 @@ flowchart LR
 
 | Product                 | Unlocks                             | Duration               | Activation               |
 | ----------------------- | ----------------------------------- | ---------------------- | ------------------------ |
-| 1ère … 6ème année       | That year's modules, courses, exams | 1 year from activation | Approval code or payment |
-| Résidanat               | Résidanat content + all 6 years     | 1 year from activation | Approval code or payment |
+| 1ère … 6ème année (per faculty) | That year's modules, courses, exams in that faculty | 1 year from activation | Approval code or payment |
+| Résidanat (per faculty) | Résidanat content + all 6 years of that faculty | 1 year from activation | Approval code or payment |
 | Free sample (suggested) | Exams marked `isFreeSample`         | Unlimited              | Sign up                  |
 
-> **Prices:** stored per year in `study_years.price_dzd`, editable by the admin. Set real prices before launch.
+> **Prices:** stored per faculty year in `faculty_years.price_dzd`, with an optional launch price (`promo_price_dzd` until `promo_ends_at`), editable by the admin. Set real prices before launch.
 >
 > **Development Note:** during development all users can access all years. Access gating is enabled before launch.
 
@@ -1514,11 +1517,35 @@ export const TYPE_FILTER_META = {
 } as const;
 ```
 
+### Layout: Faculty picker (`/`)
+
+```
+┌─────────────────────────────────────────────┐
+│  TachyQCM                           Connexion│
+├─────────────────────────────────────────────┤
+│  Choisis ta faculté                          │
+│  ┌─────────────────────────────────────────┐ │
+│  │ (ALG) Continuer avec Alger           →  │ │
+│  └─────────────────────────────────────────┘ │
+│  ┌──────────────┐ ┌──────────────┐ ┌───────┐ │
+│  │ (ALG) Alger  │ │ (ORA) Oran   │ │ (CST) │ │
+│  │ 1A → 6A +    │ │ 3A + Résid.  │ │Bientôt│ │
+│  │ Résidanat    │ │ Abonné ✓     │ │Me pré-│ │
+│  │              │ │              │ │venir  │ │
+│  └──────────────┘ └──────────────┘ └───────┘ │
+└─────────────────────────────────────────────┘
+```
+
+Each card shows the faculty's emblem (or its 3-letter monogram) on its color. `/<slug>` is the faculty's public landing page (offers with the launch price, numbers, modules per level).
+
 ### Layout: Student Dashboard
+
+The logo carries the faculty's name underneath (`TachyQCM · Alger`), the faculty color draws a thin top border, and a switcher appears when the student has more than one faculty.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  TachyQCM                                 3ème année ▾  👤  │
+│  TachyQCM        (ALG) Alger ▾            3ème année ▾  👤  │
+│  Alger                                                      │
 ├──────────────┬──────────────────────────────────────────────┤
 │              │  ┌───────────────────┐ ┌───────────────────┐ │
 │  Dashboard   │  │  + Session by QCM │ │ + Session by exam │ │
@@ -1543,7 +1570,7 @@ export const TYPE_FILTER_META = {
 │ ←  Cardio – révision  34/80 │
 │ ▓▓▓▓▓▓▓▓░░░░░░░░░░░░  ⚑    │
 ├─────────────────────────────┤
-│ QCM · Externat Alger 2024 P2│
+│ QCM · Cardio 2024 P2 · Ext. │
 │                             │
 │ Concernant l'insuffisance   │
 │ cardiaque gauche :          │
@@ -1591,41 +1618,54 @@ tachyqcm/
 │   │   │   ├── login/
 │   │   │   ├── register/
 │   │   │   └── reset-password/
-│   │   ├── (student)/
-│   │   │   ├── dashboard/
-│   │   │   ├── sessions/
-│   │   │   │   ├── new/qcm/
-│   │   │   │   ├── new/exam/
-│   │   │   │   └── [id]/
-│   │   │   │       └── results/
-│   │   │   ├── favorites/
-│   │   │   ├── statistics/
-│   │   │   ├── subscription/        # redeem code, pay, see expiry dates
-│   │   │   └── settings/            # profile, devices
+│   │   ├── [faculty]/               # one space per faculty: /alger, /oran …
+│   │   │   ├── page.tsx             # public faculty landing (offers, numbers, modules)
+│   │   │   ├── (student)/
+│   │   │   │   ├── dashboard/
+│   │   │   │   ├── sessions/
+│   │   │   │   │   ├── new/qcm/
+│   │   │   │   │   └── new/exam/
+│   │   │   │   ├── favorites/
+│   │   │   │   ├── statistics/
+│   │   │   │   └── subscription/    # redeem code, pay, see expiry dates
+│   │   │   └── (player)/sessions/[id]/
+│   │   ├── (account)/settings/      # global: profile, devices
+│   │   ├── continue/                # resolves the last faculty's dashboard
 │   │   ├── (admin)/admin/
-│   │   │   ├── structure/           # years, modules, courses, sources
-│   │   │   ├── exams/
-│   │   │   ├── questions/
-│   │   │   ├── import/
-│   │   │   ├── codes/
+│   │   │   ├── page.tsx             # faculty cards + global block (transfer)
+│   │   │   ├── faculties/           # faculties, levels; [id] = faculty page (team, interests)
+│   │   │   ├── payments/            # receipts of every faculty
 │   │   │   ├── users/
-│   │   │   ├── reports/
-│   │   │   └── audit/
+│   │   │   ├── audit/
+│   │   │   └── [faculty]/           # /admin/oran/…
+│   │   │       ├── structure/       # years, modules, courses
+│   │   │       ├── exams/
+│   │   │       ├── questions/
+│   │   │       ├── import/
+│   │   │       ├── codes/
+│   │   │       └── reports/
+│   │   ├── (editor)/redaction/
+│   │   │   ├── page.tsx             # assigned faculty cards (one → straight in, none → message)
+│   │   │   └── [faculty]/           # /redaction/oran/… (requireFacultyAccess)
 │   │   ├── api/
 │   │   │   ├── auth/[...nextauth]/
 │   │   │   ├── upload/
 │   │   │   └── webhooks/chargily/
 │   │   ├── layout.tsx
-│   │   └── page.tsx                 # landing page
+│   │   └── page.tsx                 # faculty picker
 │   ├── components/
 │   │   ├── ui/                      # shadcn components
 │   │   ├── session/                 # player, option list, timer, question grid
-│   │   ├── filters/                 # course picker, year range, type & source chips
+│   │   ├── filters/                 # course picker, year range, type & exam-type chips
+│   │   ├── faculty/                 # picker, emblem, switcher, provider
 │   │   ├── admin/
 │   │   ├── layout/
 │   │   └── shared/
 │   ├── server/                      # business logic (only place that queries Prisma)
 │   │   ├── access.ts
+│   │   ├── faculties.ts
+│   │   ├── staff-faculties.ts       # sub admin assignments (F4)
+│   │   ├── admin/                   # admin services, all taking a facultyId
 │   │   ├── codes.ts
 │   │   ├── payments.ts
 │   │   ├── sessions.ts
@@ -1661,10 +1701,10 @@ tachyqcm/
 1. [ ] Initialize Next.js 16 project with TypeScript, Tailwind v4, shadcn/ui
 2. [ ] Set up Prisma 7 with Neon (pooled + direct URLs, dev and test branches)
 3. [ ] Write the schema, create the first migration, add the raw-SQL constraints
-4. [ ] Seed study years and sources
+4. [ ] Seed study levels (faculties come from the admin)
 5. [ ] Configure Auth.js v5 (email/password with JWT, optional Google) + device limit
-6. [ ] Build `getAccessibleStudyYearIds` and the permission helpers, with tests
-7. [ ] Admin: structure (years, modules, courses, sources) and exams CRUD
+6. [ ] Build `getAccessibleFacultyYearIds` and the permission helpers, with tests
+7. [ ] Admin: faculties, faculty years, modules, courses and exams CRUD; sub admins per faculty
 8. [ ] Admin: question editor (options, clinical cases, images to R2, draft → publish)
 9. [ ] Admin: approval code batches + CSV export
 10. [ ] Student: redeem code, subscription page

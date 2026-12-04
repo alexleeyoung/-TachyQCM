@@ -7,6 +7,9 @@
 // Part 4.2: a temporary "verif-test" faculty is created, edited, hidden, given an emblem
 // (when the public bucket is set), filled by copying Alger's 3A twice, its interested
 // people notified (fake sender) twice, then deleted; Alger's slug / code locks and refused delete.
+// Part 5: the Oran sub admin added to / removed from Alger (guard of every faculty action,
+// email checks), their badge limited to their faculties, and a temporary student's Alger 3A
+// transferred to Oran (active and upcoming periods, refused to a level not open, source CHECK).
 // Everything it creates or changes is put back, and this run's audit rows are deleted.
 // (`publishedAt` on the first publish is checked by admin-exams:check.)
 // Runs tsx with `--conditions=react-server` (see check-dashboard.ts).
@@ -19,6 +22,9 @@ import { isPublicStorageConfigured } from "@/lib/r2";
 import { facultyYearFieldsSchema } from "@/lib/validations/admin/structure";
 import * as copy from "@/server/admin/copy-structure";
 import * as faculties from "@/server/admin/faculties";
+import * as subscriptions from "@/server/admin/subscriptions";
+import { getStaffCounts } from "@/server/staff";
+import { assertStaffFaculty, loadStaffFacultyIds } from "@/server/staff-faculties";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -341,6 +347,157 @@ async function checkDeleteEmpty(adminId: string, facultyId: string) {
   expect("empty faculty deleted with its years and interests", done.ok && left.every((n) => n === 0), left.join("/"));
 }
 
+// ------------------------------------------------------------
+// Part 5: sub admins per faculty and faculty transfer
+// ------------------------------------------------------------
+
+async function checkStaff(adminId: string, alger: { id: string }, oran: { id: string }) {
+  console.log("Team (sub admins per faculty)");
+  const sub = await prisma.user.findFirst({
+    where: { role: "SUB_ADMIN", email: { endsWith: "@tachyqcm.test" }, staffFaculties: { some: { facultyId: oran.id }, none: { facultyId: alger.id } } },
+    select: { id: true, email: true, role: true },
+  });
+  if (!sub) {
+    console.log("  (no seeded Oran-only sub admin: skipped)");
+    return;
+  }
+  const student = await prisma.user.findFirstOrThrow({ where: { role: "USER", email: { endsWith: "@tachyqcm.test" } }, select: { email: true } });
+
+  expect("Oran sub admin works on Oran only", (await loadStaffFacultyIds(sub)).join() === oran.id);
+  // The guard every faculty action (`facultyAction`: exams, modules…) runs before its service
+  expect("unassigned: refused by an Alger action", await refusedWith(assertStaffFaculty(sub, alger.id), "pas accès"));
+  expect("assigned: Oran action allowed", !(await refusedWith(assertStaffFaculty(sub, oran.id))));
+
+  expect("a student can't be added", await refusedWith(faculties.assignStaff(adminId, alger.id, student.email), "pas sous-admin"));
+  expect("an unknown email can't be added", await refusedWith(faculties.assignStaff(adminId, alger.id, "personne@nulle-part.test"), "pas sous-admin"));
+  try {
+    await faculties.assignStaff(adminId, alger.id, sub.email.toUpperCase());
+    const team = await faculties.listFacultyStaff(alger.id);
+    expect("assigned to Alger (email case ignored), listed in the team", team.some((m) => m.id === sub.id));
+    expect("Alger action allowed at once", !(await refusedWith(assertStaffFaculty(sub, alger.id))));
+    expect("second add refused", await refusedWith(faculties.assignStaff(adminId, alger.id, sub.email), "déjà"));
+
+    await faculties.unassignStaff(adminId, alger.id, sub.id);
+    expect("removed: refused again on the next call (E4)", await refusedWith(assertStaffFaculty(sub, alger.id), "pas accès"));
+    expect("second remove refused", await refusedWith(faculties.unassignStaff(adminId, alger.id, sub.id), "plus partie"));
+    const audits = await prisma.auditLog.findMany({
+      where: { actorId: adminId, entityType: "faculty", entityId: alger.id, createdAt: { gte: startedAt } },
+      select: { before: true, after: true },
+    });
+    const text = JSON.stringify(audits);
+    expect("add and remove audited", text.includes("staffAdded") && text.includes("staffRemoved"));
+  } finally {
+    await prisma.staffFaculty.deleteMany({ where: { userId: sub.id, facultyId: alger.id } });
+  }
+
+  console.log("Sub admin badge");
+  // One of their questions moved to Alger for the check (restored after), with an open report
+  const algerQuestion = await prisma.question.findFirst({
+    where: { deletedAt: null, exam: { module: { facultyYear: { facultyId: alger.id } } } },
+    select: { id: true, createdById: true },
+  });
+  const reporter = await prisma.user.findFirstOrThrow({ where: { role: "USER", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
+  if (!algerQuestion) return;
+  const before = (await getStaffCounts(sub.id, "SUB_ADMIN")).reports;
+  const direct = await prisma.questionReport.count({
+    where: { status: "OPEN", question: { createdById: sub.id, deletedAt: null, exam: { module: { facultyYear: { facultyId: oran.id } } } } },
+  });
+  expect(`badge = open reports on own Oran questions (${before})`, before === direct, `direct ${direct}`);
+  let reportId: string | null = null;
+  try {
+    await prisma.question.update({ where: { id: algerQuestion.id }, data: { createdById: sub.id } });
+    reportId = (await prisma.questionReport.create({ data: { userId: reporter.id, questionId: algerQuestion.id, reason: "TYPO" }, select: { id: true } })).id;
+    expect("a report on their Alger question isn't counted", (await getStaffCounts(sub.id, "SUB_ADMIN")).reports === before);
+  } finally {
+    if (reportId) await prisma.questionReport.delete({ where: { id: reportId } });
+    await prisma.question.update({ where: { id: algerQuestion.id }, data: { createdById: algerQuestion.createdById } });
+  }
+}
+
+const TRANSFER_EMAIL = "verif-transfer@tachyqcm.test";
+
+async function checkTransfer(adminId: string, alger: { id: string }, oran: { id: string }, constantine: { id: string }) {
+  console.log("Faculty transfer (Alger 3A → Oran 3A)");
+  await prisma.user.deleteMany({ where: { email: TRANSFER_EMAIL } });
+  const [algerYear, oranYear] = await Promise.all(
+    [alger.id, oran.id].map((facultyId) =>
+      prisma.facultyYear.findFirst({ where: { facultyId, studyYear: { slug: "3a" }, isActive: true }, select: { id: true } }),
+    ),
+  );
+  if (!algerYear || !oranYear) {
+    console.log("  (3A isn't open in both Alger and Oran: skipped)");
+    return;
+  }
+  const DAY = 86_400_000;
+  const now = new Date();
+  const at = (days: number) => new Date(now.getTime() + days * DAY);
+  const user = await prisma.user.create({ data: { email: TRANSFER_EMAIL, name: "Vérif Transfert" }, select: { id: true } });
+  const sent: string[] = [];
+  const send = async (to: string, level: string, facultyName: string) => void sent.push(`${to}:${level}:${facultyName}`);
+  try {
+    const active = await prisma.subscription.create({
+      data: { userId: user.id, facultyYearId: algerYear.id, source: "ADMIN_GRANT", startsAt: at(-82), expiresAt: at(283) },
+      select: { id: true, expiresAt: true },
+    });
+    const found = await subscriptions.findTransferStudent(TRANSFER_EMAIL.toUpperCase(), now);
+    expect("student found with their subscription", found.student?.subscriptions[0]?.label === "3A · Alger");
+
+    expect(
+      "refused to a faculty where 3A isn't open",
+      await refusedWith(subscriptions.previewTransfer(active.id, constantine.id, now), "La 3ème année n'est pas ouverte à Constantine"),
+    );
+    const preview = await subscriptions.previewTransfer(active.id, oran.id, now);
+    expect(`preview keeps 283 days (${preview.daysKept})`, preview.daysKept === 283 && preview.toLabel === "3A · Oran");
+
+    const done = await subscriptions.transferSubscription(adminId, active.id, oran.id, { expiresAt: active.expiresAt.toISOString() }, { now, send });
+    const [old, next] = await Promise.all([
+      prisma.subscription.findUniqueOrThrow({ where: { id: active.id }, select: { expiresAt: true, facultyYearId: true } }),
+      prisma.subscription.findUniqueOrThrow({ where: { id: done.subscriptionId }, select: { facultyYearId: true, source: true, grantedById: true, startsAt: true, expiresAt: true } }),
+    ]);
+    expect("old period ends now, row kept on Alger", old.expiresAt.getTime() === now.getTime() && old.facultyYearId === algerYear.id);
+    expect(
+      "new ADMIN_GRANT period on Oran 3A with the same time left",
+      next.facultyYearId === oranYear.id && next.source === "ADMIN_GRANT" && next.grantedById === adminId && next.expiresAt.getTime() - next.startsAt.getTime() === 283 * DAY,
+    );
+    expect("student emailed", sent.length === 1 && sent[0].endsWith(":3A:Oran"));
+    const audit = await prisma.auditLog.findFirst({ where: { actorId: adminId, entityType: "subscription", entityId: active.id }, select: { after: true } });
+    expect("audited with transferredTo", JSON.stringify(audit?.after ?? null).includes(done.subscriptionId));
+    expect(
+      "a second transfer of the ended period is refused",
+      await refusedWith(subscriptions.transferSubscription(adminId, active.id, oran.id, { expiresAt: active.expiresAt.toISOString() }, { now, send }), "terminé"),
+    );
+
+    console.log("Upcoming period (renewal) → after the target year's expiry");
+    const upcoming = await prisma.subscription.create({
+      data: { userId: user.id, facultyYearId: algerYear.id, source: "ADMIN_GRANT", startsAt: at(10), expiresAt: at(375) },
+      select: { id: true, expiresAt: true },
+    });
+    const stale = { expiresAt: at(999).toISOString() };
+    expect("stale preview refused", await refusedWith(subscriptions.transferSubscription(adminId, upcoming.id, oran.id, stale, { now, send }), "entre-temps"));
+    const moved = await subscriptions.transferSubscription(adminId, upcoming.id, oran.id, { expiresAt: upcoming.expiresAt.toISOString() }, { now, send });
+    const [movedOld, movedNew] = await Promise.all([
+      prisma.subscription.findUniqueOrThrow({ where: { id: upcoming.id }, select: { startsAt: true, expiresAt: true } }),
+      prisma.subscription.findUniqueOrThrow({ where: { id: moved.subscriptionId }, select: { startsAt: true, expiresAt: true } }),
+    ]);
+    expect("not-started period moved to end now", movedOld.expiresAt.getTime() === now.getTime() && movedOld.startsAt < movedOld.expiresAt);
+    expect(
+      "kept its 365 days, starting at the Oran expiry",
+      moved.daysKept === 365 && movedNew.startsAt.getTime() === next.expiresAt.getTime() && movedNew.expiresAt.getTime() === next.expiresAt.getTime() + 365 * DAY,
+    );
+
+    console.log("Source CHECK");
+    let refused = false;
+    try {
+      await prisma.$executeRaw`UPDATE subscriptions SET source = 'CODE' WHERE id = ${done.subscriptionId}`;
+    } catch (error) {
+      refused = String(error).includes("subscriptions_source_check");
+    }
+    expect("an ADMIN_GRANT row can't pretend to be a code", refused);
+  } finally {
+    await prisma.user.deleteMany({ where: { email: TRANSFER_EMAIL } });
+  }
+}
+
 async function main() {
   const admin = await prisma.user.findFirst({ where: { role: "ADMIN", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
   if (!admin) throw new Error("No seeded admin: run `npm run seed:demo` first");
@@ -359,13 +516,15 @@ async function main() {
     await checkCopy(admin.id, testId, alger.id);
     await checkNotify(admin.id, testId);
     await checkDeleteEmpty(admin.id, testId);
+    await checkStaff(admin.id, alger, oran);
+    await checkTransfer(admin.id, alger, oran, constantine);
   } catch (error) {
     failures++;
     console.error("✘ check crashed:", error);
   } finally {
     await removeTestFaculty();
     await prisma.auditLog.deleteMany({
-      where: { actorId: admin.id, entityType: { in: ["faculty_year", "study_year", "faculty"] }, createdAt: { gte: startedAt } },
+      where: { actorId: admin.id, entityType: { in: ["faculty_year", "study_year", "faculty", "subscription"] }, createdAt: { gte: startedAt } },
     });
   }
 }

@@ -21,7 +21,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import type { Role } from "@/lib/auth/devices";
-import { ADMIN_ROOT, adminFacultySlugOfPath } from "@/lib/faculty/paths";
+import { ADMIN_ROOT, adminFacultySlugOfPath, EDITOR_ROOT, editorFacultySlugOfPath } from "@/lib/faculty/paths";
 import type { WorkView } from "@/lib/view";
 import { isWorkNavActive, workNavFor, type WorkBadge, type WorkNavItem } from "@/lib/work-navigation";
 import type { FacultyRef } from "@/types/faculty";
@@ -34,24 +34,26 @@ interface WorkSidebarProps {
   area: WorkView;
   role: Role;
   counts: Record<WorkBadge, number>;
-  /** Every faculty (admin panel): the one of the URL heads the sidebar. */
+  /** The faculties of this area (admin: all; workspace: the assigned ones): the one of the URL heads the sidebar. */
   faculties: SidebarFaculty[];
 }
 
 /**
- * The work area's nav, filtered by role. In the admin panel, inside a faculty
- * (`/admin/<slug>/…`) the faculty block and its items come first, then the global
- * section. Items whose page doesn't exist yet are disabled ("Bientôt").
+ * The work area's nav, filtered by role. Inside a faculty (`/admin/<slug>/…`,
+ * `/redaction/<slug>/…`) the faculty block and its items come first, then (admin) the
+ * global section. Items whose page doesn't exist yet are disabled ("Bientôt").
  */
 export function WorkSidebar({ area, role, counts, faculties }: WorkSidebarProps) {
   const pathname = usePathname();
-  const slug = area === "admin" ? adminFacultySlugOfPath(pathname) : null;
+  const slug = area === "admin" ? adminFacultySlugOfPath(pathname) : editorFacultySlugOfPath(pathname);
   const faculty = slug ? faculties.find((f) => f.slug === slug) : undefined;
   const sections = workNavFor(area, role, faculty?.slug ?? null);
+  // The workspace offers "Changer" only to someone working on several faculties
+  const changeHref = area === "admin" ? ADMIN_ROOT : faculties.length > 1 ? EDITOR_ROOT : null;
 
   return (
     <Sidebar collapsible="icon">
-      {faculty && <FacultyBlock faculty={faculty} />}
+      {faculty && <FacultyBlock faculty={faculty} changeHref={changeHref} />}
       <SidebarContent className={faculty ? undefined : "pt-2"}>
         {sections.map((section, i) => (
           <SidebarGroup key={section.title ?? i} className={i === 0 && !section.title ? "pt-4" : undefined}>
@@ -77,8 +79,8 @@ export function WorkSidebar({ area, role, counts, faculties }: WorkSidebarProps)
   );
 }
 
-/** The faculty the admin works in: emblem, name and "Changer" (back to the faculty cards). */
-function FacultyBlock({ faculty }: { faculty: SidebarFaculty }) {
+/** The faculty of the URL: emblem, name and "Changer" (back to the faculty cards). */
+function FacultyBlock({ faculty, changeHref }: { faculty: SidebarFaculty; changeHref: string | null }) {
   const { setOpenMobile } = useSidebar();
   return (
     <SidebarHeader data-faculty-color={faculty.color} className="border-b border-sidebar-border px-2 pt-4 pb-3">
@@ -95,13 +97,15 @@ function FacultyBlock({ faculty }: { faculty: SidebarFaculty }) {
             )}
           </p>
         </div>
-        <Link
-          href={ADMIN_ROOT}
-          onClick={() => setOpenMobile(false)}
-          className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-sidebar-accent group-data-[collapsible=icon]:hidden"
-        >
-          Changer
-        </Link>
+        {changeHref && (
+          <Link
+            href={changeHref}
+            onClick={() => setOpenMobile(false)}
+            className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-sidebar-accent group-data-[collapsible=icon]:hidden"
+          >
+            Changer
+          </Link>
+        )}
       </div>
     </SidebarHeader>
   );

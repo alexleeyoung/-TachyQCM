@@ -24,6 +24,17 @@ export interface FacultyInterestRow {
   notifiedAt: string | null;
 }
 
+/** A sub admin of a faculty's "Équipe" section, with their own questions in that faculty. */
+export interface FacultyStaffMember {
+  id: string;
+  name: string | null;
+  email: string;
+  /** ISO date of the assignment. */
+  assignedAt: string;
+  drafts: number;
+  published: number;
+}
+
 export interface FacultyInterests {
   total: number;
   pending: number;

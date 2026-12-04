@@ -47,7 +47,14 @@ export function formatDate(iso: string): string {
   return DATE_FORMAT.format(new Date(iso));
 }
 
-const DATE_TIME_FORMAT = new Intl.DateTimeFormat("fr-FR", {
+const SHORT_DATE_FORMAT = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeZone: "Africa/Algiers" });
+
+/** "12/09/2027" */
+export function formatShortDate(iso: string): string {
+  return SHORT_DATE_FORMAT.format(new Date(iso));
+}
+
+const DATE_TIME_FORMAT =new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "long",
   timeStyle: "short",
   timeZone: "Africa/Algiers",

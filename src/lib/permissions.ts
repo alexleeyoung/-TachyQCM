@@ -21,6 +21,8 @@ const RULES = {
   "reports.handleAny": ["ADMIN"],
   "audit.view": ["ADMIN"],
   "payments.review": ["ADMIN"],
+  // Move a student's subscription to the same level in another faculty (I5)
+  "subscriptions.transfer": ["ADMIN"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof RULES;

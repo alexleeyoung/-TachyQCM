@@ -9,7 +9,11 @@ import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { requirePermission } from "@/server/auth";
 import { getAdminHomeData, getStaffUser } from "@/server/staff";
 
-export const metadata: Metadata = { title: "Accueil" };
+// The layout's title template only reaches child segments, not this page: the faculty is added here
+export async function generateMetadata({ params }: PageProps<"/admin/[faculty]">): Promise<Metadata> {
+  const faculty = await resolveAdminFaculty((await params).faculty);
+  return { title: `Accueil · ${faculty.name}` };
+}
 
 export default function AdminFacultyHomePage({ params }: PageProps<"/admin/[faculty]">) {
   return (

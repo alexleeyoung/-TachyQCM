@@ -34,6 +34,7 @@ import type {
   FacultyCardRow,
   FacultyCardsData,
   FacultyInterests,
+  FacultyStaffMember,
   FacultyYearUsage,
   NotifyResult,
 } from "@/types/admin-faculties";
@@ -371,6 +372,48 @@ export async function removeFacultyEmblem(actorId: string, id: string): Promise<
   if (previous && isPublicStorageConfigured()) {
     await deletePublicObject(previous).catch((e) => console.error("[faculty] emblem delete failed", e));
   }
+}
+
+// Team: sub admins assigned to the faculty (E1) ---------------------------
+
+/** The faculty's sub admins with their own drafts / published questions in it, one query. */
+export async function listFacultyStaff(facultyId: string): Promise<FacultyStaffMember[]> {
+  const rows = await prisma.$queryRaw<(Omit<FacultyStaffMember, "assignedAt"> & { assignedAt: Date })[]>`
+    SELECT u.id, u.name, u.email, sf.created_at AS "assignedAt",
+           COUNT(q.id) FILTER (WHERE q.status = 'DRAFT')::int AS "drafts",
+           COUNT(q.id) FILTER (WHERE q.status = 'PUBLISHED')::int AS "published"
+    FROM staff_faculties sf
+    JOIN users u ON u.id = sf.user_id
+    LEFT JOIN questions q ON q.created_by_id = u.id AND q.deleted_at IS NULL
+      AND q.exam_id IN (SELECT e.id FROM exams e JOIN modules m ON m.id = e.module_id
+                        JOIN faculty_years fy ON fy.id = m.faculty_year_id WHERE fy.faculty_id = ${facultyId})
+    WHERE sf.faculty_id = ${facultyId}
+    GROUP BY u.id, u.name, u.email, sf.created_at
+    ORDER BY sf.created_at`;
+  return rows.map((r) => ({ ...r, assignedAt: r.assignedAt.toISOString() }));
+}
+
+/** "Ajouter": an existing sub admin, by email. Adding someone already in the team is refused. */
+export async function assignStaff(actorId: string, facultyId: string, email: string): Promise<{ userId: string }> {
+  return prisma.$transaction(async (tx) => {
+    const faculty = await tx.faculty.findUnique({ where: { id: facultyId }, select: { id: true } });
+    if (!faculty) throw new AdminError("Faculté introuvable.");
+    const user = await tx.user.findFirst({ where: { email: { equals: email.trim(), mode: "insensitive" } }, select: { id: true, role: true } });
+    if (!user || user.role !== "SUB_ADMIN") throw new AdminError("Cet utilisateur n'est pas sous-admin");
+    const created = await tx.staffFaculty.createMany({ data: [{ userId: user.id, facultyId }], skipDuplicates: true });
+    if (created.count === 0) throw new AdminError("Ce sous-admin fait déjà partie de l'équipe.");
+    await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: facultyId, after: { staffAdded: user.id } });
+    return { userId: user.id };
+  }, TX);
+}
+
+/** "Retirer": takes effect on their next request (E4); their questions stay theirs (`createdById`). */
+export async function unassignStaff(actorId: string, facultyId: string, userId: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const removed = await tx.staffFaculty.deleteMany({ where: { userId, facultyId } });
+    if (removed.count === 0) throw new AdminError("Ce sous-admin ne fait plus partie de l'équipe. Recharge la page.");
+    await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: facultyId, before: { staffRemoved: userId } });
+  }, TX);
 }
 
 // Interested people ("Me prévenir") --------------------------------------

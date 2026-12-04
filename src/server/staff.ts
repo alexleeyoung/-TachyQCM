@@ -15,9 +15,20 @@ export interface StaffCounts {
 
 const NO_COUNTS: StaffCounts = { receipts: 0, reports: 0 };
 
+/** Prisma filter: questions of exams in a faculty this sub admin is assigned to (F4). */
+export function inAssignedFaculties(userId: string) {
+  return { exam: { module: { facultyYear: { faculty: { staff: { some: { userId } } } } } } } as const;
+}
+
+/** Prisma filter: a sub admin's own, not deleted questions in their assigned faculties. */
+export function ownQuestions(userId: string) {
+  return { createdById: userId, deletedAt: null, ...inAssignedFaculties(userId) } as const;
+}
+
 /**
  * Admins: every pending receipt and open report. Sub admins: open reports on their own
- * questions. Students: nothing (no query). Once per request (switcher, sidebar, home).
+ * questions in their assigned faculties. Students: nothing (no query). Once per request
+ * (switcher, sidebar, home).
  */
 export const getStaffCounts = cache(async (userId: string, role: Role): Promise<StaffCounts> => {
   if (role === "USER") return NO_COUNTS;
@@ -28,9 +39,7 @@ export const getStaffCounts = cache(async (userId: string, role: Role): Promise<
     ]);
     return { receipts, reports };
   }
-  const reports = await prisma.questionReport.count({
-    where: { status: "OPEN", question: { deletedAt: null, createdById: userId } },
-  });
+  const reports = await prisma.questionReport.count({ where: { status: "OPEN", question: ownQuestions(userId) } });
   return { receipts: 0, reports };
 });
 
@@ -73,6 +82,44 @@ export async function getAdminHomeData(facultyId: string): Promise<AdminHomeData
   return { receipts, reports, drafts };
 }
 
+/** A card of `/redaction`: one assigned faculty with the staff member's own questions there. */
+export interface EditorFacultyCard {
+  id: string;
+  slug: string;
+  name: string;
+  fullName: string;
+  code: string;
+  color: string;
+  emblemKey: string | null;
+  isActive: boolean;
+  drafts: number;
+  published: number;
+  reports: number;
+}
+
+/** The faculties this staff member works on (ids from `getStaffFacultyIds`), in picker order, with their own counts: one query. */
+export async function getEditorFacultyCards(userId: string, facultyIds: string[]): Promise<EditorFacultyCard[]> {
+  if (facultyIds.length === 0) return [];
+  return prisma.$queryRaw<EditorFacultyCard[]>`
+    SELECT f.id, f.slug, f.name, f.full_name AS "fullName", f.code, f.color, f.emblem_key AS "emblemKey", f.is_active AS "isActive",
+           COALESCE(q.drafts, 0)::int AS "drafts",
+           COALESCE(q.published, 0)::int AS "published",
+           COALESCE(q.reports, 0)::int AS "reports"
+    FROM faculties f
+    LEFT JOIN LATERAL (
+      SELECT COUNT(*) FILTER (WHERE qq.status = 'DRAFT') AS drafts,
+             COUNT(*) FILTER (WHERE qq.status = 'PUBLISHED') AS published,
+             SUM((SELECT COUNT(*) FROM question_reports r WHERE r.question_id = qq.id AND r.status = 'OPEN')) AS reports
+      FROM questions qq
+      JOIN exams e ON e.id = qq.exam_id
+      JOIN modules m ON m.id = e.module_id
+      JOIN faculty_years fy ON fy.id = m.faculty_year_id
+      WHERE fy.faculty_id = f.id AND qq.created_by_id = ${userId} AND qq.deleted_at IS NULL
+    ) q ON true
+    WHERE f.id = ANY(${facultyIds})
+    ORDER BY f.sort_order, f.name`;
+}
+
 export interface EditorLastExam {
   examYear: number;
   period: ExamPeriod;
@@ -90,15 +137,12 @@ export interface EditorHomeData {
   lastExam: EditorLastExam | null;
 }
 
-/** The question workspace home: counts of the user's own questions. */
-export async function getEditorHomeData(userId: string, role: Role): Promise<EditorHomeData> {
-  const mine = { createdById: userId, deletedAt: null };
+/** One faculty's workspace home (`/redaction/<slug>`): counts of the user's own questions there. */
+export async function getEditorHomeData(userId: string, facultyId: string): Promise<EditorHomeData> {
+  const mine = { createdById: userId, deletedAt: null, exam: { module: { facultyYear: { facultyId } } } };
   const [byStatus, ownReports, last] = await Promise.all([
     prisma.question.groupBy({ by: ["status"], where: mine, _count: { _all: true } }),
-    // Admins see every report in their badge; their workspace counts their own questions only
-    role === "SUB_ADMIN"
-      ? getStaffCounts(userId, role).then((c) => c.reports)
-      : prisma.questionReport.count({ where: { status: "OPEN", question: mine } }),
+    prisma.questionReport.count({ where: { status: "OPEN", question: mine } }),
     prisma.question.findFirst({
       where: mine,
       orderBy: { updatedAt: "desc" },

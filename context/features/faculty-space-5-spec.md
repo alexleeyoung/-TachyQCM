@@ -6,9 +6,27 @@ Roadmap and shared rules: @context/features/faculty-space-roadmap.md. Needs part
 
 Sub admins work only on the faculties assigned to them (F4). Their workspace `/redaction` opens on their faculty cards, like `/admin`. The admin can also move a student's subscription to another faculty (I5). This part also brings the project docs and the admin specs 5–14 in line with faculties, so the admin panel can continue right after.
 
-## Decisions to confirm at the start
+## Owner decisions (approved 2026-12-04)
 
-| # | Question | Recommended |
+E1–E4 below are approved **as recommended**. Not started yet: the owner starts this part later.
+
+After this part comes admin part 5 (question editor, `admin-5-spec.md`), with the recommended items **Q1–Q6 and Q10**:
+
+| # | Item |
+|---|---|
+| Q1 | Editor with rules and student preview |
+| Q2 | Fast entry: save and next, shortcuts, paste options, local autosave |
+| Q3 | Editing published questions without regrading past answers |
+| Q4 | `**gras**` / `_italique_` formatting |
+| Q5 | Duplicate warning with `pg_trgm` |
+| Q6 | Soft delete |
+| Q10 | `audit_logs.faculty_id` + `writeAudit({ facultyId })` (migration) |
+
+Not chosen for now: Q7 (regrade), Q8 (typing progress), Q9 (exam scan beside the form).
+
+## Decisions
+
+| # | Question | Approved (recommended) |
 |---|---|---|
 | E1 | Where assignments are managed | On the faculty page in the admin ("Équipe" section): add a sub admin by email, remove one. Admin part 11 (Utilisateurs) will later show the same assignments on the user's page. |
 | E2 | A sub admin with one faculty | Goes straight to `/redaction/<slug>`, with no cards page. |

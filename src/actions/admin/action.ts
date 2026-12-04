@@ -5,9 +5,10 @@ import type { z } from "zod";
 import { fieldErrorsOf, type FieldErrors } from "@/lib/auth/validation";
 import { AdminError, type ActionResult } from "@/lib/admin/action-result";
 import type { Permission } from "@/lib/permissions";
-import { requirePermission, type SessionUser } from "@/server/auth";
+import { getStaffFacultyIds, requirePermission, type SessionUser } from "@/server/auth";
 import { findAdminFaculty } from "@/server/admin/resolve-faculty";
 import type { FacultySummary } from "@/server/faculties";
+import { assertStaffFaculty } from "@/server/staff-faculties";
 
 const GENERIC_ERROR = "L'opération a échoué. Réessaie.";
 
@@ -51,7 +52,12 @@ export function facultyAction<S extends z.ZodType, T>(
   return (input) => {
     // Object schemas drop unknown keys, so the slug is read before parsing (findAdminFaculty resolves it)
     const slug = typeof input?.faculty === "string" ? input.faculty : "";
-    const run = adminAction(permission, schema, async (parsed, user) => handler(parsed, user, await findAdminFaculty(slug)));
+    const run = adminAction(permission, schema, async (parsed, user) => {
+      const faculty = await findAdminFaculty(slug);
+      // Sub admins only in their assigned faculties (F4), checked again on every call (E4)
+      await assertStaffFaculty(user, faculty.id, (u) => getStaffFacultyIds(u.id, u.role));
+      return handler(parsed, user, faculty);
+    });
     return run(input);
   };
 }

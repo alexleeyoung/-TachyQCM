@@ -171,7 +171,11 @@ describe("work navigation", () => {
     expect(workNavFor("admin", "SUB_ADMIN")).toEqual([]);
   });
 
-  it("gives the workspace its own items", () => {
-    expect(labels("editor", "SUB_ADMIN")).toEqual(["Accueil", "Mes questions", "Nouvelle question", "Signalements"]);
+  it("gives the workspace its own items, inside the faculty of the URL", () => {
+    expect(labels("editor", "SUB_ADMIN")).toEqual(["Mes facultés"]);
+    const nav = workNavFor("editor", "SUB_ADMIN", "oran");
+    expect(nav.flatMap((s) => s.items.map((i) => i.label))).toEqual(["Accueil", "Mes questions", "Nouvelle question", "Signalements"]);
+    expect(nav[0].items[0]).toMatchObject({ href: "/redaction/oran", exact: true });
+    expect(nav[0].items[1].href).toBe("/redaction/oran/questions");
   });
 });

@@ -58,7 +58,12 @@ export const facultyAvailabilitySchema = z.object({
   code: z.string().trim().toUpperCase().max(3),
 });
 
-export const notifyInterestsSchema = z.object({ id, expectedPending: z.number().int().min(0) });
+// Team (E1): add a sub admin by email, remove one by id
+export const staffEmailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email({ error: "Adresse email invalide." }));
+export const assignStaffSchema = z.object({ id, email: staffEmailSchema });
+export const unassignStaffSchema = z.object({ id, userId: id });
+
+export const notifyInterestsSchema =z.object({ id, expectedPending: z.number().int().min(0) });
 
 // Copy structure: the faculty of the URL is the target, the source and levels come from the dialog
 export const copyStructureSchema = z.object({

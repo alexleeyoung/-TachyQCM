@@ -6,6 +6,7 @@ import { Suspense } from "react";
 
 import { FacultyIdentityCard } from "@/components/admin/faculties/FacultyIdentityCard";
 import { FacultyInterestsCard } from "@/components/admin/faculties/FacultyInterestsCard";
+import { FacultyStaffCard } from "@/components/admin/faculties/FacultyStaffCard";
 import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { StatusBadge } from "@/components/admin/kit/StatusBadge";
@@ -17,7 +18,7 @@ import { currentPrice } from "@/lib/faculty/price";
 import { formatPrice, plural } from "@/lib/format";
 import { isPublicStorageConfigured } from "@/lib/r2";
 import { first, type Params } from "@/lib/sessions/url";
-import { getFacultyAdminRow, getFacultyInterests, listFacultyYearsAdmin } from "@/server/admin/faculties";
+import { getFacultyAdminRow, getFacultyInterests, listFacultyStaff, listFacultyYearsAdmin } from "@/server/admin/faculties";
 import { requirePermission } from "@/server/auth";
 import { facultyOpenEmail } from "@/server/email";
 import type { AdminFacultyRow, AdminFacultyYearRow } from "@/types/admin-faculties";
@@ -37,7 +38,7 @@ async function FacultyContent({ params, searchParams }: { params: Promise<{ id: 
   const [, { id }, query] = await Promise.all([requirePermission("faculties.manage"), params, searchParams]);
   const data = await loadFaculty(id);
   if (!data) notFound();
-  const { faculty, years, interests, now } = data;
+  const { faculty, years, interests, staff, now } = data;
   const email = facultyOpenEmail(faculty.name, faculty.slug);
 
   return (
@@ -63,6 +64,7 @@ async function FacultyContent({ params, searchParams }: { params: Promise<{ id: 
           email={{ subject: email.subject, text: email.text, url: email.url }}
           now={now}
         />
+        <FacultyStaffCard facultyId={faculty.id} facultyName={faculty.name} staff={staff} />
       </div>
     </AdminPage>
   );
@@ -73,8 +75,12 @@ async function loadFaculty(id: string) {
   const now = Date.now();
   const faculty = await getFacultyAdminRow(id, new Date(now));
   if (!faculty) return null;
-  const [years, interests] = await Promise.all([listFacultyYearsAdmin(faculty.id, new Date(now)), getFacultyInterests(faculty.id)]);
-  return { faculty, years, interests, now };
+  const [years, interests, staff] = await Promise.all([
+    listFacultyYearsAdmin(faculty.id, new Date(now)),
+    getFacultyInterests(faculty.id),
+    listFacultyStaff(faculty.id),
+  ]);
+  return { faculty, years, interests, staff, now };
 }
 
 function YearsSummary({ faculty, rows, now }: { faculty: AdminFacultyRow; rows: AdminFacultyYearRow[]; now: number }) {

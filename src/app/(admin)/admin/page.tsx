@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 
 import { ContinueFacultyCard, FacultyAdminCard, GlobalAdminLinks } from "@/components/admin/faculties/FacultyCards";
+import { TransferSubscriptionDialog } from "@/components/admin/subscriptions/TransferSubscriptionDialog";
 import { WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ async function AdminFaculties() {
   const lastSlug = cookieStore.get(ADMIN_FACULTY_COOKIE)?.value;
   const last = data.cards.find((c) => c.slug === lastSlug);
   const manage = can(session.role, "faculties.manage");
+  const transfer = can(session.role, "subscriptions.transfer");
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-8">
@@ -63,9 +65,9 @@ async function AdminFaculties() {
         )}
       </WorkSection>
 
-      {manage && (
-        <WorkSection title="Toutes les facultés">
-          <GlobalAdminLinks pendingReceipts={data.pendingReceipts} />
+      {(manage || transfer) && (
+        <WorkSection title="Toutes les facultés" action={transfer && <TransferSubscriptionDialog />}>
+          {manage && <GlobalAdminLinks pendingReceipts={data.pendingReceipts} />}
         </WorkSection>
       )}
     </div>

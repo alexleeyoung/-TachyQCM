@@ -100,6 +100,27 @@ export async function sendReceiptRejectedEmail(to: string, yearName: string, rea
   );
 }
 
+/** Faculty transfer (I5): "Ton abonnement 3A a été transféré vers Oran". */
+export async function sendSubscriptionTransferredEmail(
+  to: string,
+  level: string,
+  facultyName: string,
+  facultySlug: string,
+  expiresAt: Date,
+): Promise<void> {
+  const url = appUrl(facultyPath(facultySlug, "/dashboard"));
+  const subject = `Ton abonnement ${level} a été transféré vers ${facultyName}`;
+  await send(
+    to,
+    subject,
+    layout(
+      escapeHtml(subject),
+      `<p>Ton accès <strong>${escapeHtml(level)}</strong> continue à <strong>${escapeHtml(facultyName)}</strong> jusqu'au <strong>${frenchDate(expiresAt)}</strong>, sans perdre de jours.</p><p>Tes sessions de l'ancienne faculté restent visibles (statistiques et réponses gardées), mais elles sont verrouillées.</p>`,
+      { label: `Aller à ${escapeHtml(facultyName)}`, url },
+    ),
+  );
+}
+
 /** Subject and HTML of the "faculty is open" email (also shown to the admin before sending). */
 export function facultyOpenEmail(facultyName: string, facultySlug: string): { subject: string; html: string; text: string; url: string } {
   const url = appUrl(facultyPath(facultySlug));
