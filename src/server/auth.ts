@@ -1,6 +1,7 @@
 import "server-only";
 
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { cache } from "react";
 
 import { auth } from "@/lib/auth";
@@ -15,8 +16,13 @@ export interface SessionUser {
   deviceId: string;
 }
 
-/** The signed-in user, or null (once per request). Reads the session cookie, so the render is dynamic. */
+/**
+ * The signed-in user, or null (once per request).
+ * `connection()` first: Auth.js calls `new Date()` to check the JWT expiry, which Cache Components
+ * refuses during a prerender (headers/cookies alone don't mark the render as per-request).
+ */
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+  await connection();
   const session = await auth();
   if (!session?.user?.id) return null;
   return { id: session.user.id, role: session.user.role, deviceId: session.user.deviceId };
