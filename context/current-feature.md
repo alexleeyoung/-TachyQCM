@@ -1,18 +1,33 @@
-# Current Feature
+# Current Feature: Faculty Spaces Part 4.2 – Managing faculties
 
-<!-- Feature name and a short description -->
+The admin creates and edits faculties from the global "Facultés" section (name, slug, code, color, regional emblem, active), gets a page per faculty with its interested people and a "Prévenir" button, fills a new faculty by copying another one's modules and courses, and hides or deletes faculties under strict rules. Spec: @context/features/faculty-space-4-2-spec.md (roadmap: @context/features/faculty-space-roadmap.md; needs part 4.1).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **Decisions A2, A3, A6, A7, A8 accepted by the owner as recommended (2026-12-04)** (copy = modules and courses only; delete only an empty faculty, else hide; page `/admin/faculties/[id]`; "Prévenir" only `notifiedAt = null` once active with an open year; subscribers keep access to a hidden faculty).
+- **Facultés tab** of `/admin/faculties` (replaces "Bientôt"): kit `DataTable` with order ↑ / ↓, emblem, name, slug, full name, open levels, subscribers, Active / Masquée, ⋮ menu (Modifier, Masquer / Afficher, Supprimer, Page); search on name / slug / code, Active / Masquée filter.
+- `/admin` cards: "Nouvelle faculté" button and a ⋮ menu per card (Modifier, Page de la faculté).
+- **Create / edit `FormSheet`**: name (unique, case-insensitive); slug suggested from the name, checked against `RESERVED_SLUGS`, uniqueness and `isValidFacultySlug` with a live "déjà pris", editable only while the faculty is empty; full name; code (3 uppercase letters, suggested, unique, locked once an approval code uses it); color swatches of the 8 `--faculty-*` keys with a live light / dark preview; active (new faculty starts inactive; warning when activating without an open year); `expected` concurrency; create lands on `/admin/<slug>/structure`.
+- **Regional emblem**: PNG / WebP only, square, ≤ 300 KB, resized to 256×256 WebP in the browser, magic bytes + size checked on the server; public R2 bucket (`R2_PUBLIC_BUCKET` + `NEXT_PUBLIC_R2_PUBLIC_URL`, added to `.env.example`) under `faculties/<id>/<sha256>.webp`; old object deleted after the new key is saved; "Retirer" deletes it and brings the monogram back; note about the official university logo; preview at the 3 sizes, light and dark.
+- **Hide** with a confirmation counting affected active subscribers; subscribers of a hidden faculty keep their `/<slug>/…` pages (A8) while landing, sitemap and new purchases hide it. **Owner decision (2026-12-04): a hidden faculty (new ones included) shows on the picker as "Bientôt" with "Me prévenir"**, like a visible faculty with no open year.
+- **Delete** (A3) only when no faculty year has content, subscriptions, codes, payments, receipts or sessions, else `BlockedDelete` with counts; empty faculty years deleted in the same transaction; visits and interests cascade.
+- **Faculty page `/admin/faculties/[id]`**: identity card with "Modifier", years summary linking to the Années tab, interested people (total / not notified, latest 20 masked emails, "Exporter CSV"), "Prévenir les N personnes" (disabled with its reason, confirmation showing the email, Resend in batches, `notifiedAt` set per person after each send, failure stops the loop, dev prints emails without a key, audit `{ interestsNotified: n }`, one run at a time per admin).
+- **Copy structure** ("Copier depuis une autre faculté…" on the Modules et cours tab): choose source faculty and levels open in both, server preview per level (new / exists + courses added / nothing to add, `nameKey` comparison), confirm, one transaction per level, one `faculty_year` audit row each; running twice adds nothing; pure planner `src/lib/admin/copy-structure.ts`.
+- Server: `src/server/admin/faculties.ts` extended (`listFacultiesAdmin`, `createFaculty`, `updateFaculty`, `setFacultyActive`, `deleteFaculty`, `setFacultyEmblem` / `removeFacultyEmblem`, `getFacultyInterests`, `exportFacultyInterests`, `notifyFacultyInterests`, `planCopyStructure`, `copyStructure`); `src/lib/r2.ts` public client (`putPublicObject`, `deletePublicObject`); pure helpers in `src/lib/admin/faculties.ts` (`suggestSlug`, `suggestCode`, `maskEmail`, emblem checks); Zod in `src/lib/validations/admin/faculties.ts`; actions in `src/actions/admin/faculties.ts` (`faculties.manage`, `updateTag(FACULTIES_CACHE_TAG)`, `structureTag(facultyId)` for copies, `refresh()`); audit type `faculty`.
+- Tests: Vitest for slug suggestion / validation, code suggestion with collisions, `maskEmail`, copy planning; `npm run admin-faculties:check` extended (create / edit / hide / refused delete / empty delete, slug and code locks, emblem upload rules, copy twice, "Prévenir" twice); browser path at desktop and 375px.
+- Lint, type-check, Vitest and build pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- No migration: `Faculty`, `FacultyInterest.notifiedAt` and the rest exist since part 1. Only new env variables for the public R2 bucket.
+- No SVG emblems (they can carry scripts).
+- Out of scope: sub admin assignment, `/redaction/[faculty]`, faculty transfer (part 5), admin parts 5–14.
+- Neon dev host times out often from the owner's network: retry a check at most 2 times, then report.
+- Keep browser checks short (one path at 375px, one on desktop).
 
 ## History
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeftRight, ArrowRight, BookOpen, CalendarRange, FileText, ListChecks, Sparkles } from "lucide-react";
 
@@ -9,6 +10,7 @@ import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isStaff } from "@/lib/auth/roles";
 import { deName, yearRange } from "@/lib/faculty/labels";
 import { PICKER_PATH, facultyPath } from "@/lib/faculty/paths";
 import { formatDayMonth, formatPrice, plural } from "@/lib/format";
@@ -70,6 +72,11 @@ function LandingSkeleton() {
 
 async function Landing({ params }: { params: Props["params"] }) {
   const faculty = await resolveFaculty((await params).faculty);
+  // A8: a hidden faculty has no public page; its subscribers (let in by the layout) go to their space
+  if (!faculty.isActive) {
+    const user = await getSessionUser();
+    if (!user || !isStaff(user.role)) redirect(facultyPath(faculty.slug, "/dashboard"));
+  }
   // Cached per faculty: identical for everyone
   const landing = await getFacultyLanding(faculty.id);
 

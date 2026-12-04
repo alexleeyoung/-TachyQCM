@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Building2 } from "lucide-react";
 import { Suspense } from "react";
 
+import { FacultiesTable } from "@/components/admin/faculties/FacultiesTable";
 import { FacultiesTabs } from "@/components/admin/faculties/FacultiesTabs";
 import { LevelsTable } from "@/components/admin/faculties/LevelsTable";
 import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
-import { SoonBadge } from "@/components/work/WorkHome";
-import { Button } from "@/components/ui/button";
+import { FACULTY_STATUSES, filterFacultyRows } from "@/lib/admin/faculties";
 import { facultiesTabFromParams, type FacultiesTab } from "@/lib/admin/structure-tabs";
 import { ADMIN_ROOT } from "@/lib/faculty/paths";
-import type { Params } from "@/lib/sessions/url";
-import { listLevelsAdmin } from "@/server/admin/faculties";
+import { isPublicStorageConfigured } from "@/lib/r2";
+import { first, type Params } from "@/lib/sessions/url";
+import { listFacultiesAdmin, listLevelsAdmin } from "@/server/admin/faculties";
 import { requirePermission } from "@/server/auth";
 
 export const metadata: Metadata = { title: "Facultés" };
@@ -37,27 +36,26 @@ async function FacultiesContent({ searchParams }: { searchParams: Promise<Params
     >
       <FacultiesTabs tab={tab}>
         <Suspense key={tab} fallback={<DataTableSkeleton label="cet onglet" rows={7} />}>
-          <TabContent tab={tab} />
+          <TabContent tab={tab} params={params} />
         </Suspense>
       </FacultiesTabs>
     </AdminPage>
   );
 }
 
-async function TabContent({ tab }: { tab: FacultiesTab }) {
+async function TabContent({ tab, params }: { tab: FacultiesTab; params: Params }) {
   if (tab === "levels") return <LevelsTable levels={await listLevelsAdmin()} />;
+  const all = await listFacultiesAdmin();
+  const query = first(params.q) ?? "";
+  const statuses = (first(params.status) ?? "").split(",").filter((s) => (FACULTY_STATUSES as readonly string[]).includes(s));
+  const rows = filterFacultyRows(all, query, statuses);
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-8 text-center">
-      <Building2 className="size-8 text-muted-foreground" aria-hidden="true" />
-      <p className="flex items-center gap-2 font-semibold">
-        Créer et modifier les facultés <SoonBadge />
-      </p>
-      <p className="max-w-md text-sm text-muted-foreground">
-        En attendant, chaque faculté se gère depuis sa carte : structure, années ouvertes et examens.
-      </p>
-      <Button asChild variant="outline">
-        <Link href={ADMIN_ROOT}>Voir les facultés</Link>
-      </Button>
-    </div>
+    <FacultiesTable
+      rows={rows}
+      counts={{ active: all.filter((f) => f.isActive).length, hidden: all.filter((f) => !f.isActive).length }}
+      filtered={query.trim() !== "" || statuses.length > 0}
+      emblemUploads={isPublicStorageConfigured()}
+      openCreate={first(params.new) === "1"}
+    />
   );
 }

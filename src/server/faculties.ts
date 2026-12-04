@@ -107,10 +107,13 @@ async function loadFacultyCounts(): Promise<Map<string, FacultyCountRow>> {
   return new Map(rows.map((r) => [r.facultyId, r]));
 }
 
-/** Every active faculty with its open levels and content numbers (no cache). */
+/**
+ * Every faculty with its open levels and content numbers (no cache). A hidden faculty
+ * shows no level, so it appears "Bientôt" with "Me prévenir" (never its page or content).
+ */
 export async function loadPickerFaculties(): Promise<PickerFaculty[]> {
   const [faculties, years, counts] = await Promise.all([
-    loadActiveFaculties(),
+    prisma.faculty.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: FACULTY_SELECT }),
     prisma.facultyYear.findMany({
       where: { isActive: true, faculty: { isActive: true } },
       orderBy: { studyYear: { sortOrder: "asc" } },
@@ -119,8 +122,9 @@ export async function loadPickerFaculties(): Promise<PickerFaculty[]> {
     loadFacultyCounts(),
   ]);
   return faculties.map((f) => {
+    // `years` and `counts` only cover visible faculties' open years
     const levels = years.filter((y) => y.facultyId === f.id).map((y) => y.studyYear);
-    const count = counts.get(f.id);
+    const count = f.isActive ? counts.get(f.id) : undefined;
     return {
       id: f.id,
       slug: f.slug,
@@ -254,13 +258,13 @@ export async function getUserFacultyIds(userId: string, role: Role): Promise<str
   return rows.map((r) => r.facultyId);
 }
 
-/** Slug of the user's last faculty (`User.lastFacultyId`), if it is still active. */
-export async function getLastFacultySlug(userId: string): Promise<string | null> {
+/** The user's last faculty (`User.lastFacultyId`), hidden or not: the caller checks who may enter. */
+export async function getLastFaculty(userId: string): Promise<{ id: string; slug: string; isActive: boolean } | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { lastFaculty: { select: { slug: true, isActive: true } } },
+    select: { lastFaculty: { select: { id: true, slug: true, isActive: true } } },
   });
-  return user?.lastFaculty?.isActive ? user.lastFaculty.slug : null;
+  return user?.lastFaculty ?? null;
 }
 
 /**

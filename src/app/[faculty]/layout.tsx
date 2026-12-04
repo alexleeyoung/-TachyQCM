@@ -3,8 +3,8 @@ import { Suspense, type ReactNode } from "react";
 
 import { FacultyColor } from "@/components/faculty/FacultyColor";
 import { FacultyProvider } from "@/components/faculty/FacultyProvider";
-import { isStaff } from "@/lib/auth/roles";
 import { isValidFacultySlug } from "@/lib/faculty/slug";
+import { canEnterFaculty } from "@/server/access";
 import { getSessionUser } from "@/server/auth";
 import { getActiveFaculties, resolveFaculty, type FacultySummary } from "@/server/faculties";
 
@@ -19,7 +19,10 @@ export async function generateStaticParams() {
 // cached lookup; moves between pages of the same faculty keep the layout and stay instant.
 export const instant = false;
 
-/** Resolves the faculty of the URL: 404 when unknown, or inactive for anyone but staff. */
+/**
+ * Resolves the faculty of the URL: 404 when unknown. A hidden faculty stays open to staff
+ * and to its subscribers (decision A8: hiding never cuts off what a student paid for).
+ */
 export default async function FacultyLayout({ children, params }: LayoutProps<"/[faculty]">) {
   const { faculty: slug } = await params;
   if (!isValidFacultySlug(slug)) notFound();
@@ -30,7 +33,7 @@ export default async function FacultyLayout({ children, params }: LayoutProps<"/
   // Reads the session: per request, so behind its own boundary
   return (
     <Suspense fallback={null}>
-      <StaffOnly>{content}</StaffOnly>
+      <HiddenFacultyGate facultyId={faculty.id}>{content}</HiddenFacultyGate>
     </Suspense>
   );
 }
@@ -48,8 +51,8 @@ function FacultyFrame({ faculty, children }: { faculty: FacultySummary; children
   );
 }
 
-async function StaffOnly({ children }: { children: ReactNode }) {
+async function HiddenFacultyGate({ facultyId, children }: { facultyId: string; children: ReactNode }) {
   const user = await getSessionUser();
-  if (!user || !isStaff(user.role)) notFound();
+  if (!(await canEnterFaculty(user, { id: facultyId, isActive: false }))) notFound();
   return children;
 }

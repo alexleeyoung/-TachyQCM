@@ -1,4 +1,63 @@
+import type { LevelPlan } from "@/lib/admin/copy-structure";
+import type { FacultyUsage } from "@/lib/admin/faculties";
 import type { FacultyRef } from "@/types/faculty";
+
+/** A row of the "Facultés" tab (and the faculty page's identity card). */
+export interface AdminFacultyRow extends FacultyRef {
+  isActive: boolean;
+  sortOrder: number;
+  /** "1A → 6A + Résidanat": levels proposed to students; "" when none. */
+  levelsLabel: string;
+  /** Opened levels proposed to students (A7: "Prévenir" needs one). */
+  openYears: number;
+  activeSubscribers: number;
+  usage: FacultyUsage;
+  /** People who left their email and weren't told yet. */
+  pendingInterests: number;
+}
+
+export interface FacultyInterestRow {
+  id: string;
+  /** "a***@gmail.com" */
+  email: string;
+  createdAt: string;
+  notifiedAt: string | null;
+}
+
+export interface FacultyInterests {
+  total: number;
+  pending: number;
+  /** The latest 20, emails masked. */
+  latest: FacultyInterestRow[];
+}
+
+/** Result of one "Prévenir" call: it stops after a time budget, the client calls again for the rest. */
+export interface NotifyResult {
+  sent: number;
+  remaining: number;
+  /** Set when an email failed: the loop stopped there. */
+  error: string | null;
+}
+
+/** A faculty the structure can be copied from, with its opened levels. */
+export interface CopySource {
+  id: string;
+  name: string;
+  /** Levels with modules; `openHere`: also opened in the target faculty (else "Ouvre d'abord cette année"). */
+  levels: { studyYearId: string; name: string; openHere: boolean }[];
+}
+
+/** One level of the copy preview. */
+export interface CopyLevelPreview {
+  studyYearId: string;
+  name: string;
+  plan: LevelPlan;
+}
+
+export interface CopyResult {
+  modules: number;
+  courses: number;
+}
 
 /** An opened level of a faculty, as the card query returns it. */
 export interface FacultyCardLevel {

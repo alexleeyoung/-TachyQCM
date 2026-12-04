@@ -4,8 +4,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { LOGIN_PATH } from "@/lib/auth/routes";
 import { CONTINUE_PATH, FACULTY_COOKIE, PICKER_PATH, facultyPath } from "@/lib/faculty/paths";
 import { isValidFacultySlug } from "@/lib/faculty/slug";
+import { canEnterFaculty } from "@/server/access";
 import { getSessionUser } from "@/server/auth";
-import { getFacultyBySlug, getLastFacultySlug } from "@/server/faculties";
+import { getFacultyBySlug, getLastFaculty } from "@/server/faculties";
 
 /**
  * A student's home (decision R2): the last faculty's dashboard (cookie first, then
@@ -22,8 +23,15 @@ export async function GET(request: NextRequest) {
 
   const cookieSlug = (await cookies()).get(FACULTY_COOKIE)?.value;
   let slug: string | null = null;
-  if (cookieSlug && isValidFacultySlug(cookieSlug) && (await getFacultyBySlug(cookieSlug))?.isActive) slug = cookieSlug;
-  slug ??= await getLastFacultySlug(user.id);
+  if (cookieSlug && isValidFacultySlug(cookieSlug)) {
+    // A hidden faculty still counts for its subscribers (A8)
+    const faculty = await getFacultyBySlug(cookieSlug);
+    if (faculty && (await canEnterFaculty(user, faculty))) slug = cookieSlug;
+  }
+  if (!slug) {
+    const last = await getLastFaculty(user.id);
+    if (last && (await canEnterFaculty(user, last))) slug = last.slug;
+  }
 
   return NextResponse.redirect(new URL(slug ? facultyPath(slug, "/dashboard") : PICKER_PATH, request.url));
 }

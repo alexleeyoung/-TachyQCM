@@ -1,11 +1,14 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import Link from "next/link";
+import { Plus } from "lucide-react";
 
 import { ContinueFacultyCard, FacultyAdminCard, GlobalAdminLinks } from "@/components/admin/faculties/FacultyCards";
 import { WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
-import { ADMIN_FACULTY_COOKIE } from "@/lib/faculty/paths";
+import { Button } from "@/components/ui/button";
+import { ADMIN_FACULTIES_PATH, ADMIN_FACULTY_COOKIE } from "@/lib/faculty/paths";
 import { can } from "@/lib/permissions";
 import { getFacultyCards } from "@/server/admin/faculties";
 import { requirePermission } from "@/server/auth";
@@ -27,6 +30,7 @@ async function AdminFaculties() {
   const [user, data] = await Promise.all([getStaffUser(session.id), getFacultyCards()]);
   const lastSlug = cookieStore.get(ADMIN_FACULTY_COOKIE)?.value;
   const last = data.cards.find((c) => c.slug === lastSlug);
+  const manage = can(session.role, "faculties.manage");
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-8">
@@ -34,21 +38,32 @@ async function AdminFaculties() {
 
       {last && <ContinueFacultyCard faculty={last} />}
 
-      <WorkSection title="Facultés">
+      <WorkSection
+        title="Facultés"
+        action={
+          manage && (
+            <Button asChild size="sm">
+              <Link href={`${ADMIN_FACULTIES_PATH}?new=1`}>
+                <Plus /> Nouvelle faculté
+              </Link>
+            </Button>
+          )
+        }
+      >
         {data.cards.length === 0 ? (
           <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Aucune faculté pour l&apos;instant.</p>
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {data.cards.map((card) => (
               <li key={card.id}>
-                <FacultyAdminCard faculty={card} />
+                <FacultyAdminCard faculty={card} manage={manage} />
               </li>
             ))}
           </ul>
         )}
       </WorkSection>
 
-      {can(session.role, "faculties.manage") && (
+      {manage && (
         <WorkSection title="Toutes les facultés">
           <GlobalAdminLinks pendingReceipts={data.pendingReceipts} />
         </WorkSection>

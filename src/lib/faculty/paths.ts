@@ -101,6 +101,14 @@ export function adminFacultyPath(slug: string, path: string = "/"): string {
   return `${ADMIN_ROOT}${facultyPath(slug, path)}`;
 }
 
+/** The global faculty list (`/admin/faculties`). */
+export const ADMIN_FACULTIES_PATH = `${ADMIN_ROOT}/faculties`;
+
+/** A faculty's admin page, by id (decision A6: the slug can change while the faculty is empty). */
+export function facultyAdminPagePath(id: string): string {
+  return `${ADMIN_FACULTIES_PATH}/${encodeURIComponent(id)}`;
+}
+
 /** The faculty slug of an admin path (`/admin/oran/exams` → "oran"), null on `/admin` and the global pages. */
 export function adminFacultySlugOfPath(pathname: string): string | null {
   const [root, slug] = firstSegments(pathname);

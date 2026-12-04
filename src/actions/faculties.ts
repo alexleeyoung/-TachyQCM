@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { ADMIN_FACULTY_COOKIE, FACULTY_COOKIE, FACULTY_COOKIE_MAX_AGE } from "@/lib/faculty/paths";
 import { can } from "@/lib/permissions";
 import { facultyInterestSchema, facultySlugSchema } from "@/lib/validations/faculty";
+import { canEnterFaculty } from "@/server/access";
 import { getSessionUser } from "@/server/auth";
 import { getFacultyBySlug, registerFacultyInterest, rememberLastFaculty } from "@/server/faculties";
 import { clientIp, rateLimit } from "@/server/rate-limit";
@@ -22,10 +23,10 @@ export interface InterestState {
 export async function rememberFacultyAction(slug: unknown): Promise<void> {
   const parsed = facultySlugSchema.safeParse(slug);
   if (!parsed.success) return;
-  const faculty = await getFacultyBySlug(parsed.data);
-  if (!faculty?.isActive) return;
+  const [faculty, cookieStore, user] = await Promise.all([getFacultyBySlug(parsed.data), cookies(), getSessionUser()]);
+  // A hidden faculty is remembered for the people it still lets in (A8)
+  if (!faculty || !(await canEnterFaculty(user, faculty))) return;
 
-  const [cookieStore, user] = await Promise.all([cookies(), getSessionUser()]);
   cookieStore.set(FACULTY_COOKIE, faculty.slug, { path: "/", maxAge: FACULTY_COOKIE_MAX_AGE, sameSite: "lax" });
   if (user) {
     try {
@@ -67,7 +68,8 @@ export async function registerInterestAction(_prev: InterestState, formData: For
   }
 
   const faculty = await getFacultyBySlug(parsed.data.faculty);
-  if (!faculty?.isActive) return { error: "Faculté inconnue." };
+  // Hidden faculties are "Bientôt" on the picker too: interest is welcome there
+  if (!faculty) return { error: "Faculté inconnue." };
 
   try {
     const user = await getSessionUser();

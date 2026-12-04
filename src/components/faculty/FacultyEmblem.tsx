@@ -20,6 +20,8 @@ interface FacultyEmblemProps {
   faculty: Pick<FacultyRef, "name" | "code" | "emblemKey">;
   size?: keyof typeof SIZES;
   className?: string;
+  /** Admin preview: a local image (object URL) or `null` for the monogram; leave out to use `emblemKey`. */
+  previewSrc?: string | null;
 }
 
 /**
@@ -27,13 +29,15 @@ interface FacultyEmblemProps {
  * the 3-letter code in a chip of the faculty color. Fixed size: no layout shift.
  * Never the university's official logo or seal.
  */
-export function FacultyEmblem({ faculty, size = "md", className }: FacultyEmblemProps) {
+export function FacultyEmblem({ faculty, size = "md", className, previewSrc }: FacultyEmblemProps) {
   const { box, px } = SIZES[size];
-  const src = faculty.emblemKey ? emblemUrl(faculty.emblemKey) : null;
+  const src = previewSrc !== undefined ? previewSrc : faculty.emblemKey ? emblemUrl(faculty.emblemKey) : null;
 
   if (src) {
     return (
       <Image
+        // A local preview (blob:) can't go through the image optimizer
+        unoptimized={src.startsWith("blob:")}
         src={src}
         alt={`Emblème de la faculté ${deName(faculty.name)}`}
         width={px}

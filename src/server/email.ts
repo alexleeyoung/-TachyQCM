@@ -2,6 +2,7 @@ import "server-only";
 
 import { Resend } from "resend";
 
+import { deName } from "@/lib/faculty/labels";
 import { facultyPath } from "@/lib/faculty/paths";
 
 const apiKey = process.env.RESEND_API_KEY;
@@ -97,6 +98,35 @@ export async function sendReceiptRejectedEmail(to: string, yearName: string, rea
       { label: "Envoyer un nouveau reçu", url },
     ),
   );
+}
+
+/** Subject and HTML of the "faculty is open" email (also shown to the admin before sending). */
+export function facultyOpenEmail(facultyName: string, facultySlug: string): { subject: string; html: string; text: string; url: string } {
+  const url = appUrl(facultyPath(facultySlug));
+  const where = deName(facultyName);
+  const subject = `La faculté ${where} est ouverte sur TachyQCM`;
+  const text = `Tu nous avais demandé de te prévenir : les annales de la faculté ${where} sont maintenant sur TachyQCM, classées par module et par cours, avec les corrections.`;
+  const html = layout(
+    `La faculté ${escapeHtml(where)} est ouverte 🎉`,
+    `<p>${escapeHtml(text)}</p><p style="font-size:13px;color:#6b7280">Tu ne recevras pas d'autre email à ce sujet.</p>`,
+    { label: `Découvrir ${escapeHtml(facultyName)}`, url },
+  );
+  return { subject, html, text, url };
+}
+
+/**
+ * "Prévenir" (decision A7). Unlike the other emails, a failure throws: the caller stops
+ * its loop there and the person stays "not notified" for the next run.
+ */
+export async function sendFacultyOpenEmail(to: string, facultyName: string, facultySlug: string): Promise<void> {
+  const { subject, html, url } = facultyOpenEmail(facultyName, facultySlug);
+  if (!resend) {
+    if (process.env.NODE_ENV === "production") throw new Error("RESEND_API_KEY is not set.");
+    console.warn(`[email] RESEND_API_KEY not set. "${subject}" to ${to} not sent. Link: ${url}`);
+    return;
+  }
+  const { error } = await resend.emails.send({ from, to, subject, html });
+  if (error) throw new Error(`"${subject}" to ${to} failed: ${error.message}`);
 }
 
 export async function sendGoogleOnlyEmail(to: string): Promise<void> {

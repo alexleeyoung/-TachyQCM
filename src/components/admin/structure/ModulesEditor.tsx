@@ -6,6 +6,7 @@ import { useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { moveModuleAction } from "@/actions/admin/modules";
+import { CopyStructureButton } from "@/components/admin/structure/CopyStructureDialog";
 import { ModulePane } from "@/components/admin/structure/ModulePane";
 import { ModuleTree } from "@/components/admin/structure/ModuleTree";
 import { useFaculty } from "@/components/faculty/FacultyProvider";
@@ -52,6 +53,9 @@ export function ModulesEditor({ tree, initialModuleId }: { tree: AdminYearTree; 
 
   return (
     <div className="grid gap-4">
+      <div className="flex justify-end">
+        <CopyStructureButton />
+      </div>
       <nav aria-label="Année d'étude" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {tree.years.map((y) => {
           const active = y.id === tree.year.id;

@@ -25,10 +25,13 @@ export function WorkHomeHeader({ eyebrow, firstName, subtitle }: { eyebrow: stri
   );
 }
 
-export function WorkSection({ title, children }: { title: string; children: React.ReactNode }) {
+export function WorkSection({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="grid gap-3" aria-label={title}>
-      <h2 className="text-base font-semibold">{title}</h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {action}
+      </div>
       {children}
     </section>
   );

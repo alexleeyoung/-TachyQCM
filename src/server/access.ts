@@ -2,6 +2,8 @@ import "server-only";
 
 import { cache } from "react";
 
+import type { Role } from "@/lib/auth/devices";
+import { isStaff } from "@/lib/auth/roles";
 import { accessibleFacultyYearIds } from "@/lib/faculty/access";
 import { prisma } from "@/lib/prisma";
 
@@ -52,6 +54,20 @@ export const getAccessibleFacultyYearIds = cache(async (userId: string, facultyI
     facultyYears: facultyYears.map(flat),
   });
 });
+
+/**
+ * Whether the user may enter a faculty's student pages: any active faculty; a hidden one
+ * (decision A8) only for staff and for students with a running subscription there.
+ */
+export async function canEnterFaculty(
+  user: { id: string; role: Role } | null,
+  faculty: { id: string; isActive: boolean },
+): Promise<boolean> {
+  if (faculty.isActive) return true;
+  if (!user) return false;
+  if (isStaff(user.role)) return true;
+  return (await getAccessibleFacultyYearIds(user.id, faculty.id)).length > 0;
+}
 
 /** Whether the user can open this faculty year (its own faculty's rules). */
 export async function canOpenFacultyYear(userId: string, facultyYearId: string): Promise<boolean> {

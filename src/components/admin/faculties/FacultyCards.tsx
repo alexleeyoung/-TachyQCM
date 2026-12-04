@@ -1,11 +1,25 @@
 import Link from "next/link";
-import { ArrowRight, BookOpenCheck, Building2, CreditCard, FilePenLine, Layers, ScrollText, Users, type LucideIcon } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpenCheck,
+  Building2,
+  CreditCard,
+  FilePenLine,
+  LayoutDashboard,
+  Layers,
+  Pencil,
+  ScrollText,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 
+import { RowMenu } from "@/components/admin/kit/RowControls";
 import { FacultyEmblem } from "@/components/faculty/FacultyEmblem";
 import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { SoonBadge } from "@/components/work/WorkHome";
 import { Badge } from "@/components/ui/badge";
-import { adminFacultyPath, ADMIN_ROOT } from "@/lib/faculty/paths";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { adminFacultyPath, ADMIN_ROOT, facultyAdminPagePath } from "@/lib/faculty/paths";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { FacultyCard as FacultyCardData } from "@/types/admin-faculties";
@@ -33,11 +47,36 @@ export function ContinueFacultyCard({ faculty }: { faculty: FacultyCardData }) {
   );
 }
 
-/** One faculty on `/admin`: what is open, the content and what waits. */
-export function FacultyAdminCard({ faculty }: { faculty: FacultyCardData }) {
+/** One faculty on `/admin`: what is open, the content and what waits. `manage`: the ⋮ menu (faculties.manage). */
+export function FacultyAdminCard({ faculty, manage = false }: { faculty: FacultyCardData; manage?: boolean }) {
+  return (
+    <div className="relative h-full">
+      <FacultyCardLink faculty={faculty} />
+      {manage && (
+        // Outside the link (no interactive element inside an <a>), over its top-right corner
+        <div className="absolute top-3 right-3">
+          <RowMenu name={faculty.name}>
+            <DropdownMenuItem asChild>
+              <Link href={`${facultyAdminPagePath(faculty.id)}?edit=1`}>
+                <Pencil /> Modifier
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href={facultyAdminPagePath(faculty.id)}>
+                <LayoutDashboard /> Page de la faculté
+              </Link>
+            </DropdownMenuItem>
+          </RowMenu>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FacultyCardLink({ faculty }: { faculty: FacultyCardData }) {
   return (
     <Link href={adminFacultyPath(faculty.slug)} data-faculty-color={faculty.color} className={cn(CARD_LINK, !faculty.isActive && "opacity-80")}>
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-3 pr-8">
         <FacultyEmblem faculty={faculty} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">

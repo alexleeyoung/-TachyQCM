@@ -65,7 +65,8 @@ export async function getSubscriptionPageData(userId: string, facultyId: string,
   const [user, years, subscriptions, proofs] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { emailVerified: true } }),
     prisma.facultyYear.findMany({
-      where: { facultyId, isActive: true },
+      // A8: a hidden faculty sells nothing new (its subscribers keep their access)
+      where: { facultyId, isActive: true, faculty: { isActive: true } },
       orderBy: { studyYear: { sortOrder: "asc" } },
       select: { id: true, priceDzd: true, promoPriceDzd: true, promoEndsAt: true, studyYear: LEVEL_SELECT },
     }),

@@ -4,6 +4,9 @@
 // like the demo seed): faculty cards vs direct counts, opening a year in a faculty
 // (twice refused, price and launch price, delete while empty), refused deletes of a
 // used year, another faculty's URL refused, and level rename (stale / duplicate).
+// Part 4.2: a temporary "verif-test" faculty is created, edited, hidden, given an emblem
+// (when the public bucket is set), filled by copying Alger's 3A twice, its interested
+// people notified (fake sender) twice, then deleted; Alger's slug / code locks and refused delete.
 // Everything it creates or changes is put back, and this run's audit rows are deleted.
 // (`publishedAt` on the first publish is checked by admin-exams:check.)
 // Runs tsx with `--conditions=react-server` (see check-dashboard.ts).
@@ -12,7 +15,9 @@ import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL
 
 import { AdminError } from "@/lib/admin/action-result";
 import { prisma } from "@/lib/prisma";
+import { isPublicStorageConfigured } from "@/lib/r2";
 import { facultyYearFieldsSchema } from "@/lib/validations/admin/structure";
+import * as copy from "@/server/admin/copy-structure";
 import * as faculties from "@/server/admin/faculties";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
@@ -169,6 +174,173 @@ async function checkLevels(adminId: string) {
   }
 }
 
+// ------------------------------------------------------------
+// Part 4.2: managing faculties
+// ------------------------------------------------------------
+
+const TEST_SLUG = "verif-test";
+
+/** A square 256×256 "PNG" header: enough for the server's checks (type, size, square). */
+function fakePng(extraBytes = 0): Uint8Array {
+  const b = new Uint8Array(64 + extraBytes);
+  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(b.buffer).setUint32(16, 256);
+  new DataView(b.buffer).setUint32(20, 256);
+  b[63] = Math.floor(Math.random() * 256); // a new hash on each call
+  return b;
+}
+
+async function removeTestFaculty() {
+  const faculty = await prisma.faculty.findUnique({ where: { slug: TEST_SLUG }, select: { id: true } });
+  if (!faculty) return;
+  const inFaculty = { facultyYear: { facultyId: faculty.id } };
+  await prisma.course.deleteMany({ where: { module: inFaculty } });
+  await prisma.module.deleteMany({ where: inFaculty });
+  await prisma.facultyYear.deleteMany({ where: { facultyId: faculty.id } });
+  await prisma.faculty.delete({ where: { id: faculty.id } });
+}
+
+async function checkManageFaculty(adminId: string, alger: { id: string }) {
+  console.log("Create / edit / hide / delete");
+  await removeTestFaculty();
+  const fields = { name: "Vérif Test", slug: TEST_SLUG, fullName: "Faculté de médecine de Vérif", code: "VQZ", color: "teal" as const };
+  const created = await faculties.createFaculty(adminId, fields);
+  const row = await prisma.faculty.findUniqueOrThrow({ where: { id: created.id }, select: { isActive: true, sortOrder: true } });
+  const maxOrder = await prisma.faculty.aggregate({ _max: { sortOrder: true } });
+  expect("created hidden and last", !row.isActive && row.sortOrder === maxOrder._max.sortOrder);
+  expect("same name (other case) refused", await refusedWith(faculties.createFaculty(adminId, { ...fields, name: "vérif test", slug: "verif-autre", code: "VQY" }), "nom"));
+  expect("same slug refused", await refusedWith(faculties.createFaculty(adminId, { ...fields, name: "Autre", code: "VQY" }), "slug"));
+  expect("Alger's code refused", await refusedWith(faculties.createFaculty(adminId, { ...fields, name: "Autre", slug: "verif-autre", code: "ALG" }), "code"));
+
+  const loaded = { ...fields, isActive: false };
+  const edited = { ...loaded, fullName: "Faculté de médecine de Vérif-Test", color: "violet" as const, slug: "verif-test" };
+  await faculties.updateFaculty(adminId, created.id, edited, loaded);
+  expect("edited", (await prisma.faculty.findUniqueOrThrow({ where: { id: created.id }, select: { color: true } })).color === "violet");
+  expect("stale edit refused", await refusedWith(faculties.updateFaculty(adminId, created.id, edited, loaded), "entre-temps"));
+
+  await faculties.setFacultyActive(adminId, created.id, true);
+  await faculties.setFacultyActive(adminId, created.id, false);
+  expect("shown then hidden", !(await prisma.faculty.findUniqueOrThrow({ where: { id: created.id }, select: { isActive: true } })).isActive);
+
+  console.log("Locks (Alger has content and codes)");
+  const algerRow = await prisma.faculty.findUniqueOrThrow({
+    where: { id: alger.id },
+    select: { name: true, slug: true, fullName: true, code: true, color: true, isActive: true },
+  });
+  expect(
+    "Alger's slug locked",
+    await refusedWith(faculties.updateFaculty(adminId, alger.id, { ...algerRow, color: algerRow.color as "red", slug: "alger-centre" }, algerRow), "slug"),
+  );
+  const algerCodes = await prisma.approvalCode.count({ where: { facultyYear: { facultyId: alger.id } } });
+  if (algerCodes > 0) {
+    expect(
+      "Alger's code locked (approval codes use it)",
+      await refusedWith(faculties.updateFaculty(adminId, alger.id, { ...algerRow, color: algerRow.color as "red", code: "ALX" }, algerRow), "code"),
+    );
+  }
+  const blocked = await faculties.deleteFaculty(adminId, alger.id);
+  expect("Alger delete refused with counts", !blocked.ok && blocked.modules > 0, JSON.stringify(blocked));
+  return created.id;
+}
+
+async function checkEmblem(adminId: string, facultyId: string) {
+  console.log("Emblem");
+  const pdf = await faculties.setFacultyEmblem(adminId, facultyId, new TextEncoder().encode("%PDF-1.7 fake"));
+  const big = await faculties.setFacultyEmblem(adminId, facultyId, fakePng(301 * 1024));
+  if (!isPublicStorageConfigured()) {
+    expect("refused while the public bucket isn't configured", !pdf.ok && !big.ok && pdf.error.includes("indisponible"));
+    console.log("  (R2_PUBLIC_BUCKET / NEXT_PUBLIC_R2_PUBLIC_URL not set: upload, replace and remove skipped)");
+    return;
+  }
+  expect("PDF refused", !pdf.ok && pdf.error.includes("PNG"));
+  expect("> 300 KB refused", !big.ok && big.error.includes("Ko"));
+  const first = await faculties.setFacultyEmblem(adminId, facultyId, fakePng());
+  const second = await faculties.setFacultyEmblem(adminId, facultyId, fakePng());
+  const saved = await prisma.faculty.findUniqueOrThrow({ where: { id: facultyId }, select: { emblemKey: true } });
+  expect("replace saves the new key", first.ok && second.ok && saved.emblemKey === second.emblemKey && second.emblemKey !== first.emblemKey);
+  expect("old object deleted", first.ok && !(await publicObjectExists(first.emblemKey)));
+  await faculties.removeFacultyEmblem(adminId, facultyId);
+  const removed = await prisma.faculty.findUniqueOrThrow({ where: { id: facultyId }, select: { emblemKey: true } });
+  expect("remove clears the key and deletes the object", removed.emblemKey === null && second.ok && !(await publicObjectExists(second.emblemKey)));
+}
+
+async function publicObjectExists(key: string): Promise<boolean> {
+  const base = process.env.NEXT_PUBLIC_R2_PUBLIC_URL!.replace(/\/$/, "");
+  const res = await fetch(`${base}/${key}?check=${Date.now()}`, { method: "HEAD" });
+  return res.ok;
+}
+
+async function checkCopy(adminId: string, facultyId: string, algerId: string) {
+  console.log("Copy structure (Alger 3A → test faculty)");
+  const level = await prisma.studyYear.findUniqueOrThrow({ where: { slug: "3a" }, select: { id: true } });
+  const values = facultyYearFieldsSchema.parse({ priceDzd: 4000, isActive: true, launch: false });
+  expect("refused before the year is open", await refusedWith(copy.copyStructure(adminId, facultyId, algerId, [level.id]), "Ouvre d'abord"));
+  await faculties.openFacultyYear(adminId, facultyId, level.id, values);
+
+  const source = await prisma.module.findMany({ where: { facultyYear: { facultyId: algerId, studyYearId: level.id } }, select: { _count: { select: { courses: true } } } });
+  const sourceCourses = source.reduce((n, m) => n + m._count.courses, 0);
+  const [preview] = await copy.planCopyStructure(facultyId, algerId, [level.id]);
+  expect("preview: every module new", preview.plan.newModules === source.length && preview.plan.newCourses === sourceCourses);
+
+  const first = await copy.copyStructure(adminId, facultyId, algerId, [level.id]);
+  const target = { facultyYear: { facultyId, studyYearId: level.id } };
+  const [modules, courses, exams] = await Promise.all([
+    prisma.module.count({ where: target }),
+    prisma.course.count({ where: { module: target } }),
+    prisma.exam.count({ where: { module: target } }),
+  ]);
+  expect(`copied ${first.modules} modules and ${first.courses} courses, no exam`, modules === source.length && courses === sourceCourses && exams === 0);
+  const second = await copy.copyStructure(adminId, facultyId, algerId, [level.id]);
+  expect("second copy adds nothing", second.modules === 0 && second.courses === 0 && (await prisma.module.count({ where: target })) === modules);
+  const year = await prisma.facultyYear.findUniqueOrThrow({ where: { facultyId_studyYearId: { facultyId, studyYearId: level.id } }, select: { id: true } });
+  // The open is a CREATE; each copy that adds something is one UPDATE
+  const audits = await prisma.auditLog.count({ where: { actorId: adminId, entityType: "faculty_year", entityId: year.id, action: "UPDATE" } });
+  expect("one audit row for the copy", audits === 1);
+  expect("same faculty refused", await refusedWith(copy.copyStructure(adminId, facultyId, facultyId, [level.id]), "autre faculté"));
+}
+
+async function checkNotify(adminId: string, facultyId: string) {
+  console.log("Prévenir");
+  const emails = ["verif-a@tachyqcm.test", "verif-b@tachyqcm.test", "verif-c@tachyqcm.test"];
+  await prisma.facultyInterest.createMany({ data: emails.map((email) => ({ facultyId, email })) });
+  expect("refused while hidden", await refusedWith(faculties.notifyFacultyInterests(adminId, facultyId, { send: async () => undefined }), "visible"));
+  await faculties.setFacultyActive(adminId, facultyId, true);
+
+  const sentTo: string[] = [];
+  const failing = await faculties.notifyFacultyInterests(adminId, facultyId, {
+    send: async (to) => {
+      if (to === emails[1]) throw new Error("boom");
+      sentTo.push(to);
+    },
+  });
+  expect("a failure stops and keeps that person pending", failing.error !== null && failing.remaining === 1 && sentTo.length === 2);
+
+  const retried: string[] = [];
+  const retry = await faculties.notifyFacultyInterests(adminId, facultyId, { send: async (to) => void retried.push(to) });
+  expect("retry emails only who is left", retry.sent === 1 && retry.remaining === 0 && retried.join() === emails[1]);
+  expect(
+    "a third run sends nothing",
+    await refusedWith(faculties.notifyFacultyInterests(adminId, facultyId, { send: async () => void retried.push("x") }), "déjà"),
+  );
+  expect("nobody emailed twice", retried.length === 1);
+}
+
+async function checkDeleteEmpty(adminId: string, facultyId: string) {
+  console.log("Delete");
+  const refused = await faculties.deleteFaculty(adminId, facultyId);
+  expect("refused while it has copied modules", !refused.ok && refused.modules > 0);
+  const inFaculty = { facultyYear: { facultyId } };
+  await prisma.course.deleteMany({ where: { module: inFaculty } });
+  await prisma.module.deleteMany({ where: inFaculty });
+  const done = await faculties.deleteFaculty(adminId, facultyId);
+  const left = await Promise.all([
+    prisma.faculty.count({ where: { id: facultyId } }),
+    prisma.facultyYear.count({ where: { facultyId } }),
+    prisma.facultyInterest.count({ where: { facultyId } }),
+  ]);
+  expect("empty faculty deleted with its years and interests", done.ok && left.every((n) => n === 0), left.join("/"));
+}
+
 async function main() {
   const admin = await prisma.user.findFirst({ where: { role: "ADMIN", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
   if (!admin) throw new Error("No seeded admin: run `npm run seed:demo` first");
@@ -182,12 +354,18 @@ async function main() {
     await checkOpenYear(admin.id, constantine.id);
     await checkUsedYear(admin.id, alger.id, oran.id);
     await checkLevels(admin.id);
+    const testId = await checkManageFaculty(admin.id, alger);
+    await checkEmblem(admin.id, testId);
+    await checkCopy(admin.id, testId, alger.id);
+    await checkNotify(admin.id, testId);
+    await checkDeleteEmpty(admin.id, testId);
   } catch (error) {
     failures++;
     console.error("✘ check crashed:", error);
   } finally {
+    await removeTestFaculty();
     await prisma.auditLog.deleteMany({
-      where: { actorId: admin.id, entityType: { in: ["faculty_year", "study_year"] }, createdAt: { gte: startedAt } },
+      where: { actorId: admin.id, entityType: { in: ["faculty_year", "study_year", "faculty"] }, createdAt: { gte: startedAt } },
     });
   }
 }

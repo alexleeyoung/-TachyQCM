@@ -159,7 +159,11 @@ describe("work navigation", () => {
   it("matches nav items on their sub-pages, home items only exactly, query ignored", () => {
     expect(isWorkNavActive("/admin/oran/exams/x1", { href: "/admin/oran/exams" })).toBe(true);
     expect(isWorkNavActive("/admin/oran/exams", { href: "/admin/oran", exact: true })).toBe(false);
-    expect(isWorkNavActive("/admin/faculties", { href: "/admin/faculties?tab=levels" })).toBe(true);
+    expect(isWorkNavActive("/admin/faculties", { href: "/admin/faculties?tab=levels" })).toBe(false);
+    const faculties = { href: "/admin", exact: true, alsoActiveOn: ["/admin/faculties"] };
+    expect(isWorkNavActive("/admin/faculties", faculties)).toBe(true);
+    expect(isWorkNavActive("/admin/faculties/abc", faculties)).toBe(true);
+    expect(isWorkNavActive("/admin/oran", faculties)).toBe(false);
     expect(isWorkNavActive("/admin/oranais", { href: "/admin/oran" })).toBe(false);
   });
 

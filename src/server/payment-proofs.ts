@@ -43,7 +43,7 @@ export async function submitPaymentProof(userId: string, input: ProofInput, file
   const now = new Date();
   const [year, pending] = await Promise.all([
     prisma.facultyYear.findFirst({
-      where: { id: input.facultyYearId, isActive: true },
+      where: { id: input.facultyYearId, isActive: true, faculty: { isActive: true } },
       select: {
         id: true,
         facultyId: true,

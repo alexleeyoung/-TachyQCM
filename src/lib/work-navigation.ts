@@ -33,6 +33,8 @@ export interface WorkNavItem {
   badge?: WorkBadge;
   /** Active on this exact page only (home pages), not on the pages below it. */
   exact?: boolean;
+  /** Also active on these pages and the pages below them. */
+  alsoActiveOn?: string[];
 }
 
 export interface WorkNavSection {
@@ -69,7 +71,15 @@ function adminFacultyNav(slug: string): WorkNavSection[] {
 export const ADMIN_GLOBAL_NAV: WorkNavSection = {
   title: "Toutes les facultés",
   items: [
-    { label: "Facultés", href: ADMIN_ROOT, icon: Library, permission: "admin.access", ready: true, exact: true },
+    {
+      label: "Facultés",
+      href: ADMIN_ROOT,
+      icon: Library,
+      permission: "admin.access",
+      ready: true,
+      exact: true,
+      alsoActiveOn: [`${ADMIN_ROOT}/faculties`],
+    },
     { label: "Niveaux", href: `${ADMIN_ROOT}/faculties?tab=levels`, icon: Layers, permission: "faculties.manage", ready: true },
     { label: "Paiements", href: `${ADMIN_ROOT}/payments`, icon: CreditCard, permission: "payments.review", ready: true, badge: "receipts" },
     { label: "Utilisateurs", href: `${ADMIN_ROOT}/users`, icon: Users, permission: "users.manage", ready: false },
@@ -99,9 +109,15 @@ export function workNavFor(area: WorkView, role: Role, facultySlug: string | nul
     .filter((section) => section.items.length > 0);
 }
 
-/** Home items are active only on the page itself; others on their sub-pages too. The query is ignored. */
-export function isWorkNavActive(pathname: string, item: Pick<WorkNavItem, "href" | "exact">): boolean {
-  const href = item.href.split("?")[0];
-  if (item.exact) return pathname === href;
-  return pathname === href || pathname.startsWith(`${href}/`);
+const isUnder = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+/**
+ * Home items are active only on the page itself; others on their sub-pages too.
+ * A link with a query (a tab such as `?tab=levels`) is never highlighted: the pathname
+ * alone can't tell it from the page's other tabs.
+ */
+export function isWorkNavActive(pathname: string, item: Pick<WorkNavItem, "href" | "exact" | "alsoActiveOn">): boolean {
+  if (item.alsoActiveOn?.some((href) => isUnder(pathname, href))) return true;
+  if (item.href.includes("?")) return false;
+  return item.exact ? pathname === item.href : isUnder(pathname, item.href);
 }

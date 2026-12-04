@@ -63,6 +63,19 @@ export async function rateLimit(bucket: RateLimitBucket, key: string): Promise<b
   return success;
 }
 
+/**
+ * A short lock (Redis SET NX with expiry): one run at a time of a long admin task.
+ * Returns a release function, or null when someone holds it. Without Upstash it always
+ * succeeds (dev): the services must stay safe to run twice anyway.
+ */
+export async function acquireLock(name: string, seconds: number): Promise<(() => Promise<void>) | null> {
+  if (!configured) return async () => undefined;
+  const redis = Redis.fromEnv();
+  const key = `tq:lock:${name}`;
+  const ok = await redis.set(key, "1", { nx: true, ex: seconds });
+  return ok ? async () => void (await redis.del(key)) : null;
+}
+
 /** Client IP from the proxy headers (Vercel sets x-forwarded-for). */
 export function clientIp(headers: Headers): string {
   return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "unknown";
