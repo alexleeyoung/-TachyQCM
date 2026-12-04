@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { EmailVerificationBanner } from "@/components/dashboard/EmailVerificationBanner";
@@ -12,32 +11,35 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { showPaymentDetails } from "@/lib/constants/payment";
 import { requireUser } from "@/server/auth";
-import { getDefaultFaculty } from "@/server/faculties";
+import { resolveFaculty } from "@/server/faculties";
+import { facultyMetadata } from "@/server/faculty-metadata";
 import { getSubscriptionPageData } from "@/server/subscriptions";
 
-export const metadata: Metadata = { title: "Abonnement · TachyQCM" };
+export const generateMetadata = facultyMetadata("Abonnement");
 
-export default function SubscriptionPage() {
+type Params = PageProps<"/[faculty]/subscription">["params"];
+
+export default function SubscriptionPage({ params }: PageProps<"/[faculty]/subscription">) {
   return (
     <div className="mx-auto grid w-full max-w-5xl min-w-0 gap-6">
       <Suspense fallback={<SubscriptionSkeleton />}>
-        <SubscriptionContent />
+        <SubscriptionContent params={params} />
       </Suspense>
     </div>
   );
 }
 
 // Data loading outside the component (the current time is read per request)
-async function loadPage() {
-  // TODO(faculty-2): the faculty comes from the URL
-  const [user, faculty] = await Promise.all([requireUser(), getDefaultFaculty()]);
+async function loadPage(params: Params) {
+  const [{ faculty: slug }, user] = await Promise.all([params, requireUser()]);
+  const faculty = await resolveFaculty(slug);
   const now = new Date();
   const data = await getSubscriptionPageData(user.id, faculty.id, now);
   return { data, now: now.getTime() };
 }
 
-async function SubscriptionContent() {
-  const { data, now } = await loadPage();
+async function SubscriptionContent({ params }: { params: Params }) {
+  const { data, now } = await loadPage(params);
 
   return (
     <>

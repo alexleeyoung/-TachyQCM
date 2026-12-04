@@ -14,7 +14,7 @@ import { examAdminLabel } from "@/lib/admin/exams";
 import { plural } from "@/lib/format";
 import { getExamFormOptions, getExamOutline } from "@/server/admin/exams";
 import { requirePermission } from "@/server/auth";
-import { getDefaultFaculty } from "@/server/faculties";
+import { getAdminFaculty } from "@/server/faculties";
 
 export const metadata: Metadata = { title: "Examen" };
 
@@ -29,8 +29,8 @@ export default function ExamPage({ params }: PageProps<"/admin/exams/[id]">) {
 async function ExamContent({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("structure.manage");
   const { id } = await params;
-  // TODO(faculty-2): the faculty comes from the admin's faculty picker
-  const faculty = await getDefaultFaculty();
+  // TODO(faculty-4): the faculty comes from the admin's faculty picker
+  const faculty = await getAdminFaculty();
   const [outline, options] = await Promise.all([getExamOutline(id), getExamFormOptions(faculty.id)]);
   if (!outline) notFound();
   const { exam } = outline;
@@ -50,7 +50,7 @@ async function ExamContent({ params }: { params: Promise<{ id: string }> }) {
           )}
         </span>
       }
-      actions={<ExamActions exam={exam} options={options} sessionsCount={outline.sessionsCount} />}
+      actions={<ExamActions exam={exam} options={options} sessionsCount={outline.sessionsCount} facultySlug={faculty.slug} />}
     >
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <span className="inline-flex items-center gap-1.5 tabular-nums">

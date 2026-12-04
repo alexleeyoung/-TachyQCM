@@ -1,5 +1,5 @@
 import { ArrowLeft, Lock, RefreshCw } from "lucide-react";
-import Link from "next/link";
+import { FacultyLink } from "@/components/faculty/FacultyLink";
 
 import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { Button } from "@/components/ui/button";
@@ -19,20 +19,20 @@ export function LockedSession({ name, year }: { name: string; year: { name: stri
         </p>
         <div className="mt-2 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <Button asChild variant="outline">
-            <Link href="/dashboard">
+            <FacultyLink href="/dashboard">
               <LinkPendingIcon>
                 <ArrowLeft />
               </LinkPendingIcon>
               Tableau de bord
-            </Link>
+            </FacultyLink>
           </Button>
           <Button asChild>
-            <Link href={`/subscription#year-${year.slug}`}>
+            <FacultyLink href={`/subscription#year-${year.slug}`}>
               <LinkPendingIcon>
                 <RefreshCw />
               </LinkPendingIcon>
               Renouveler
-            </Link>
+            </FacultyLink>
           </Button>
         </div>
       </div>

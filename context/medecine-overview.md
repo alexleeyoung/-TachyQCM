@@ -1300,6 +1300,14 @@ export async function redeemCode(userId: string, rawCode: string) {
 - Every mutation on questions, options, exams, users, roles and codes writes an `AuditLog` row with `before` / `after`.
 - The service layer validates that a question's course belongs to the **same module** as its exam.
 
+### 8. Faculty URLs
+
+- Student pages live under the faculty: `/<slug>/dashboard`, `/<slug>/sessions/…`, `/<slug>/subscription`. Links are built with `facultyPath` / `FacultyLink` / `useFacultyPath`, never hard-coded (a Vitest scan of `src/` fails on `href="/dashboard"`).
+- `/` is the public faculty picker, `/<slug>` the public faculty landing page (offers, numbers, modules; never questions). Account pages (`/settings/…`) stay global.
+- The last faculty is remembered in the `tq_faculty` cookie and `User.lastFacultyId`. Login goes to its dashboard (via `/continue`), else to `/`. Old URLs (`/dashboard`) redirect to the same page in the cookie's faculty, else to `/`.
+- A session opened under another faculty's URL redirects to its own faculty. Faculty slugs can never take a top-level route (`RESERVED_SLUGS`).
+- Faculty colors (`--faculty`) are identity only (emblem, name under the logo, landing band, picker cards, thin top border); buttons and question-type colors never change.
+
 ---
 
 ## 🛠️ Tech Stack

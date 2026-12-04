@@ -12,7 +12,7 @@ import { AdminError } from "@/lib/admin/action-result";
 import { prisma } from "@/lib/prisma";
 import { getAccessibleFacultyYearIds } from "@/server/access";
 import * as structure from "@/server/admin/structure";
-import { loadDefaultFaculty } from "@/server/faculties";
+import { loadAdminFaculty } from "@/server/faculties";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -102,7 +102,7 @@ async function checkYears(adminId: string, facultyId: string) {
 async function main() {
   const admin = await prisma.user.findFirst({ where: { role: "ADMIN", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
   if (!admin) throw new Error("No seeded admin: run `npm run seed:demo` first");
-  const faculty = await loadDefaultFaculty();
+  const faculty = await loadAdminFaculty();
   const yearOrder = await prisma.studyYear.findMany({ select: { id: true, sortOrder: true } });
   try {
     await checkYears(admin.id, faculty.id);

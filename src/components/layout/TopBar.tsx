@@ -1,19 +1,29 @@
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { Logo } from "@/components/layout/Logo";
+import { FacultyLogo } from "@/components/faculty/FacultyLogo";
+import { FacultySwitcher } from "@/components/faculty/FacultySwitcher";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { UserMenu } from "@/components/layout/UserMenu";
 import { ViewSwitcher } from "@/components/layout/ViewSwitcher";
 import { YearSwitcher } from "@/components/layout/YearSwitcher";
 import type { ViewSwitch } from "@/lib/view";
+import type { FacultyRef } from "@/types/faculty";
 
-/** `viewSwitch` is only given for staff: students never receive the switcher. */
-export function TopBar({ viewSwitch }: { viewSwitch?: ViewSwitch }) {
+interface TopBarProps {
+  /** Only given for staff: students never receive the view switcher. */
+  viewSwitch?: ViewSwitch;
+  /** Faculties the user can open: the faculty switcher shows with more than one. */
+  faculties: FacultyRef[];
+}
+
+export function TopBar({ viewSwitch, faculties }: TopBarProps) {
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-border/60 bg-background/75 px-3 backdrop-blur-xl md:px-6">
       <SidebarTrigger className="text-muted-foreground hover:text-foreground" />
-      <Logo />
+      {/* With a faculty switcher, its emblem names the faculty on phones: keeps the bar within 375px */}
+      <FacultyLogo facultyFromSm={faculties.length > 1} />
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
         {viewSwitch && <ViewSwitcher {...viewSwitch} />}
+        {faculties.length > 1 && <FacultySwitcher faculties={faculties} />}
         <YearSwitcher />
         <ThemeToggle />
         <UserMenu viewSwitch={viewSwitch} />

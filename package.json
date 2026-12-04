@@ -9,6 +9,7 @@
     "lint": "eslint",
     "postinstall": "prisma generate",
     "seed:demo": "tsx prisma/seed-demo.ts",
+    "seed:mini": "tsx prisma/seed-mini.ts",
     "seed:check": "tsx script/check-seed.ts",
     "dashboard:check": "tsx --conditions=react-server script/check-dashboard.ts",
     "sessions:check": "tsx --conditions=react-server script/check-sessions.ts",

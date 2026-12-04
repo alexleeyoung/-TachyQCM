@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { reportQuestionAction, saveNoteAction, setFavoriteAction, setFlagAction } from "@/actions/player";
+import { useFacultyPath } from "@/components/faculty/FacultyProvider";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PlayerSkeletonCard } from "@/components/sessions/player/PlayerSkeleton";
@@ -39,6 +40,7 @@ function primaryFor(state: PlayerState, q: PlayerQuestion | undefined, busy: boo
 
 export function SessionPlayer({ data }: { data: PlayerData }) {
   const router = useRouter();
+  const path = useFacultyPath();
   const player = usePlayer(data);
   const { state, dispatch, busy } = player;
   const { size: textSize, increase, decrease } = useTextSize();
@@ -283,7 +285,7 @@ export function SessionPlayer({ data }: { data: PlayerData }) {
         onOpenChange={(open) => setDialog(open ? "quit" : null)}
         onConfirm={async () => {
           await player.saveCurrent();
-          router.push(`/dashboard?year=${session.year.slug}`);
+          router.push(`${path("/dashboard")}?year=${session.year.slug}`);
         }}
       />
       {q && dialog === "note" && <NoteDialog open initial={q.note ?? ""} saving={saving} onOpenChange={(open) => !open && close()} onSave={saveNote} />}

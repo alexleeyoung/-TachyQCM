@@ -6,7 +6,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { signIn, signOut } from "@/lib/auth";
-import { AFTER_REGISTER_REDIRECT, safeCallbackUrl } from "@/lib/auth/routes";
+import { afterRegisterPath, safeCallbackUrl } from "@/lib/auth/routes";
+import { isValidFacultySlug } from "@/lib/faculty/slug";
 import {
   fieldErrorsOf,
   forgotPasswordSchema,
@@ -24,6 +25,7 @@ import {
 } from "@/server/account";
 import { getSessionUser, requireUser } from "@/server/auth";
 import { removeDevice, removeDeviceById } from "@/server/devices";
+import { getFacultyBySlug } from "@/server/faculties";
 import { clientIp, rateLimit } from "@/server/rate-limit";
 
 export interface FormState {
@@ -117,7 +119,11 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
   }
 
   try {
-    await signIn("credentials", { email, password, deviceId, redirectTo: AFTER_REGISTER_REDIRECT });
+    // From a faculty landing page: that faculty's subscription page (unknown slugs → the picker)
+    const slug = text(formData, "faculty");
+    const faculty = isValidFacultySlug(slug) ? await getFacultyBySlug(slug) : null;
+    const redirectTo = afterRegisterPath(faculty?.isActive ? faculty.slug : null);
+    await signIn("credentials", { email, password, deviceId, redirectTo });
   } catch (error) {
     return { error: loginErrorMessage(error), values };
   }

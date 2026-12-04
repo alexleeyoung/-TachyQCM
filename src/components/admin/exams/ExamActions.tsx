@@ -24,13 +24,15 @@ import { plural } from "@/lib/format";
 import type { AdminExamRow, ExamFormOptions } from "@/types/admin-exams";
 
 interface ExamActionsProps {
+  /** Faculty of the exam: the student catalog link goes to its space. */
+  facultySlug: string;
   exam: AdminExamRow;
   options: ExamFormOptions;
   sessionsCount: number;
 }
 
 /** Exam page header: publish the drafts, student preview, edit, ⋮ (student catalog, delete). */
-export function ExamActions({ exam, options, sessionsCount }: ExamActionsProps) {
+export function ExamActions({ exam, options, sessionsCount, facultySlug }: ExamActionsProps) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -76,7 +78,7 @@ export function ExamActions({ exam, options, sessionsCount }: ExamActionsProps) 
         <DropdownMenuContent align="end" className="w-64">
           {exam.published > 0 ? (
             <DropdownMenuItem asChild>
-              <Link href={studentCatalogHref(exam)}>
+              <Link href={studentCatalogHref(exam, facultySlug)}>
                 <GraduationCap /> Voir dans le catalogue étudiant
               </Link>
             </DropdownMenuItem>

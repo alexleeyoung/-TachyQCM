@@ -266,7 +266,7 @@ export function excerpt(text: string, max = 120): string {
   return flat.length <= max ? flat : `${flat.slice(0, max - 1).trimEnd()}…`;
 }
 
-/** Student catalog with this exam already in the tray. */
-export function studentCatalogHref(exam: Pick<AdminExamRow, "id" | "studyYearSlug">): string {
-  return `/sessions/new/exam?year=${encodeURIComponent(exam.studyYearSlug)}&exams=${encodeURIComponent(exam.id)}`;
+/** Student catalog of the exam's faculty with this exam already in the tray. */
+export function studentCatalogHref(exam: Pick<AdminExamRow, "id" | "studyYearSlug">, facultySlug: string): string {
+  return `/${facultySlug}/sessions/new/exam?year=${encodeURIComponent(exam.studyYearSlug)}&exams=${encodeURIComponent(exam.id)}`;
 }

@@ -9,6 +9,8 @@ const session = vi.hoisted(() => ({ current: null as null | { user: { id: string
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current) }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+// getSessionUser marks the render as per-request; there is no request in tests
+vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
     throw new Error(`REDIRECT:${url}`);
@@ -45,20 +47,24 @@ describe("staff routes", () => {
   it("keeps /admin for admins: sub admins go to their workspace, students to the dashboard", () => {
     expect(staffAreaRedirect("/admin/payments", "ADMIN")).toBeNull();
     expect(staffAreaRedirect("/admin", "SUB_ADMIN")).toBe("/redaction");
-    expect(staffAreaRedirect("/admin/users", "USER")).toBe("/dashboard");
+    expect(staffAreaRedirect("/admin/users", "USER")).toBe("/continue");
+    expect(staffAreaRedirect("/admin/users", "USER", "oran")).toBe("/oran/dashboard");
   });
 
   it("opens /redaction to staff only", () => {
     expect(staffAreaRedirect("/redaction", "ADMIN")).toBeNull();
     expect(staffAreaRedirect("/redaction", "SUB_ADMIN")).toBeNull();
-    expect(staffAreaRedirect("/redaction", "USER")).toBe("/dashboard");
-    expect(staffAreaRedirect("/dashboard", "USER")).toBeNull();
+    expect(staffAreaRedirect("/redaction", "USER", "alger")).toBe("/alger/dashboard");
+    expect(staffAreaRedirect("/alger/dashboard", "USER")).toBeNull();
   });
 
-  it("sends each role home", () => {
+  it("sends each role home: students to their last faculty (R2), else /continue", () => {
     expect(homeFor("ADMIN")).toBe("/admin");
+    expect(homeFor("ADMIN", "oran")).toBe("/admin");
     expect(homeFor("SUB_ADMIN")).toBe("/redaction");
-    expect(homeFor("USER")).toBe("/dashboard");
+    expect(homeFor("USER", "oran")).toBe("/oran/dashboard");
+    expect(homeFor("USER")).toBe("/continue");
+    expect(homeFor("USER", "admin")).toBe("/continue");
   });
 });
 
@@ -83,7 +89,7 @@ describe("requirePermission", () => {
 
   it("sends a student to the dashboard", async () => {
     signInAs("USER");
-    await expect(requirePermission("editor.access")).rejects.toThrow("REDIRECT:/dashboard");
+    await expect(requirePermission("editor.access")).rejects.toThrow("REDIRECT:/continue");
   });
 });
 
@@ -95,25 +101,28 @@ describe("views", () => {
   });
 
   it("knows which view a path belongs to", () => {
-    expect(viewOfPath("/dashboard?year=3a")).toBe("student");
-    expect(viewOfPath("/sessions/abc?q=3")).toBe("student");
+    expect(viewOfPath("/alger/dashboard?year=3a")).toBe("student");
+    expect(viewOfPath("/oran/sessions/abc?q=3")).toBe("student");
+    expect(viewOfPath("/alger")).toBeNull();
     expect(viewOfPath("/admin/payments")).toBe("admin");
     expect(viewOfPath("/redaction")).toBe("editor");
     expect(viewOfPath("/login")).toBeNull();
   });
 
   it("returns to the remembered page only when it belongs to that view", () => {
-    expect(lastPathFor("student", "/sessions/new/exam?year=3a")).toBe("/sessions/new/exam?year=3a");
+    expect(lastPathFor("student", "/alger/sessions/new/exam?year=3a")).toBe("/alger/sessions/new/exam?year=3a");
+    // Old URLs from before faculty spaces aren't student pages anymore
+    expect(lastPathFor("student", "/sessions/new/exam")).toBe("/continue");
     expect(lastPathFor("admin", "/admin/payments")).toBe("/admin/payments");
     expect(lastPathFor("admin", "/redaction")).toBe("/admin");
-    expect(lastPathFor("student", "/admin")).toBe("/dashboard");
+    expect(lastPathFor("student", "/admin")).toBe("/continue");
     expect(lastPathFor("editor", undefined)).toBe("/redaction");
   });
 
   it("refuses other origins and auth pages", () => {
-    expect(lastPathFor("student", "https://evil.example/dashboard")).toBe("/dashboard");
-    expect(lastPathFor("student", "//evil.example/dashboard")).toBe("/dashboard");
-    expect(lastPathFor("student", "/login")).toBe("/dashboard");
+    expect(lastPathFor("student", "https://evil.example/alger/dashboard")).toBe("/continue");
+    expect(lastPathFor("student", "//evil.example/alger/dashboard")).toBe("/continue");
+    expect(lastPathFor("student", "/login")).toBe("/continue");
   });
 
   it("round-trips the remembered path through the cookie", () => {

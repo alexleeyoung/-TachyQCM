@@ -12,7 +12,8 @@ export type RateLimitBucket =
   | "payment-proof"
   | "create-session"
   | "player"
-  | "report";
+  | "report"
+  | "faculty-interest";
 
 type Window = Parameters<typeof Ratelimit.slidingWindow>[1];
 
@@ -23,6 +24,8 @@ const LIMITS: Partial<Record<RateLimitBucket, { limit: number; window: Window }>
   // Every player write (answers, drafts, flags, position…): stops scripts, never a real student
   player: { limit: 1200, window: "1 h" },
   report: { limit: 10, window: "1 h" },
+  // "Me prévenir" on the faculty picker, per IP
+  "faculty-interest": { limit: 5, window: "1 h" },
 };
 
 const configured = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);

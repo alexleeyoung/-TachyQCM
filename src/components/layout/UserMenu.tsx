@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, Settings, Smartphone } from "lucide-react";
+import { LayoutGrid, LogOut, Settings, Smartphone } from "lucide-react";
 
 import { signOutAction } from "@/actions/auth";
 import { useShellData } from "@/components/layout/DashboardShellProvider";
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Role } from "@/lib/auth/devices";
 import { ROLE_LABELS, isStaff } from "@/lib/auth/roles";
+import { PICKER_PATH } from "@/lib/faculty/paths";
 import type { ViewSwitch } from "@/lib/view";
 
 function initials(name: string) {
@@ -58,10 +59,17 @@ export interface MenuUser {
 /** Student shell: the user comes from the shell data. */
 export function UserMenu({ viewSwitch }: { viewSwitch?: ViewSwitch }) {
   const { user } = useShellData();
-  return <UserMenuView user={user} viewSwitch={viewSwitch} />;
+  return <UserMenuView user={user} viewSwitch={viewSwitch} changeFaculty />;
 }
 
-export function UserMenuView({ user, viewSwitch }: { user: MenuUser; viewSwitch?: ViewSwitch }) {
+interface UserMenuViewProps {
+  user: MenuUser;
+  viewSwitch?: ViewSwitch;
+  /** Student shell: "Changer de faculté" → the picker. */
+  changeFaculty?: boolean;
+}
+
+export function UserMenuView({ user, viewSwitch, changeFaculty = false }: UserMenuViewProps) {
   const staff = isStaff(user.role);
   const target = viewSwitch ? switchTarget(viewSwitch) : null;
   const TargetIcon = target ? VIEW_META[target.view].icon : null;
@@ -89,6 +97,13 @@ export function UserMenuView({ user, viewSwitch }: { user: MenuUser; viewSwitch?
           <p className="truncate text-xs text-muted-foreground">{user.email}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {changeFaculty && (
+          <DropdownMenuItem asChild>
+            <Link href={PICKER_PATH}>
+              <LayoutGrid /> Changer de faculté
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem asChild>
           <Link href="/settings">
             <Settings /> Paramètres

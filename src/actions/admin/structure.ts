@@ -5,7 +5,7 @@ import { refresh, updateTag } from "next/cache";
 import { adminAction } from "@/actions/admin/action";
 import { moveSchema, setStudyYearActiveSchema, updateStudyYearSchema } from "@/lib/validations/admin/structure";
 import { moveStudyYear, setStudyYearActive, updateStudyYear } from "@/server/admin/structure";
-import { getDefaultFaculty } from "@/server/faculties";
+import { getAdminFaculty } from "@/server/faculties";
 import { STRUCTURE_CACHE_TAG } from "@/server/structure";
 
 /** Students see the change at once (sidebar, catalogs), and so does this admin page. */
@@ -17,13 +17,13 @@ function changed(): void {
 // Study years (TODO(faculty-4): the faculty comes from the admin URL) -----
 
 export const updateStudyYearAction = adminAction("structure.manage", updateStudyYearSchema, async (input, user) => {
-  const faculty = await getDefaultFaculty();
+  const faculty = await getAdminFaculty();
   await updateStudyYear(user.id, faculty.id, input.id, input.values, input.expected);
   changed();
 });
 
 export const setStudyYearActiveAction = adminAction("structure.manage", setStudyYearActiveSchema, async (input, user) => {
-  const faculty = await getDefaultFaculty();
+  const faculty = await getAdminFaculty();
   await setStudyYearActive(user.id, faculty.id, input.id, input.isActive);
   changed();
 });

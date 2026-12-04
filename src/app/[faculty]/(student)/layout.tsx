@@ -1,0 +1,76 @@
+import { Suspense, type ReactNode } from "react";
+import { cookies } from "next/headers";
+import type { Metadata } from "next";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { AppSidebar } from "@/components/layout/AppSidebar";
+import { BottomNav } from "@/components/layout/BottomNav";
+import { DashboardShellProvider } from "@/components/layout/DashboardShellProvider";
+import { ShellSkeleton } from "@/components/layout/ShellSkeleton";
+import { PendingContent, PendingProvider } from "@/components/shared/PendingProvider";
+import { RememberFaculty } from "@/components/faculty/FacultyColor";
+import { TopBar } from "@/components/layout/TopBar";
+import { facultyPath } from "@/lib/faculty/paths";
+import { requireUser } from "@/server/auth";
+import { getShellData } from "@/server/dashboard";
+import { getActiveFaculties, getUserFacultyIds, resolveFaculty } from "@/server/faculties";
+import { LAST_PATH_COOKIE, decodeLastPath, lastPathFor, workAreaFor, type ViewSwitch } from "@/lib/view";
+import type { FacultyRef } from "@/types/faculty";
+
+const SIDEBAR_COOKIE = "sidebar_state";
+
+// Student pages are private: never indexed (the public faculty page is /[faculty])
+export const metadata: Metadata = { robots: { index: false, follow: false } };
+
+export default function StudentLayout({ children, params }: LayoutProps<"/[faculty]">) {
+  return (
+    <Suspense fallback={<ShellSkeleton />}>
+      <StudentShell params={params}>{children}</StudentShell>
+    </Suspense>
+  );
+}
+
+/** Faculties the user can open, for the faculty switcher (shown only with more than one). */
+async function switcherFaculties(userId: string, role: Parameters<typeof getUserFacultyIds>[1]): Promise<FacultyRef[]> {
+  const [ids, active] = await Promise.all([getUserFacultyIds(userId, role), getActiveFaculties()]);
+  return active
+    .filter((f) => ids.includes(f.id))
+    .map(({ id, slug, name, fullName, code, color, emblemKey }) => ({ id, slug, name, fullName, code, color, emblemKey }));
+}
+
+// Reads the remembered collapsed/expanded state written by the shadcn sidebar and
+// the session in parallel (both read cookies: per request), then the user's shell data.
+async function StudentShell({ children, params }: { children: ReactNode; params: LayoutProps<"/[faculty]">["params"] }) {
+  const [cookieStore, user, { faculty: slug }] = await Promise.all([cookies(), requireUser(), params]);
+  const defaultOpen = cookieStore.get(SIDEBAR_COOKIE)?.value !== "false";
+  const faculty = await resolveFaculty(slug);
+  const [shell, faculties] = await Promise.all([getShellData(user.id, faculty.id), switcherFaculties(user.id, user.role)]);
+  const work = workAreaFor(user.role);
+  const viewSwitch: ViewSwitch | undefined = work
+    ? {
+        current: "student",
+        work,
+        studentHref: facultyPath(faculty.slug, "/dashboard"),
+        workHref: lastPathFor(work, decodeLastPath(cookieStore.get(LAST_PATH_COOKIE.work)?.value)),
+        badge: shell.user.staffBadge,
+      }
+    : undefined;
+
+  return (
+    <DashboardShellProvider data={shell}>
+      <RememberFaculty slug={faculty.slug} />
+      <PendingProvider>
+        <SidebarProvider defaultOpen={defaultOpen}>
+          <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-0.5 bg-faculty" />
+          <AppSidebar />
+          <SidebarInset>
+            <TopBar viewSwitch={viewSwitch} faculties={faculties} />
+            <PendingContent className="flex-1 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 md:pb-10">
+              {children}
+            </PendingContent>
+            <BottomNav />
+          </SidebarInset>
+        </SidebarProvider>
+      </PendingProvider>
+    </DashboardShellProvider>
+  );
+}

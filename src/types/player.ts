@@ -89,5 +89,7 @@ export interface PlayerData {
 
 export type PlayerLoad =
   | { status: "not-found" }
+  /** The URL faculty isn't the session's: the page redirects to the right URL. */
+  | { status: "moved"; facultySlug: string }
   | { status: "locked"; name: string; year: { name: string; slug: string } }
   | { status: "ok"; data: PlayerData };

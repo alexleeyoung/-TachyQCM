@@ -8,6 +8,7 @@ import { auth } from "@/lib/auth";
 import type { Role } from "@/lib/auth/devices";
 import { hasRole } from "@/lib/auth/roles";
 import { homeFor } from "@/lib/auth/routes";
+import { CONTINUE_PATH } from "@/lib/faculty/paths";
 import { can, type Permission } from "@/lib/permissions";
 
 export interface SessionUser {
@@ -45,6 +46,6 @@ export async function requirePermission(permission: Permission): Promise<Session
 /** The signed-in user with one of these roles; other users are sent to the dashboard. */
 export async function requireRole(...roles: Role[]): Promise<SessionUser> {
   const user = await requireUser();
-  if (!hasRole(user.role, roles)) redirect("/dashboard");
+  if (!hasRole(user.role, roles)) redirect(CONTINUE_PATH);
   return user;
 }

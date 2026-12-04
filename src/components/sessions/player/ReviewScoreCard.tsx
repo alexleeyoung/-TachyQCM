@@ -1,5 +1,5 @@
 import { CircleCheck, CircleX, Clock, Hourglass, LayoutDashboard, ListX, Minus, Plus } from "lucide-react";
-import Link from "next/link";
+import { FacultyLink } from "@/components/faculty/FacultyLink";
 
 import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { Button } from "@/components/ui/button";
@@ -64,20 +64,20 @@ export function ReviewScoreCard({ entries, totalTimeSec, yearSlug, onReviewMista
           </Button>
         )}
         <Button asChild variant="outline">
-          <Link href={`/dashboard?year=${yearSlug}`}>
+          <FacultyLink href={`/dashboard?year=${yearSlug}`}>
             <LinkPendingIcon>
               <LayoutDashboard />
             </LinkPendingIcon>
             Tableau de bord
-          </Link>
+          </FacultyLink>
         </Button>
         <Button asChild>
-          <Link href={`/sessions/new/qcm?year=${yearSlug}`}>
+          <FacultyLink href={`/sessions/new/qcm?year=${yearSlug}`}>
             <LinkPendingIcon>
               <Plus />
             </LinkPendingIcon>
             Nouvelle session
-          </Link>
+          </FacultyLink>
         </Button>
       </div>
     </section>

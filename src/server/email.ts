@@ -2,6 +2,8 @@ import "server-only";
 
 import { Resend } from "resend";
 
+import { facultyPath } from "@/lib/faculty/paths";
+
 const apiKey = process.env.RESEND_API_KEY;
 const from = process.env.EMAIL_FROM || "TachyQCM <onboarding@resend.dev>";
 const resend = apiKey ? new Resend(apiKey) : null;
@@ -71,8 +73,8 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-export async function sendReceiptApprovedEmail(to: string, yearName: string, expiresAt: Date): Promise<void> {
-  const url = appUrl("/dashboard");
+export async function sendReceiptApprovedEmail(to: string, yearName: string, expiresAt: Date, facultySlug: string): Promise<void> {
+  const url = appUrl(facultyPath(facultySlug, "/dashboard"));
   await send(
     to,
     `${yearName} activée`,
@@ -84,8 +86,8 @@ export async function sendReceiptApprovedEmail(to: string, yearName: string, exp
   );
 }
 
-export async function sendReceiptRejectedEmail(to: string, yearName: string, reason: string): Promise<void> {
-  const url = appUrl("/subscription");
+export async function sendReceiptRejectedEmail(to: string, yearName: string, reason: string, facultySlug: string): Promise<void> {
+  const url = appUrl(facultyPath(facultySlug, "/subscription"));
   await send(
     to,
     "Ton reçu n'a pas pu être validé",

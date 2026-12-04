@@ -37,7 +37,8 @@ export function SidebarNav() {
                 />
               );
             }
-            const active = isActivePath(pathname, item.href);
+            const href = withYear(item.href);
+            const active = isActivePath(pathname, href.split("?")[0]);
             return (
               <SidebarMenuItem key={item.href}>
                 <SidebarMenuButton
@@ -47,7 +48,7 @@ export function SidebarNav() {
                   className="h-10 rounded-xl px-3 text-sidebar-foreground/80 transition-colors duration-150 data-active:font-semibold"
                 >
                   <Link
-                    href={withYear(item.href)}
+                    href={href}
                     aria-current={active ? "page" : undefined}
                     onClick={() => setOpenMobile(false)}
                   >

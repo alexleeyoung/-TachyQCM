@@ -3,13 +3,13 @@
 import type { Role } from "@/lib/auth/devices";
 import {
   ADMIN_HOME,
-  DEFAULT_REDIRECT,
   EDITOR_HOME,
   isAdminRoute,
   isEditorRoute,
   isStudentRoute,
   safeCallbackUrl,
 } from "@/lib/auth/routes";
+import { CONTINUE_PATH } from "@/lib/faculty/paths";
 import { can } from "@/lib/permissions";
 
 export type View = "student" | "admin" | "editor";
@@ -17,7 +17,8 @@ export type View = "student" | "admin" | "editor";
 export type WorkView = Exclude<View, "student">;
 
 export const VIEW_HOME: Record<View, string> = {
-  student: DEFAULT_REDIRECT,
+  // Resolved on the server: the last faculty's dashboard, else the picker
+  student: CONTINUE_PATH,
   admin: ADMIN_HOME,
   editor: EDITOR_HOME,
 };
@@ -41,7 +42,7 @@ export function viewOfPath(path: string): View | null {
   return null;
 }
 
-/** The remembered path if it is a same-origin page of that view, else the view's home. */
+/** The remembered path if it is a same-origin page of that view (faculty paths for students), else the view's home. */
 export function lastPathFor(view: View, remembered: string | undefined): string {
   const path = safeCallbackUrl(remembered, VIEW_HOME[view]);
   return viewOfPath(path) === view ? path : VIEW_HOME[view];

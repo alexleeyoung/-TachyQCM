@@ -1,7 +1,7 @@
 "use client";
 
 import { BarChart3, EllipsisVertical, Play, RotateCcw } from "lucide-react";
-import Link from "next/link";
+import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
@@ -48,12 +48,12 @@ export function ExamCardActions({ yearId, examId, label, mine }: ExamCardActions
     <div className="flex shrink-0 items-center gap-1">
       {mine.openSessionId && (
         <Button asChild size="sm" variant="secondary" className="h-7 rounded-lg px-2.5 text-xs">
-          <Link href={`/sessions/${mine.openSessionId}`} aria-label={`Reprendre ${label}`}>
+          <FacultyLink href={`/sessions/${mine.openSessionId}`} aria-label={`Reprendre ${label}`}>
             <LinkPendingIcon>
               <Play />
             </LinkPendingIcon>
             Reprendre
-          </Link>
+          </FacultyLink>
         </Button>
       )}
       {(canRetry || resultsId) && (
@@ -72,10 +72,10 @@ export function ExamCardActions({ yearId, examId, label, mine }: ExamCardActions
             )}
             {resultsId && (
               <DropdownMenuItem asChild>
-                <Link href={`/sessions/${resultsId}`}>
+                <FacultyLink href={`/sessions/${resultsId}`}>
                   <BarChart3 aria-hidden="true" />
                   Voir mes résultats
-                </Link>
+                </FacultyLink>
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

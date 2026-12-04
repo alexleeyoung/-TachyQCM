@@ -34,7 +34,8 @@ const BUTTON_CLASS =
 
 export function SidebarNavSubmenu({ item, items, pathname, withYear }: SidebarNavSubmenuProps) {
   const { state, isMobile, setOpenMobile } = useSidebar();
-  const active = isActivePath(pathname, item.href);
+  const pathOf = (href: string) => withYear(href).split("?")[0];
+  const active = isActivePath(pathname, pathOf(item.href));
 
   // Collapsed to icons: a sub-list would be hidden, so open a menu beside the icon.
   if (state === "collapsed" && !isMobile) {
@@ -78,7 +79,7 @@ export function SidebarNavSubmenu({ item, items, pathname, withYear }: SidebarNa
         <CollapsibleContent>
           <SidebarMenuSub>
             {items.map((child) => {
-              const childActive = isActivePath(pathname, child.href);
+              const childActive = isActivePath(pathname, pathOf(child.href));
               return (
                 <SidebarMenuSubItem key={child.href}>
                   <SidebarMenuSubButton asChild isActive={childActive} className="h-9 rounded-lg">

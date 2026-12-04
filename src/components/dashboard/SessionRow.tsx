@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { FileText, ListChecks, Lock, Play, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -82,18 +82,18 @@ export function SessionRow({ session, now }: SessionRowProps) {
       </div>
       {isLocked ? (
         <Button variant="outline" size="sm" asChild className="ml-13 self-start rounded-xl sm:ml-0 sm:self-auto">
-          <Link href="/subscription">
+          <FacultyLink href="/subscription">
             <LinkPendingLabel>Renouveler</LinkPendingLabel>
-          </Link>
+          </FacultyLink>
         </Button>
       ) : (
         <Button size="sm" asChild className="ml-13 self-start rounded-xl sm:ml-0 sm:self-auto">
-          <Link href={`/sessions/${id}`}>
+          <FacultyLink href={`/sessions/${id}`}>
             <LinkPendingIcon>
               <Play />
             </LinkPendingIcon>{" "}
             Reprendre
-          </Link>
+          </FacultyLink>
         </Button>
       )}
     </li>

@@ -14,7 +14,7 @@ import { EXAM_TABLE } from "@/lib/admin/exams";
 import { tableStateFromParams } from "@/lib/admin/table-url";
 import { prisma } from "@/lib/prisma";
 import * as exams from "@/server/admin/exams";
-import { loadDefaultFaculty } from "@/server/faculties";
+import { loadAdminFaculty } from "@/server/faculties";
 import { loadYearExams } from "@/server/structure";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
@@ -157,7 +157,7 @@ async function cleanup(adminId: string) {
 async function main() {
   const admin = await prisma.user.findFirst({ where: { role: "ADMIN", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
   if (!admin) throw new Error("No seeded admin: run `npm run seed:demo` first");
-  const faculty = await loadDefaultFaculty();
+  const faculty = await loadAdminFaculty();
   const year = await prisma.facultyYear.findFirstOrThrow({ where: { facultyId: faculty.id, studyYear: { slug: "3a" } }, select: { id: true } });
   await cleanup(admin.id); // leftovers of a crashed run
   try {

@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useFacultyPath } from "@/components/faculty/FacultyProvider";
 import { useShellData } from "@/components/layout/DashboardShellProvider";
 import { findYearSubscription, resolveYear } from "@/lib/years";
 
@@ -11,6 +12,7 @@ export function useSelectedYear() {
   const pathname = usePathname();
   const router = useRouter();
   const { years, subscriptions } = useShellData();
+  const path = useFacultyPath();
 
   const year = resolveYear(years, searchParams.get("year"));
   const subscription = year ? findYearSubscription(subscriptions, year.id) : undefined;
@@ -22,8 +24,9 @@ export function useSelectedYear() {
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   }
 
+  /** A student page of the current faculty (`/dashboard` → `/alger/dashboard`), keeping the selected year. */
   function withYear(href: string) {
-    return year ? `${href}?year=${year.slug}` : href;
+    return year ? `${path(href)}?year=${year.slug}` : path(href);
   }
 
   return { activeYears: years, year, subscription, daysLeft, setYear, withYear };

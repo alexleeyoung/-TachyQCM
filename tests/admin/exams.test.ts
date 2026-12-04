@@ -64,8 +64,8 @@ describe("labels", () => {
     expect(excerpt("x".repeat(200), 10)).toBe(`${"x".repeat(9)}…`);
   });
 
-  it("links to the student catalog with the exam in the tray", () => {
-    expect(studentCatalogHref({ id: "e1", studyYearSlug: "3a" })).toBe("/sessions/new/exam?year=3a&exams=e1");
+  it("links to the student catalog of the exam's faculty with the exam in the tray", () => {
+    expect(studentCatalogHref({ id: "e1", studyYearSlug: "3a" }, "oran")).toBe("/oran/sessions/new/exam?year=3a&exams=e1");
   });
 });
 

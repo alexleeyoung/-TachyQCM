@@ -8,6 +8,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "forgot-password",
   "reset-password",
   "verify-email",
+  "continue",
   "admin",
   "redaction",
   "api",

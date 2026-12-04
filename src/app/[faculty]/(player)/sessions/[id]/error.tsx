@@ -1,7 +1,7 @@
 "use client"; // Error boundaries must be Client Components
 
 import { ArrowLeft, RotateCw, TriangleAlert } from "lucide-react";
-import Link from "next/link";
+import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -21,9 +21,9 @@ export default function PlayerError({ error, retry }: { error: unknown; retry: (
         <p className="text-sm text-muted-foreground">Tes réponses déjà enregistrées sont gardées. Vérifie ta connexion puis réessaie.</p>
         <div className="mt-1 flex gap-2">
           <Button asChild variant="outline">
-            <Link href="/dashboard">
+            <FacultyLink href="/dashboard">
               <ArrowLeft /> Tableau de bord
-            </Link>
+            </FacultyLink>
           </Button>
           {/* retry() re-fetches the segment's data, then re-renders it */}
           <Button onClick={() => retry()}>

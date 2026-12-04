@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { AuthCard, AuthFormSkeleton } from "@/components/auth/AuthCard";
 import { FormAlert } from "@/components/auth/FormAlert";
 import { buttonVariants } from "@/components/ui/button";
+import { CONTINUE_PATH } from "@/lib/faculty/paths";
 import { verifyEmailToken } from "@/server/account";
 
 export const metadata: Metadata = { title: "Confirmation de l'email · TachyQCM" };
@@ -27,7 +28,7 @@ async function VerifyContent({ searchParams }: { searchParams: PageProps<"/verif
     return (
       <>
         <FormAlert message="Ton email est confirmé. Tu peux maintenant activer ton abonnement." />
-        <Link href="/dashboard" className={buttonVariants({ className: "h-10 w-full" })}>
+        <Link href={CONTINUE_PATH} className={buttonVariants({ className: "h-10 w-full" })}>
           Aller au tableau de bord
         </Link>
       </>
@@ -42,7 +43,7 @@ async function VerifyContent({ searchParams }: { searchParams: PageProps<"/verif
             : "Ce lien n'est plus valable. Il a peut-être déjà été utilisé."
         }
       />
-      <Link href="/dashboard" className={buttonVariants({ variant: "outline", className: "h-10 w-full" })}>
+      <Link href={CONTINUE_PATH} className={buttonVariants({ variant: "outline", className: "h-10 w-full" })}>
         Aller au tableau de bord
       </Link>
     </>

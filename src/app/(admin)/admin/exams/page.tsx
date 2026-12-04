@@ -11,7 +11,7 @@ import { SOURCE_KINDS } from "@/lib/sessions/filters";
 import { first, oneOf, type Params } from "@/lib/sessions/url";
 import { getExamCoverage, getExamFormOptions, listExamsAdmin } from "@/server/admin/exams";
 import { requirePermission } from "@/server/auth";
-import { getDefaultFaculty } from "@/server/faculties";
+import { getAdminFaculty } from "@/server/faculties";
 
 export const metadata: Metadata = { title: "Examens" };
 
@@ -34,15 +34,15 @@ export default function ExamsPage({ searchParams }: PageProps<"/admin/exams">) {
 }
 
 async function ExamsSummary() {
-  // TODO(faculty-2): the faculty comes from the admin's faculty picker
-  const [, faculty] = await Promise.all([requirePermission("structure.manage"), getDefaultFaculty()]);
+  // TODO(faculty-4): the faculty comes from the admin's faculty picker
+  const [, faculty] = await Promise.all([requirePermission("structure.manage"), getAdminFaculty()]);
   const { totalAll, publishedAll } = await listExamsAdmin(faculty.id, tableStateFromParams({}, EXAM_TABLE));
   return `${plural(totalAll, "examen")} · ${publishedAll} question${publishedAll > 1 ? "s publiées" : " publiée"}`;
 }
 
 async function loadPage(searchParams: Promise<Params>) {
-  // TODO(faculty-2): the faculty comes from the admin's faculty picker
-  const [, faculty, params] = await Promise.all([requirePermission("structure.manage"), getDefaultFaculty(), searchParams]);
+  // TODO(faculty-4): the faculty comes from the admin's faculty picker
+  const [, faculty, params] = await Promise.all([requirePermission("structure.manage"), getAdminFaculty(), searchParams]);
   return { params, facultyId: faculty.id, options: await getExamFormOptions(faculty.id), now: Date.now() };
 }
 

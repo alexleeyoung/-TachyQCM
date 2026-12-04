@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 
@@ -16,12 +16,12 @@ interface NewSessionLinkProps {
 export function NewSessionLink({ href, label }: NewSessionLinkProps) {
   return (
     <Button asChild size="lg" className="w-full rounded-xl sm:w-fit sm:self-end">
-      <Link href={href}>
+      <FacultyLink href={href}>
         {label}{" "}
         <LinkPendingIcon>
           <ArrowRight />
         </LinkPendingIcon>
-      </Link>
+      </FacultyLink>
     </Button>
   );
 }

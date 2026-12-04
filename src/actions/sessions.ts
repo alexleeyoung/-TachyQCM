@@ -8,10 +8,18 @@ import {
   examMistakesSchema,
   questionFiltersSchema,
 } from "@/lib/validations/session";
+import { CONTINUE_PATH, facultyPath } from "@/lib/faculty/paths";
 import { requireUser } from "@/server/auth";
+import { getFacultySlugOfYear } from "@/server/faculties";
 import { rateLimit } from "@/server/rate-limit";
 import { createExamMistakesSession, createExamSession, createQcmSession, previewQcmSession } from "@/server/sessions";
 import type { ActionResult, PreviewResult } from "@/types/session";
+
+/** The new session in its faculty (the year was checked by the service). */
+async function sessionPath(yearId: string, sessionId: string): Promise<string> {
+  const slug = await getFacultySlugOfYear(yearId);
+  return slug ? facultyPath(slug, `/sessions/${sessionId}`) : CONTINUE_PATH;
+}
 
 const REFUSED = {
   year: "Cette année n'est pas accessible avec ton abonnement.",
@@ -55,7 +63,7 @@ export async function createQcmSessionAction(input: unknown): Promise<ActionResu
     return { success: false, error: "La création a échoué. Réessaie." };
   }
   // Outside try/catch: redirect() works by throwing
-  redirect(`/sessions/${sessionId}`);
+  redirect(await sessionPath(parsed.data.filters.yearId, sessionId));
 }
 
 const EXAM_REFUSED = {
@@ -83,7 +91,7 @@ export async function createExamSessionAction(input: unknown): Promise<ActionRes
     console.error("[create-exam-session] failed", error);
     return { success: false, error: "La création a échoué. Réessaie." };
   }
-  redirect(`/sessions/${sessionId}`);
+  redirect(await sessionPath(parsed.data.yearId, sessionId));
 }
 
 const MISTAKES_REFUSED = {
@@ -111,5 +119,5 @@ export async function createExamMistakesSessionAction(input: unknown): Promise<A
     console.error("[create-mistakes-session] failed", error);
     return { success: false, error: "La création a échoué. Réessaie." };
   }
-  redirect(`/sessions/${sessionId}`);
+  redirect(await sessionPath(parsed.data.yearId, sessionId));
 }

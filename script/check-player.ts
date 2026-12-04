@@ -17,6 +17,12 @@ import { reportQuestion, saveNote, setFavorite } from "@/server/question-extras"
 import { createQcmSession } from "@/server/sessions";
 import { loadYearModules } from "@/server/structure";
 
+// The player checks the URL faculty: open each session in its own faculty
+async function playerData(userId: string, sessionId: string, position: number | null) {
+  const s = await prisma.studySession.findUnique({ where: { id: sessionId }, select: { facultyYear: { select: { faculty: { select: { slug: true } } } } } });
+  return getPlayerData(userId, s?.facultyYear.faculty.slug ?? "alger", sessionId, position);
+}
+
 const DEMO_EMAIL = "demo@tachyqcm.test";
 let failures = 0;
 const createdSessions: string[] = [];
@@ -61,7 +67,7 @@ async function sessionRow(sessionId: string, questionId: string) {
 
 async function checkPractice(userId: string, sessionId: string) {
   console.log("Practice");
-  const load = await getPlayerData(userId, sessionId, null);
+  const load = await playerData(userId, sessionId, null);
   if (load.status !== "ok") throw new Error(`player data: ${load.status}`);
   const { data } = load;
   expect("opens at question 1 with a first block", data.startPosition === 1 && data.questions.length > 0);
@@ -155,7 +161,7 @@ async function checkPractice(userId: string, sessionId: string) {
   // Finish twice → once
   await finishSession(userId, sessionId);
   await finishSession(userId, sessionId);
-  const done = await getPlayerData(userId, sessionId, null);
+  const done = await playerData(userId, sessionId, null);
   expect("finished session opens in review mode with every correction", done.status === "ok" && done.data.session.completedAt !== null && done.data.questions.every((q) => q.correction !== null));
   const late = await submitAnswer(userId, { sessionId, questionId: second.questionId, selected: ["A"], eliminated: [], confidence: null, timeSpentSec: 1 });
   expect("no answer after the end", !late.ok && late.reason === "completed");
@@ -163,7 +169,7 @@ async function checkPractice(userId: string, sessionId: string) {
 
 async function checkExam(userId: string, sessionId: string) {
   console.log("Exam");
-  const load = await getPlayerData(userId, sessionId, null);
+  const load = await playerData(userId, sessionId, null);
   if (load.status !== "ok") throw new Error(`player data: ${load.status}`);
   expect("first opening sets the deadline", load.data.session.deadline !== null);
   const q = load.data.questions.find((x) => x.type !== "QROC");
@@ -177,7 +183,7 @@ async function checkExam(userId: string, sessionId: string) {
   const row = await sessionRow(sessionId, q.questionId);
   expect("exam answer can change before the end (P2)", row.isCorrect === true && row.timeSpentSec === 20);
 
-  const during = await getPlayerData(userId, sessionId, null);
+  const during = await playerData(userId, sessionId, null);
   expect(
     "no correction and no result during the exam",
     during.status === "ok" && during.data.questions.every((x) => x.correction === null) && during.data.map.every((e) => e.result === null),
@@ -199,12 +205,12 @@ async function checkExam(userId: string, sessionId: string) {
 async function checkRefusals(demoId: string, sessionId: string) {
   console.log("Refusals");
   const other = await prisma.user.findFirstOrThrow({ where: { email: { endsWith: "@tachyqcm.test" }, id: { not: demoId }, role: "USER" }, select: { id: true } });
-  expect("another student's session → not found", (await getPlayerData(other.id, sessionId, null)).status === "not-found");
+  expect("another student's session → not found", (await playerData(other.id, sessionId, null)).status === "not-found");
 
   const sessions = await prisma.studySession.findMany({ where: { user: { email: { endsWith: "@tachyqcm.test" }, role: "USER" } }, select: { id: true, userId: true, facultyYearId: true } });
   for (const s of sessions) {
     if (await canOpenFacultyYear(s.userId, s.facultyYearId)) continue;
-    expect("session of an expired year → locked", (await getPlayerData(s.userId, s.id, null)).status === "locked");
+    expect("session of an expired year → locked", (await playerData(s.userId, s.id, null)).status === "locked");
     return;
   }
   expect("found a locked session to test", false);

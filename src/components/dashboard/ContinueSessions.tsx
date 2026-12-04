@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { ArrowRight, BookOpen, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,12 +20,12 @@ export function ContinueSessions({ sessions, now }: ContinueSessionsProps) {
         <CardDescription>Là où tu t&apos;es arrêté</CardDescription>
         <CardAction>
           <Button variant="ghost" size="sm" asChild className="rounded-xl text-muted-foreground hover:text-foreground">
-            <Link href="/sessions">
+            <FacultyLink href="/sessions">
               Tout voir{" "}
               <LinkPendingIcon>
                 <ArrowRight />
               </LinkPendingIcon>
-            </Link>
+            </FacultyLink>
           </Button>
         </CardAction>
       </CardHeader>
@@ -55,12 +55,12 @@ function EmptySessions() {
         Crée ta première session pour commencer à t&apos;entraîner.
       </p>
       <Button asChild size="sm" className="mt-2 rounded-xl">
-        <Link href="/sessions/new/qcm">
+        <FacultyLink href="/sessions/new/qcm">
           <LinkPendingIcon>
             <Plus />
           </LinkPendingIcon>{" "}
           Créer ma première session
-        </Link>
+        </FacultyLink>
       </Button>
     </div>
   );

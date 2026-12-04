@@ -1,5 +1,5 @@
 import { ArrowLeft, SearchX } from "lucide-react";
-import Link from "next/link";
+import { FacultyLink } from "@/components/faculty/FacultyLink";
 
 import { Button } from "@/components/ui/button";
 
@@ -13,9 +13,9 @@ export default function SessionNotFound() {
         <h1 className="font-semibold">Session introuvable</h1>
         <p className="text-sm text-muted-foreground">Elle n&apos;existe pas ou ne t&apos;appartient pas.</p>
         <Button asChild variant="outline" className="mt-1">
-          <Link href="/dashboard">
+          <FacultyLink href="/dashboard">
             <ArrowLeft /> Tableau de bord
-          </Link>
+          </FacultyLink>
         </Button>
       </div>
     </div>

@@ -26,7 +26,9 @@ const SESSION_SELECT = {
   questionsCount: true,
   lastPosition: true,
   facultyYearId: true,
-  facultyYear: { select: { facultyId: true, studyYear: { select: { name: true, slug: true } } } },
+  facultyYear: {
+    select: { facultyId: true, faculty: { select: { slug: true } }, studyYear: { select: { name: true, slug: true } } },
+  },
 } satisfies Prisma.StudySessionSelect;
 
 export type OwnedSession = Prisma.StudySessionGetPayload<{ select: typeof SESSION_SELECT }>;
@@ -269,11 +271,22 @@ async function loadMap(sessionId: string): Promise<MapRow[]> {
   return prisma.sessionQuestion.findMany({ where: { sessionId }, orderBy: { position: "asc" }, select: MAP_SELECT });
 }
 
-/** Everything the player page needs: session, question map and the first block of questions. */
-export async function getPlayerData(userId: string, sessionId: string, requestedPosition: number | null): Promise<PlayerLoad> {
+/**
+ * Everything the player page needs: session, question map and the first block of questions.
+ * `facultySlug` is the URL faculty: a session belongs to one faculty, so another one gives
+ * "moved" (checked before anything is written, e.g. `startedAt`).
+ */
+export async function getPlayerData(
+  userId: string,
+  facultySlug: string,
+  sessionId: string,
+  requestedPosition: number | null,
+): Promise<PlayerLoad> {
   const owned = await loadOwnedSession(userId, sessionId);
   if (!owned) return { status: "not-found" };
   let { session } = owned;
+  const sessionFaculty = session.facultyYear.faculty.slug;
+  if (sessionFaculty !== facultySlug) return { status: "moved", facultySlug: sessionFaculty };
   if (owned.locked) return { status: "locked", name: session.name, year: sessionYear(session) };
 
   const now = new Date();

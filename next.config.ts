@@ -1,8 +1,15 @@
 import type { NextConfig } from "next";
 
+// Faculty emblems are served from the PUBLIC R2 bucket (next/image needs its host)
+const emblemHost = process.env.NEXT_PUBLIC_R2_PUBLIC_URL ? new URL(process.env.NEXT_PUBLIC_R2_PUBLIC_URL) : null;
+
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
+  images: {
+    remotePatterns: emblemHost
+      ? [{ protocol: emblemHost.protocol === "http:" ? "http" : "https", hostname: emblemHost.hostname }]
+      : [],
+  },
   partialPrefetching: true,
   experimental: {
     // Payment receipt photos go through a Server Action (4 MB max, checked on the server).

@@ -18,11 +18,12 @@ export function BottomNav() {
     >
       <ul className="grid grid-cols-4">
         {BOTTOM_NAV.map((item) => {
-          const active = isActivePath(pathname, item.href);
+          const href = item.global ? item.href : withYear(item.href);
+          const active = isActivePath(pathname, href.split("?")[0]);
           return (
             <li key={item.href}>
               <Link
-                href={withYear(item.href)}
+                href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted-foreground transition-colors duration-150 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",

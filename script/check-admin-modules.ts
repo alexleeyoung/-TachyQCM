@@ -15,7 +15,7 @@ import { mergeStats } from "@/lib/admin/courses";
 import { prisma } from "@/lib/prisma";
 import * as modules from "@/server/admin/modules";
 import { loadYearModules } from "@/server/structure";
-import { loadDefaultFaculty } from "@/server/faculties";
+import { loadAdminFaculty } from "@/server/faculties";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -196,7 +196,7 @@ async function cleanup(adminId: string) {
 async function main() {
   const admin = await prisma.user.findFirst({ where: { role: "ADMIN", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
   if (!admin) throw new Error("No seeded admin: run `npm run seed:demo` first");
-  facultyId = (await loadDefaultFaculty()).id;
+  facultyId = (await loadAdminFaculty()).id;
   const year = await prisma.facultyYear.findFirstOrThrow({ where: { facultyId, studyYear: { slug: "3a" } }, select: { id: true } });
   await cleanup(admin.id); // leftovers of a crashed run
   try {

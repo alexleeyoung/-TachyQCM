@@ -7,6 +7,8 @@ const session = vi.hoisted(() => ({ current: null as null | { user: { id: string
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current) }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+// getSessionUser marks the render as per-request; there is no request in tests
+vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
     throw new Error(`REDIRECT:${url}`);
@@ -28,12 +30,12 @@ describe("requireRole", () => {
 
   it("redirects a student away from admin-only actions", async () => {
     signInAs("USER");
-    await expect(requireRole("ADMIN", "SUB_ADMIN")).rejects.toThrow("REDIRECT:/dashboard");
+    await expect(requireRole("ADMIN", "SUB_ADMIN")).rejects.toThrow("REDIRECT:/continue");
   });
 
   it("refuses a sub admin on an admin-only action", async () => {
     signInAs("SUB_ADMIN");
-    await expect(requireRole("ADMIN")).rejects.toThrow("REDIRECT:/dashboard");
+    await expect(requireRole("ADMIN")).rejects.toThrow("REDIRECT:/continue");
   });
 
   it("returns the user when the role is allowed", async () => {
@@ -49,25 +51,26 @@ describe("requireRole", () => {
 
 describe("route rules", () => {
   it("protects the student area and the admin panel", () => {
-    expect(isProtectedRoute("/dashboard")).toBe(true);
+    expect(isProtectedRoute("/alger/dashboard")).toBe(true);
+    expect(isProtectedRoute("/oran/sessions/abc")).toBe(true);
     expect(isProtectedRoute("/settings/devices")).toBe(true);
     expect(isProtectedRoute("/admin/users")).toBe(true);
     expect(isAdminRoute("/admin")).toBe(true);
   });
 
-  it("leaves public pages open", () => {
-    for (const path of ["/", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/api/webhooks/chargily"]) {
-      expect(isProtectedRoute(path)).toBe(false);
+  it("leaves public pages open, faculty landing pages included", () => {
+    for (const path of ["/", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/api/webhooks/chargily", "/alger", "/oran/inconnu"]) {
+      expect(isProtectedRoute(path), path).toBe(false);
     }
-    expect(isProtectedRoute("/dashboards-fake")).toBe(false);
+    expect(isProtectedRoute("/alger/dashboards-fake")).toBe(false);
   });
 
-  it("only accepts same-origin callback paths", () => {
-    expect(safeCallbackUrl("/dashboard?year=3a")).toBe("/dashboard?year=3a");
-    expect(safeCallbackUrl("https://evil.example")).toBe("/dashboard");
-    expect(safeCallbackUrl("//evil.example")).toBe("/dashboard");
-    expect(safeCallbackUrl("/\\evil.example")).toBe("/dashboard");
-    expect(safeCallbackUrl("/login")).toBe("/dashboard");
-    expect(safeCallbackUrl(undefined)).toBe("/dashboard");
+  it("only accepts same-origin callback paths, faculty paths included", () => {
+    expect(safeCallbackUrl("/alger/dashboard?year=3a")).toBe("/alger/dashboard?year=3a");
+    expect(safeCallbackUrl("https://evil.example")).toBe("/continue");
+    expect(safeCallbackUrl("//evil.example")).toBe("/continue");
+    expect(safeCallbackUrl("/\\evil.example")).toBe("/continue");
+    expect(safeCallbackUrl("/login")).toBe("/continue");
+    expect(safeCallbackUrl(undefined)).toBe("/continue");
   });
 });

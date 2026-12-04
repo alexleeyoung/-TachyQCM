@@ -1,18 +1,38 @@
-# Current Feature
+# Current Feature: Faculty Spaces Part 2 – Routing, faculty picker and branding
 
-<!-- Feature name and a short description -->
+The faculty goes into every student URL (`/alger/dashboard`). `/` becomes the faculty picker, each faculty gets a public landing page, and the shell shows which faculty you are in. Spec: @context/features/faculty-space-2-spec.md (roadmap @context/features/faculty-space-roadmap.md). Needs part 1.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **Decisions R1–R4 confirmed at start: owner approved all recommended answers (2026-12-04)** ( `/` always shows the picker with "Continuer avec …" for logged-in students; login → last faculty's dashboard or `/`; old URLs redirect to the last faculty (`tq_faculty`) or `/`; account pages like `/settings/devices` stay global)
+- **Routes**: `src/app/page.tsx` picker; `[faculty]/layout.tsx` (resolve, 404 if unknown/inactive, staff may open inactive); `[faculty]/page.tsx` landing; student shell and pages moved to `[faculty]/(student)/…`; player moved to `[faculty]/(player)/sessions/[id]`; `(account)/settings/devices` global
+- Player redirects to the session's faculty URL when the URL faculty is wrong; other users' sessions still 404
+- `resolveFaculty(slug)` (cached, `notFound()`), `FacultyProvider` / `useFaculty()`, `facultyPath` / `useFacultyPath()`; every student link built through them (navigation, dashboard cards, session rows, Reprendre, Renouveler, Activer un code, S'entraîner, bottom nav, player back link, error / empty states)
+- `src/lib/auth/routes.ts`: `isStudentRoute` with faculty paths, `homeFor(role, lastFacultySlug)`, faculty-aware default / after-register redirects; `lastPathFor` accepts faculty paths
+- Check (script or Vitest over the source) fails on hard-coded student links like `href="/dashboard"`
+- Remember the faculty: client effect calls `rememberFacultyAction(slug)` when `tq_faculty` differs (sets cookie + `User.lastFacultyId`); login uses cookie, then `lastFacultyId`; register from a landing carries `?faculty=` → `/<slug>/subscription`
+- **Picker `/`**: "Choisis ta faculté", one card per active faculty (`FacultyEmblem`, name, full name, levels open, exam / question counts); faculties without open years show "Bientôt" + "Me prévenir" (`registerInterestAction`: Zod, honeypot, `faculty-interest` 5/h per IP, silent success on duplicate, "C'est noté ✓" remembered on device); logged-in: "Continuer avec …" and "Abonné" marks; search above 8 faculties; cached list (`faculties` tag) + personal block in `<Suspense>`; one column at 375px
+- **Landing `/[faculty]`**: tinted band with logo + faculty name + emblem + full name; offers with price "/ an", Résidanat unlock line, launch price struck through (`currentPrice`); numbers (modules, exams, questions, latest exam year); public per-level module list with exam counts and year ranges (never questions); buttons by login state; "Changer de faculté"; cached per faculty (`faculties` + `structure:<facultyId>`)
+- **SEO**: `generateMetadata` on `/` and `/[faculty]` (title, description, canonical, Open Graph); `sitemap.ts` (`/` + active faculties); `robots.ts` (allow `/` and landings, disallow `/admin`, `/redaction`, `/api`, `/settings`, student routes); student pages and player `robots: { index: false }`
+- **Faculty colors**: ~8 `--faculty-*` colors (light / dark, WCAG AA, `-foreground`) in `globals.css`; `data-faculty-color` on the shell wrapper → `--faculty`; `FacultyColor` copies it to `<html>`; used only for identity (emblem, name under logo, landing band, picker cards, thin shell top border); `--primary` and question-type colors unchanged
+- `FacultyEmblem` (`sm` / `md` / `lg`): R2 emblem image via `next/image` (host in `images.remotePatterns`, fixed size, French `alt`) or the 3-letter monogram chip
+- **Branding**: `Logo` gets `faculty` prop (name in small caps, faculty color) in student top bar, auth pages from a faculty, landing; titles "Tableau de bord · Alger · TachyQCM"; faculty switcher next to the year switcher only with > 1 faculty (keeps the same page, drops `?year=`, "Toutes les facultés…" → `/`); user menu "Changer de faculté"; year switcher lists only the current faculty's years
+- **Proxy**: faculty student routes need a session, `/` and `/[faculty]` public; R3 redirects from the cookie (no DB in the proxy); `callbackUrl` keeps the faculty path
+- **Vitest**: `facultyPath`, `isStudentRoute`, `homeFor`, R3 mapping, `safeCallbackUrl`, slug vs `RESERVED_SLUGS`, interest schema, sitemap entries (active only)
+- **Browser**: picker → Oran landing → login → `/oran/dashboard`; switch to Alger; old `/dashboard` bookmark; session with wrong faculty in URL; "Me prévenir" on Constantine twice; faculty colors light / dark; `/sitemap.xml`, `/robots.txt`, landing `<title>`; 375px
 
 ## Notes
 
-<!-- any extra notes-->
+- Read the Next 16 docs first: dynamic segments under Cache Components (`params` is a promise, whether `generateStaticParams` is needed, keeping `<Suspense>` boundaries), `generateMetadata`, `sitemap.ts`, `robots.ts`.
+- Static top-level routes (`/login`, `/admin`, `/redaction`, `/api`, …) win over `[faculty]`; `RESERVED_SLUGS` (part 1) prevents collisions.
+- `getDefaultFaculty()` (part 1, `TODO(faculty-2)`) is removed.
+- Faculty color is identity only, never meaning: buttons, focus rings and question-type colors stay the same across faculties.
+- Out of scope: filtering the data itself by faculty (part 3; services may still get the default year lists until then), admin routes (part 4).
+- Dev branch state from part 1: only study levels and faculties (demo seed run was stopped), so browser checks need the demo seed (dev branch only; never seed production).
 
 ## History
 

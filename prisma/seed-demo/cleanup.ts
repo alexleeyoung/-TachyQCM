@@ -1,12 +1,15 @@
 import type { PrismaClient } from "../../src/generated/prisma/client";
 import { STRUCTURE } from "../seed-data/structure";
+import type { SeedModule } from "../seed-data/types";
 import { DEMO_EMAIL_DOMAIN, SEED_BATCH_PREFIX, SEED_CHECKOUT_PREFIX } from "./context";
 
-async function findDemoIds(prisma: PrismaClient) {
+type ModuleKey = Pick<SeedModule, "faculty" | "year" | "name">;
+
+async function findDemoIds(prisma: PrismaClient, demoModules: ModuleKey[]) {
   const users = await prisma.user.findMany({ where: { email: { endsWith: DEMO_EMAIL_DOMAIN } }, select: { id: true } });
   const modules = await prisma.module.findMany({
     where: {
-      OR: STRUCTURE.map((m) => ({ name: m.name, facultyYear: { studyYear: { slug: m.year }, faculty: { slug: m.faculty ?? "alger" } } })),
+      OR: demoModules.map((m) => ({ name: m.name, facultyYear: { studyYear: { slug: m.year }, faculty: { slug: m.faculty ?? "alger" } } })),
     },
     select: { id: true },
   });
@@ -37,8 +40,8 @@ async function findBlockers(prisma: PrismaClient, ids: Awaited<ReturnType<typeof
 }
 
 /** Deletes the previous demo data (marked rows only), in reverse dependency order. */
-export async function cleanupDemoData(prisma: PrismaClient) {
-  const ids = await findDemoIds(prisma);
+export async function cleanupDemoData(prisma: PrismaClient, demoModules: ModuleKey[] = STRUCTURE) {
+  const ids = await findDemoIds(prisma, demoModules);
   const blockers = await findBlockers(prisma, ids);
   if (blockers.length > 0) {
     const list = blockers.map(([table, n]) => `${table} (${n})`).join(", ");

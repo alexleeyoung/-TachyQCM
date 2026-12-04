@@ -176,7 +176,10 @@ export async function getProofImageUrl(proofId: string): Promise<string | null> 
 async function studentContact(proofId: string) {
   return prisma.paymentProof.findUnique({
     where: { id: proofId },
-    select: { user: { select: { email: true } }, facultyYear: { select: { studyYear: { select: { name: true } } } } },
+    select: {
+      user: { select: { email: true } },
+      facultyYear: { select: { faculty: { select: { slug: true } }, studyYear: { select: { name: true } } } },
+    },
   });
 }
 
@@ -210,7 +213,7 @@ export async function approvePaymentProof(proofId: string, reviewerId: string): 
 
   const contact = await studentContact(proofId);
   if (contact?.user?.email && result.expiresAt) {
-    await sendReceiptApprovedEmail(contact.user.email, contact.facultyYear.studyYear.name, result.expiresAt).catch((e) =>
+    await sendReceiptApprovedEmail(contact.user.email, contact.facultyYear.studyYear.name, result.expiresAt, contact.facultyYear.faculty.slug).catch((e) =>
       console.error("[receipt] approval email failed", e),
     );
   }
@@ -239,7 +242,7 @@ export async function rejectPaymentProof(proofId: string, reviewerId: string, re
 
   const contact = await studentContact(proofId);
   if (contact?.user?.email) {
-    await sendReceiptRejectedEmail(contact.user.email, contact.facultyYear.studyYear.name, reason).catch((e) =>
+    await sendReceiptRejectedEmail(contact.user.email, contact.facultyYear.studyYear.name, reason, contact.facultyYear.faculty.slug).catch((e) =>
       console.error("[receipt] rejection email failed", e),
     );
   }

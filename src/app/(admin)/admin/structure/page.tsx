@@ -11,7 +11,7 @@ import { first, type Params } from "@/lib/sessions/url";
 import { getYearTree } from "@/server/admin/modules";
 import { listStudyYearsAdmin } from "@/server/admin/structure";
 import { requirePermission } from "@/server/auth";
-import { getDefaultFaculty } from "@/server/faculties";
+import { getAdminFaculty } from "@/server/faculties";
 
 export const metadata: Metadata = { title: "Structure" };
 
@@ -42,7 +42,7 @@ async function StructureContent({ searchParams }: { searchParams: Promise<Params
 
 async function TabContent({ tab, params }: { tab: StructureTab; params: Params }) {
   // TODO(faculty-4): the faculty comes from the admin URL (`/admin/[faculty]/…`)
-  const faculty = await getDefaultFaculty();
+  const faculty = await getAdminFaculty();
   if (tab === "modules") {
     const tree = await getYearTree(faculty.id, first(params.year));
     if (!tree) return <p className="text-sm text-muted-foreground">Aucune année d&apos;étude.</p>;

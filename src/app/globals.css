@@ -45,6 +45,8 @@
     --color-cas-clinique: var(--cas-clinique);
     --color-correct: var(--correct);
     --color-wrong: var(--wrong);
+    --color-faculty: var(--faculty);
+    --color-faculty-foreground: var(--faculty-foreground);
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -153,6 +155,19 @@
     --cas-clinique: #db2777;
     --correct: #047857;
     --wrong: #dc2626;
+
+    /* Faculty identity colors (decision I1): dark enough for AA as text on cards
+       and under white text in a chip. */
+    --faculty-red: #b91c1c;
+    --faculty-teal: #0f766e;
+    --faculty-violet: #6d28d9;
+    --faculty-amber: #b45309;
+    --faculty-blue: #1d4ed8;
+    --faculty-green: #15803d;
+    --faculty-pink: #be185d;
+    --faculty-slate: #475569;
+    --faculty-foreground: #ffffff;
+    --faculty: var(--faculty-slate);
 }
 
 /* Dark theme: deep warm charcoal, cards one step lighter, muted borders. */
@@ -197,7 +212,33 @@
     --cas-clinique: #f472b6;
     --correct: #34d399;
     --wrong: #f87171;
+
+    /* Light enough for AA as text on dark cards, with dark text in a chip. */
+    --faculty-red: #f87171;
+    --faculty-teal: #2dd4bf;
+    --faculty-violet: #a78bfa;
+    --faculty-amber: #fbbf24;
+    --faculty-blue: #60a5fa;
+    --faculty-green: #4ade80;
+    --faculty-pink: #f472b6;
+    --faculty-slate: #94a3b8;
+    --faculty-foreground: oklch(0.17 0.01 20);
+    --faculty: var(--faculty-slate);
 }
+
+/*
+ * The faculty color is identity only (emblem chip, name under the logo, landing band,
+ * picker cards, thin top border). --primary and the question-type colors never change.
+ * `data-faculty-color` is set on the faculty wrapper and on <html> (portals).
+ */
+[data-faculty-color="red"] { --faculty: var(--faculty-red); }
+[data-faculty-color="teal"] { --faculty: var(--faculty-teal); }
+[data-faculty-color="violet"] { --faculty: var(--faculty-violet); }
+[data-faculty-color="amber"] { --faculty: var(--faculty-amber); }
+[data-faculty-color="blue"] { --faculty: var(--faculty-blue); }
+[data-faculty-color="green"] { --faculty: var(--faculty-green); }
+[data-faculty-color="pink"] { --faculty: var(--faculty-pink); }
+[data-faculty-color="slate"] { --faculty: var(--faculty-slate); }
 
 /*
  * Staff work areas get their own accent, so staff always know which view they are in:

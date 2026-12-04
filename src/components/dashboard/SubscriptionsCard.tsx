@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { GraduationCap, KeyRound, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,12 +42,12 @@ export function SubscriptionsCard({ subscriptions }: { subscriptions: ActiveSubs
           </ul>
         )}
         <Button variant="outline" className="w-full rounded-xl" asChild>
-          <Link href="/subscription#code">
+          <FacultyLink href="/subscription#code">
             <LinkPendingIcon>
               <KeyRound />
             </LinkPendingIcon>{" "}
             Activer un code
-          </Link>
+          </FacultyLink>
         </Button>
       </CardContent>
     </Card>

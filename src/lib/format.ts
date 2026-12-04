@@ -36,6 +36,13 @@ export function formatPrice(dzd: number): string {
 }
 
 // "14/09/2027"
+const DAY_MONTH_FORMAT = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", timeZone: "Africa/Algiers" });
+
+/** "31 janvier" */
+export function formatDayMonth(iso: string): string {
+  return DAY_MONTH_FORMAT.format(new Date(iso));
+}
+
 export function formatDate(iso: string): string {
   return DATE_FORMAT.format(new Date(iso));
 }

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -60,9 +60,9 @@ function WeakCourseRow({ course, yearSlug }: { course: WeakCourse; yearSlug: str
         />
       </div>
       <Button variant="outline" size="sm" asChild className="rounded-xl">
-        <Link href={`/sessions/new/qcm?year=${yearSlug}&course=${course.courseId}`}>
+        <FacultyLink href={`/sessions/new/qcm?year=${yearSlug}&course=${course.courseId}`}>
           <LinkPendingLabel>S&apos;entraîner</LinkPendingLabel>
-        </Link>
+        </FacultyLink>
       </Button>
     </li>
   );

@@ -15,6 +15,7 @@ import {
   updateLastPositionAction,
   type PlayerResult,
 } from "@/actions/player";
+import { useFacultyPath } from "@/components/faculty/FacultyProvider";
 import { useQuestionTimer } from "@/components/sessions/player/use-question-timer";
 import { nextMissing } from "@/lib/sessions/map";
 import { canEdit, initPlayerState, playerReducer } from "@/lib/sessions/player-state";
@@ -32,6 +33,7 @@ const RELOAD_CODES = new Set(["completed", "time-up", "locked"]);
  */
 export function usePlayer(data: PlayerData) {
   const router = useRouter();
+  const path = useFacultyPath();
   const sessionId = data.session.id;
   const [state, dispatch] = useReducer(playerReducer, data, initPlayerState);
   const stateRef = useRef(state);
@@ -187,9 +189,9 @@ export function usePlayer(data: PlayerData) {
       return handleFailure(result);
     }
     toast.success(exam ? "Examen terminé : voici ta correction." : "Session terminée.");
-    router.replace(`/sessions/${sessionId}?q=1`);
+    router.replace(`${path(`/sessions/${sessionId}`)}?q=1`);
     router.refresh();
-  }, [sessionId, exam, router, saveExam, handleFailure]);
+  }, [sessionId, exam, router, path, saveExam, handleFailure]);
 
   const timeUp = useCallback(async () => {
     toast.info("Temps écoulé : l'examen est terminé.");

@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 
 import { isProtectedRoute, staffAreaRedirect } from "@/lib/auth/routes";
+import { FACULTY_COOKIE, legacyStudentRedirect } from "@/lib/faculty/paths";
 
 /**
  * Base Auth.js config, shared by the proxy and src/lib/auth.ts.
@@ -22,8 +23,13 @@ export const authConfig = {
   pages: { signIn: "/login", error: "/login" },
   callbacks: {
     // Proxy route protection. A convenience only: pages and actions check again on the server.
-    authorized({ auth, request: { nextUrl } }) {
+    authorized({ auth, request: { nextUrl, cookies } }) {
       const { pathname } = nextUrl;
+      // No database here: the last faculty comes from its cookie only
+      const lastFaculty = cookies.get(FACULTY_COOKIE)?.value;
+      // Decision R3: old bookmarks (/dashboard, /sessions/…) → same page in the last faculty, else the picker
+      const legacy = legacyStudentRedirect(pathname, nextUrl.search, lastFaculty);
+      if (legacy) return Response.redirect(new URL(legacy, nextUrl));
       if (!isProtectedRoute(pathname)) return true;
       if (!auth?.user) {
         // Relative callbackUrl (Auth.js's default is an absolute URL)
@@ -32,7 +38,7 @@ export const authConfig = {
         return Response.redirect(login);
       }
       // /admin is admin only (sub admins go to their workspace), /redaction is staff only
-      const redirectTo = staffAreaRedirect(pathname, auth.user.role);
+      const redirectTo = staffAreaRedirect(pathname, auth.user.role, lastFaculty);
       if (redirectTo) return Response.redirect(new URL(redirectTo, nextUrl));
       return true;
     },

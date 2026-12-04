@@ -10,7 +10,8 @@ import { SubmitButton } from "@/components/shared/SubmitButton";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 
-export function RegisterForm() {
+/** `faculty`: the faculty landing page the student came from (lands on its subscription page). */
+export function RegisterForm({ faculty }: { faculty?: string }) {
   const [state, action] = useActionState(registerAction, {});
   const termsError = state.fieldErrors?.acceptTerms?.[0];
 
@@ -18,6 +19,7 @@ export function RegisterForm() {
     <form action={action} className="grid gap-4" noValidate>
       <FormAlert error={state.error} />
       <DeviceIdField />
+      {faculty && <input type="hidden" name="faculty" value={faculty} />}
       <FormField
         name="name"
         label="Nom complet"

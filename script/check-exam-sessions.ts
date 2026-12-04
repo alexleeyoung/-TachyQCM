@@ -18,6 +18,12 @@ import { createExamMistakesSession, createExamSession, getExamProgress } from "@
 // `use cache` only works inside Next: load the catalog uncached here
 import { loadYearExams } from "@/server/structure";
 
+// The player checks the URL faculty: open each session in its own faculty
+async function playerData(userId: string, sessionId: string, position: number | null) {
+  const s = await prisma.studySession.findUnique({ where: { id: sessionId }, select: { facultyYear: { select: { faculty: { select: { slug: true } } } } } });
+  return getPlayerData(userId, s?.facultyYear.faculty.slug ?? "alger", sessionId, position);
+}
+
 const DEMO_EMAIL = "demo@tachyqcm.test";
 let failures = 0;
 const created: string[] = [];
@@ -231,7 +237,7 @@ async function main() {
     expect("exam-year range = the exam's year", s.examYearFrom === withCase.examYear && s.examYearTo === withCase.examYear);
     expect("generated name", s.name.length > 0 && s.name.includes(String(withCase.examYear)), s.name);
 
-    const load = await getPlayerData(demo.id, single.sessionId, null);
+    const load = await playerData(demo.id, single.sessionId, null);
     expect("the player opens it at question 1", load.status === "ok" && load.data.startPosition === 1 && load.data.questions.length > 0);
 
     const progress = await getExamProgress(demo.id, year3a.id);
