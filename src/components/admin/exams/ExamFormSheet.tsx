@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { createExamAction, findExamAction, updateExamAction } from "@/actions/admin/exams";
 import { FormSheet } from "@/components/admin/kit/FormSheet";
+import { useAdminFacultyPath, useFaculty } from "@/components/faculty/FacultyProvider";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -87,6 +88,8 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
   const bounds = examYearBounds(new Date());
   const dirty = (Object.keys(initial) as (keyof FormValues)[]).some((k) => values[k] !== initial[k]);
   const yearModules = options.modules.filter((m) => m.facultyYearId === values.facultyYearId);
+  const { slug: faculty } = useFaculty();
+  const adminPath = useAdminFacultyPath();
 
   // Live unique check once module, kind, year and period are all set
   const key = examKeySchema.safeParse(values);
@@ -95,14 +98,14 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
   useEffect(() => {
     if (!debouncedKey) return;
     let stale = false;
-    findExamAction({ ...JSON.parse(debouncedKey), exceptId: editing?.id }).then((result) => {
+    findExamAction({ ...JSON.parse(debouncedKey), exceptId: editing?.id, faculty }).then((result) => {
       if (stale || !result.success) return;
       setDuplicate(result.data.existingId ? { key: debouncedKey, id: result.data.existingId } : null);
     });
     return () => {
       stale = true;
     };
-  }, [debouncedKey, editing?.id]);
+  }, [debouncedKey, editing?.id, faculty]);
   const shownDuplicate = duplicate && duplicate.key === keyString ? duplicate.id : null;
 
   function set<K extends keyof FormValues>(field: K, value: FormValues[K]) {
@@ -121,8 +124,8 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
     setErrors({});
     startTransition(async () => {
       const result = editing
-        ? await updateExamAction({ id: editing.id, values: parsed.data, expected: expectedOf(editing) })
-        : await createExamAction(parsed.data);
+        ? await updateExamAction({ faculty, id: editing.id, values: parsed.data, expected: expectedOf(editing) })
+        : await createExamAction({ ...parsed.data, faculty });
       if (!result.success) {
         setErrors(result.fieldErrors ?? {});
         return void toast.error(result.error);
@@ -133,7 +136,7 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
       }
       toast.success(editing ? "Examen enregistré." : "Examen créé. Tu peux y ajouter ses questions.");
       close();
-      if (!editing) router.push(`/admin/exams/${result.data.id}`);
+      if (!editing) router.push(adminPath(`/exams/${result.data.id}`));
     });
   }
 
@@ -246,7 +249,7 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
           <CopyX className="text-amber-600" aria-hidden="true" />
           <AlertTitle>Cet examen existe déjà</AlertTitle>
           <AlertDescription>
-            <Link href={`/admin/exams/${shownDuplicate}`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+            <Link href={adminPath(`/exams/${shownDuplicate}`)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
               Ouvrir l&apos;examen existant <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>
           </AlertDescription>

@@ -9,6 +9,7 @@ import { SOURCE_KINDS, type SourceKind } from "@/lib/sessions/filters";
 import { prisma } from "@/lib/prisma";
 import type { ExamFields, ExamKey } from "@/lib/validations/admin/exams";
 import { writeAudit, writeAudits } from "@/server/audit";
+import { assertModuleIn, NOT_IN_FACULTY } from "@/server/admin/scope";
 import { CHANGED_MEANWHILE } from "@/server/admin/structure";
 import type {
   AdminExamPage,
@@ -25,8 +26,12 @@ import type {
 
 type Tx = Prisma.TransactionClient;
 
-const EXAM_GONE = "Cet examen n'existe plus.";
 const ORDER = [{ sortOrder: "asc" as const }, { name: "asc" as const }];
+
+/** Prisma filter: an exam of this faculty (every read and write is scoped to the admin URL's faculty). */
+function examInFaculty(facultyId: string) {
+  return { module: { facultyYear: { facultyId } } };
+}
 
 // ------------------------------------------------------------
 // Read
@@ -68,8 +73,9 @@ export async function listExamsAdmin(facultyId: string, state: ExamTableState): 
   return queryExams(await loadFacultyExamRows(facultyId), state);
 }
 
-export async function getExamRow(id: string): Promise<AdminExamRow | null> {
-  const [row] = await loadExamRows(Prisma.sql`WHERE e.id = ${id}`);
+/** One exam of this faculty (null when unknown or in another faculty). */
+export async function getExamRow(facultyId: string, id: string): Promise<AdminExamRow | null> {
+  const [row] = await loadExamRows(Prisma.sql`WHERE e.id = ${id} AND fy.faculty_id = ${facultyId}`);
   return row ?? null;
 }
 
@@ -141,11 +147,16 @@ async function firstModuleWithExams(options: ExamFormOptions) {
 // Create / edit / delete
 // ------------------------------------------------------------
 
-/** The exam with this module, kind, year and period, if any (except `exceptId`). */
-export async function findExamByKey(key: ExamKey, exceptId?: string, tx: Tx | typeof prisma = prisma): Promise<string | null> {
+/** The exam with this module, kind, year and period, if any (except `exceptId`). The module must be in this faculty. */
+export async function findExamByKey(
+  facultyId: string,
+  key: ExamKey,
+  exceptId?: string,
+  tx: Tx | typeof prisma = prisma,
+): Promise<string | null> {
   const { moduleId, kind, examYear, period } = key; // only the key, whatever the caller passes
   const found = await tx.exam.findUnique({
-    where: { moduleId_kind_examYear_period: { moduleId, kind, examYear, period } },
+    where: { moduleId_kind_examYear_period: { moduleId, kind, examYear, period }, module: { facultyYear: { facultyId } } },
     select: { id: true },
   });
   return found && found.id !== exceptId ? found.id : null;
@@ -158,10 +169,10 @@ export type SaveExamResult = { ok: true; id: string } | { ok: false; existingId:
  * admins save at once) answers like the live check, a deleted module
  * (foreign key) gets a readable message.
  */
-async function onDuplicate(error: unknown, key: ExamKey, exceptId?: string): Promise<SaveExamResult> {
+async function onDuplicate(error: unknown, facultyId: string, key: ExamKey, exceptId?: string): Promise<SaveExamResult> {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") {
-      const existingId = await findExamByKey(key, exceptId);
+      const existingId = await findExamByKey(facultyId, key, exceptId);
       if (existingId) return { ok: false, existingId };
     }
     if (error.code === "P2003") throw new AdminError("Le module n'existe plus. Recharge la page.");
@@ -176,16 +187,17 @@ function keyOf(values: ExamFields): ExamKey {
   return { moduleId: values.moduleId, kind: values.kind, examYear: values.examYear, period: values.period };
 }
 
-export async function createExam(actorId: string, values: ExamFields): Promise<SaveExamResult> {
+export async function createExam(actorId: string, facultyId: string, values: ExamFields): Promise<SaveExamResult> {
   try {
-    // Two statements: the unique key and the foreign keys do the checks (see onDuplicate)
+    // The module must be in this faculty; then the unique key and the foreign keys do the checks (see onDuplicate)
     return await prisma.$transaction(async (tx): Promise<SaveExamResult> => {
+      await assertModuleIn(tx, facultyId, values.moduleId);
       const created = await tx.exam.create({ data: values, select: { id: true } });
       await writeAudit(tx, { actorId, action: "CREATE", entityType: "exam", entityId: created.id, after: values });
       return { ok: true, id: created.id };
     }, TX);
   } catch (error) {
-    return onDuplicate(error, keyOf(values));
+    return onDuplicate(error, facultyId, keyOf(values));
   }
 }
 
@@ -194,15 +206,22 @@ export async function createExam(actorId: string, values: ExamFields): Promise<S
  * (its questions' courses belong to the module). Refused when the row no longer
  * has the values the form loaded.
  */
-export async function updateExam(actorId: string, id: string, values: ExamFields, expected: ExamFields): Promise<SaveExamResult> {
+export async function updateExam(
+  actorId: string,
+  facultyId: string,
+  id: string,
+  values: ExamFields,
+  expected: ExamFields,
+): Promise<SaveExamResult> {
   try {
     return await prisma.$transaction(async (tx): Promise<SaveExamResult> => {
-      const before = await tx.exam.findUnique({
-        where: { id },
+      const before = await tx.exam.findFirst({
+        where: { id, ...examInFaculty(facultyId) },
         select: { moduleId: true, kind: true, examYear: true, period: true, isFreeSample: true },
       });
-      if (!before) throw new AdminError(EXAM_GONE);
+      if (!before) throw new AdminError(NOT_IN_FACULTY);
       if (values.moduleId !== before.moduleId) {
+        await assertModuleIn(tx, facultyId, values.moduleId);
         const questions = await tx.question.count({ where: { examId: id } });
         const cases = await tx.clinicalCase.count({ where: { examId: id } });
         if (questions > 0 || cases > 0) throw new AdminError("Le module ne peut plus changer : l'examen a déjà des questions.");
@@ -213,7 +232,7 @@ export async function updateExam(actorId: string, id: string, values: ExamFields
       return { ok: true, id };
     }, TX);
   } catch (error) {
-    return onDuplicate(error, keyOf(values), id);
+    return onDuplicate(error, facultyId, keyOf(values), id);
   }
 }
 
@@ -226,13 +245,13 @@ export interface ExamUsage {
 export type DeleteExamResult = { ok: true } | ({ ok: false } & ExamUsage);
 
 /** Only an exam nothing points to: no question (soft-deleted ones included: they live in sessions), no case, no session. */
-export async function deleteExam(actorId: string, id: string): Promise<DeleteExamResult> {
+export async function deleteExam(actorId: string, facultyId: string, id: string): Promise<DeleteExamResult> {
   return prisma.$transaction(async (tx) => {
-    const exam = await tx.exam.findUnique({
-      where: { id },
+    const exam = await tx.exam.findFirst({
+      where: { id, ...examInFaculty(facultyId) },
       select: { moduleId: true, kind: true, examYear: true, period: true, isFreeSample: true },
     });
-    if (!exam) throw new AdminError(EXAM_GONE);
+    if (!exam) throw new AdminError(NOT_IN_FACULTY);
     // One at a time: an interactive transaction runs on a single connection
     const questions = await tx.question.count({ where: { examId: id } });
     const cases = await tx.clinicalCase.count({ where: { examId: id } });
@@ -247,13 +266,20 @@ export async function deleteExam(actorId: string, id: string): Promise<DeleteExa
 /**
  * Publishes every (non-deleted) draft of the exam, one `PUBLISH question` audit
  * row each, in one transaction. Refused when the number of drafts is no longer
- * the one the admin confirmed.
+ * the one the admin confirmed. The first publish also sets `Exam.publishedAt`
+ * (students' "Nouveau à …" banner); later publishes keep it.
  */
-export async function publishExamDrafts(actorId: string, id: string, expectedCount: number): Promise<{ published: number }> {
+export async function publishExamDrafts(
+  actorId: string,
+  facultyId: string,
+  id: string,
+  expectedCount: number,
+  now: Date = new Date(),
+): Promise<{ published: number }> {
   return prisma.$transaction(
     async (tx) => {
-      const exam = await tx.exam.findUnique({ where: { id }, select: { id: true } });
-      if (!exam) throw new AdminError(EXAM_GONE);
+      const exam = await tx.exam.findFirst({ where: { id, ...examInFaculty(facultyId) }, select: { id: true } });
+      if (!exam) throw new AdminError(NOT_IN_FACULTY);
       const drafts = await tx.question.findMany({ where: { examId: id, status: "DRAFT", deletedAt: null }, select: { id: true } });
       if (drafts.length !== expectedCount) throw new AdminError(CHANGED_MEANWHILE);
       const ids = drafts.map((q) => q.id);
@@ -262,6 +288,7 @@ export async function publishExamDrafts(actorId: string, id: string, expectedCou
         data: { status: "PUBLISHED", updatedById: actorId },
       });
       if (updated.count !== ids.length) throw new AdminError(CHANGED_MEANWHILE);
+      await tx.exam.updateMany({ where: { id, publishedAt: null }, data: { publishedAt: now } });
       await writeAudits(
         tx,
         ids.map((questionId) => ({
@@ -283,8 +310,8 @@ export async function publishExamDrafts(actorId: string, id: string, expectedCou
 // Exam page: outline and course coverage
 // ------------------------------------------------------------
 
-export async function getExamOutline(id: string): Promise<ExamOutline | null> {
-  const exam = await getExamRow(id);
+export async function getExamOutline(facultyId: string, id: string): Promise<ExamOutline | null> {
+  const exam = await getExamRow(facultyId, id);
   if (!exam) return null;
 
   const [questions, cases, courses, sessionsCount] = await Promise.all([
@@ -351,8 +378,8 @@ export async function getExamOutline(id: string): Promise<ExamOutline | null> {
 // Student preview: what the player shows, never the answers
 // ------------------------------------------------------------
 
-export async function getExamPreview(id: string): Promise<ExamPreview | null> {
-  const exam = await getExamRow(id);
+export async function getExamPreview(facultyId: string, id: string): Promise<ExamPreview | null> {
+  const exam = await getExamRow(facultyId, id);
   if (!exam) return null;
 
   const [questions, cases] = await Promise.all([

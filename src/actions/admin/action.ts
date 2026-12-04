@@ -6,6 +6,8 @@ import { fieldErrorsOf, type FieldErrors } from "@/lib/auth/validation";
 import { AdminError, type ActionResult } from "@/lib/admin/action-result";
 import type { Permission } from "@/lib/permissions";
 import { requirePermission, type SessionUser } from "@/server/auth";
+import { findAdminFaculty } from "@/server/admin/resolve-faculty";
+import type { FacultySummary } from "@/server/faculties";
 
 const GENERIC_ERROR = "L'opération a échoué. Réessaie.";
 
@@ -33,5 +35,23 @@ export function adminAction<S extends z.ZodType, T>(
       console.error(`[admin] ${permission} action failed`, error);
       return { success: false, error: GENERIC_ERROR };
     }
+  };
+}
+
+/**
+ * An action inside a faculty (`/admin/<slug>/…`): the client sends the URL's slug next to
+ * its input, the server resolves it (hidden faculties included) and hands it to the
+ * handler. The services then refuse any id outside that faculty.
+ */
+export function facultyAction<S extends z.ZodType, T>(
+  permission: Permission,
+  schema: S,
+  handler: (input: z.output<S>, user: SessionUser, faculty: FacultySummary) => Promise<T>,
+): (input: z.input<S> & { faculty: string }) => Promise<ActionResult<T>> {
+  return (input) => {
+    // Object schemas drop unknown keys, so the slug is read before parsing (findAdminFaculty resolves it)
+    const slug = typeof input?.faculty === "string" ? input.faculty : "";
+    const run = adminAction(permission, schema, async (parsed, user) => handler(parsed, user, await findAdminFaculty(slug)));
+    return run(input);
   };
 }

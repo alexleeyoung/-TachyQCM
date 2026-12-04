@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 
 import { useTableParams } from "@/components/admin/kit/use-table-params";
+import { useAdminFacultyPath } from "@/components/faculty/FacultyProvider";
 import { Spinner } from "@/components/shared/Spinner";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -23,6 +24,7 @@ export function CoverageGrid({ coverage, options, onCreate }: CoverageGridProps)
   const { setParams, pending } = useTableParams();
   const { module, grid, kind } = coverage;
   const kindName = kindLabel(kind);
+  const adminPath = useAdminFacultyPath();
 
   return (
     <div className="grid gap-4">
@@ -94,7 +96,7 @@ export function CoverageGrid({ coverage, options, onCreate }: CoverageGridProps)
                     <td key={cell.period} className="p-1 text-center">
                       {cell.exam ? (
                         <Link
-                          href={`/admin/exams/${cell.exam.id}`}
+                          href={adminPath(`/exams/${cell.exam.id}`)}
                           aria-label={`${label} : ${cell.exam.published} publiées, ${cell.exam.drafts} brouillons`}
                           className="flex h-9 items-center justify-center gap-1 rounded-md bg-primary/8 font-semibold tabular-nums hover:bg-primary/15"
                         >

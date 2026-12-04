@@ -8,6 +8,8 @@ import {
   FolderTree,
   House,
   KeyRound,
+  Layers,
+  Library,
   ScrollText,
   Upload,
   Users,
@@ -15,6 +17,7 @@ import {
 } from "lucide-react";
 
 import type { Role } from "@/lib/auth/devices";
+import { ADMIN_ROOT, adminFacultyPath } from "@/lib/faculty/paths";
 import { can, type Permission } from "@/lib/permissions";
 import type { WorkView } from "@/lib/view";
 
@@ -28,6 +31,8 @@ export interface WorkNavItem {
   /** false: the page doesn't exist yet, shown disabled with "Bientôt". */
   ready: boolean;
   badge?: WorkBadge;
+  /** Active on this exact page only (home pages), not on the pages below it. */
+  exact?: boolean;
 }
 
 export interface WorkNavSection {
@@ -36,38 +41,46 @@ export interface WorkNavSection {
   items: WorkNavItem[];
 }
 
-export const ADMIN_NAV: WorkNavSection[] = [
-  { items: [{ label: "Accueil", href: "/admin", icon: House, permission: "admin.access", ready: true }] },
-  {
-    title: "Contenu",
-    items: [
-      { label: "Structure", href: "/admin/structure", icon: FolderTree, permission: "structure.manage", ready: true },
-      { label: "Examens", href: "/admin/exams", icon: FileStack, permission: "structure.manage", ready: true },
-      { label: "Questions", href: "/admin/questions", icon: ClipboardList, permission: "question.editAny", ready: false },
-      { label: "Import", href: "/admin/import", icon: Upload, permission: "question.import", ready: false },
-    ],
-  },
-  {
-    title: "Ventes",
-    items: [
-      { label: "Paiements", href: "/admin/payments", icon: CreditCard, permission: "payments.review", ready: true, badge: "receipts" },
-      { label: "Codes", href: "/admin/codes", icon: KeyRound, permission: "codes.generate", ready: false },
-    ],
-  },
-  {
-    title: "Utilisateurs",
-    items: [
-      { label: "Utilisateurs", href: "/admin/users", icon: Users, permission: "users.manage", ready: false },
-      { label: "Signalements", href: "/admin/reports", icon: Flag, permission: "reports.handleAny", ready: false, badge: "reports" },
-      { label: "Journal d'audit", href: "/admin/audit", icon: ScrollText, permission: "audit.view", ready: false },
-    ],
-  },
-];
+/** Decision A1: what lives inside a faculty (`/admin/<slug>/…`). */
+function adminFacultyNav(slug: string): WorkNavSection[] {
+  const path = (p: string) => adminFacultyPath(slug, p);
+  return [
+    { items: [{ label: "Accueil", href: path("/"), icon: House, permission: "admin.access", ready: true, exact: true }] },
+    {
+      title: "Contenu",
+      items: [
+        { label: "Structure", href: path("/structure"), icon: FolderTree, permission: "structure.manage", ready: true },
+        { label: "Examens", href: path("/exams"), icon: FileStack, permission: "structure.manage", ready: true },
+        { label: "Questions", href: path("/questions"), icon: ClipboardList, permission: "question.editAny", ready: false },
+        { label: "Import", href: path("/import"), icon: Upload, permission: "question.import", ready: false },
+      ],
+    },
+    {
+      title: "Suivi",
+      items: [
+        { label: "Codes", href: path("/codes"), icon: KeyRound, permission: "codes.generate", ready: false },
+        { label: "Signalements", href: path("/reports"), icon: Flag, permission: "reports.handleAny", ready: false, badge: "reports" },
+      ],
+    },
+  ];
+}
+
+/** Decision A1: what every faculty shares (`/admin`, `/admin/faculties`, `/admin/payments`…). */
+export const ADMIN_GLOBAL_NAV: WorkNavSection = {
+  title: "Toutes les facultés",
+  items: [
+    { label: "Facultés", href: ADMIN_ROOT, icon: Library, permission: "admin.access", ready: true, exact: true },
+    { label: "Niveaux", href: `${ADMIN_ROOT}/faculties?tab=levels`, icon: Layers, permission: "faculties.manage", ready: true },
+    { label: "Paiements", href: `${ADMIN_ROOT}/payments`, icon: CreditCard, permission: "payments.review", ready: true, badge: "receipts" },
+    { label: "Utilisateurs", href: `${ADMIN_ROOT}/users`, icon: Users, permission: "users.manage", ready: false },
+    { label: "Journal d'audit", href: `${ADMIN_ROOT}/audit`, icon: ScrollText, permission: "audit.view", ready: false },
+  ],
+};
 
 export const EDITOR_NAV: WorkNavSection[] = [
   {
     items: [
-      { label: "Accueil", href: "/redaction", icon: House, permission: "editor.access", ready: true },
+      { label: "Accueil", href: "/redaction", icon: House, permission: "editor.access", ready: true, exact: true },
       { label: "Mes questions", href: "/redaction/questions", icon: FilePenLine, permission: "question.editOwn", ready: false },
       { label: "Nouvelle question", href: "/redaction/questions/new", icon: FilePlus2, permission: "question.create", ready: false },
       { label: "Signalements", href: "/redaction/reports", icon: Flag, permission: "reports.handleOwn", ready: false, badge: "reports" },
@@ -75,17 +88,20 @@ export const EDITOR_NAV: WorkNavSection[] = [
   },
 ];
 
-const NAV: Record<WorkView, WorkNavSection[]> = { admin: ADMIN_NAV, editor: EDITOR_NAV };
-
-/** The area's nav, without the items (and then empty sections) this role can't use. */
-export function workNavFor(area: WorkView, role: Role): WorkNavSection[] {
-  return NAV[area]
+/**
+ * The area's nav, without the items (and then empty sections) this role can't use.
+ * Admin: the faculty's sections when inside one (`facultySlug`), then the global section.
+ */
+export function workNavFor(area: WorkView, role: Role, facultySlug: string | null = null): WorkNavSection[] {
+  const sections = area === "editor" ? EDITOR_NAV : [...(facultySlug ? adminFacultyNav(facultySlug) : []), ADMIN_GLOBAL_NAV];
+  return sections
     .map((section) => ({ ...section, items: section.items.filter((item) => can(role, item.permission)) }))
     .filter((section) => section.items.length > 0);
 }
 
-/** The home link is active only on the home page itself; other items on their sub-pages too. */
-export function isWorkNavActive(pathname: string, href: string, homeHref: string): boolean {
-  if (href === homeHref) return pathname === href;
+/** Home items are active only on the page itself; others on their sub-pages too. The query is ignored. */
+export function isWorkNavActive(pathname: string, item: Pick<WorkNavItem, "href" | "exact">): boolean {
+  const href = item.href.split("?")[0];
+  if (item.exact) return pathname === href;
   return pathname === href || pathname.startsWith(`${href}/`);
 }

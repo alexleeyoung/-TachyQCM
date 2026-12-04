@@ -6,48 +6,58 @@ import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { EXAM_TABLE, examsViewFromParams } from "@/lib/admin/exams";
 import { tableStateFromParams } from "@/lib/admin/table-url";
+import { adminFacultyPath } from "@/lib/faculty/paths";
 import { plural } from "@/lib/format";
 import { SOURCE_KINDS } from "@/lib/sessions/filters";
 import { first, oneOf, type Params } from "@/lib/sessions/url";
+import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { getExamCoverage, getExamFormOptions, listExamsAdmin } from "@/server/admin/exams";
 import { requirePermission } from "@/server/auth";
-import { getAdminFaculty } from "@/server/faculties";
 
 export const metadata: Metadata = { title: "Examens" };
 
-export default function ExamsPage({ searchParams }: PageProps<"/admin/exams">) {
+type FacultyParams = Promise<{ faculty: string }>;
+
+export default function ExamsPage({ params, searchParams }: PageProps<"/admin/[faculty]/exams">) {
+  return (
+    <Suspense fallback={<DataTableSkeleton label="les examens" rows={8} />}>
+      <ExamsFrame params={params} searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function ExamsFrame({ params, searchParams }: { params: FacultyParams; searchParams: Promise<Params> }) {
+  const [, faculty] = await Promise.all([requirePermission("structure.manage"), params.then((p) => resolveAdminFaculty(p.faculty))]);
   return (
     <AdminPage
-      breadcrumb={[{ label: "Contenu" }, { label: "Examens" }]}
+      breadcrumb={[{ label: faculty.name, href: adminFacultyPath(faculty.slug) }, { label: "Contenu" }, { label: "Examens" }]}
       title="Examens"
       summary={
         <Suspense fallback="Module, type, année et période de chaque examen.">
-          <ExamsSummary />
+          <ExamsSummary facultyId={faculty.id} />
         </Suspense>
       }
     >
       <Suspense fallback={<DataTableSkeleton label="les examens" rows={8} />}>
-        <ExamsContent searchParams={searchParams} />
+        <ExamsContent facultyId={faculty.id} searchParams={searchParams} />
       </Suspense>
     </AdminPage>
   );
 }
 
-async function ExamsSummary() {
-  // TODO(faculty-4): the faculty comes from the admin's faculty picker
-  const [, faculty] = await Promise.all([requirePermission("structure.manage"), getAdminFaculty()]);
-  const { totalAll, publishedAll } = await listExamsAdmin(faculty.id, tableStateFromParams({}, EXAM_TABLE));
+async function ExamsSummary({ facultyId }: { facultyId: string }) {
+  const { totalAll, publishedAll } = await listExamsAdmin(facultyId, tableStateFromParams({}, EXAM_TABLE));
   return `${plural(totalAll, "examen")} · ${publishedAll} question${publishedAll > 1 ? "s publiées" : " publiée"}`;
 }
 
-async function loadPage(searchParams: Promise<Params>) {
-  // TODO(faculty-4): the faculty comes from the admin's faculty picker
-  const [, faculty, params] = await Promise.all([requirePermission("structure.manage"), getAdminFaculty(), searchParams]);
-  return { params, facultyId: faculty.id, options: await getExamFormOptions(faculty.id), now: Date.now() };
+/** Outside the component: the request time is read once, not during render. */
+async function loadContent(facultyId: string, searchParams: Promise<Params>) {
+  const [params, options] = await Promise.all([searchParams, getExamFormOptions(facultyId)]);
+  return { params, options, now: Date.now() };
 }
 
-async function ExamsContent({ searchParams }: { searchParams: Promise<Params> }) {
-  const { params, facultyId, options, now } = await loadPage(searchParams);
+async function ExamsContent({ facultyId, searchParams }: { facultyId: string; searchParams: Promise<Params> }) {
+  const { params, options, now } = await loadContent(facultyId, searchParams);
   const view = examsViewFromParams(params);
 
   if (view === "coverage") {

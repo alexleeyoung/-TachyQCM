@@ -10,6 +10,7 @@ import { publishExamDraftsAction } from "@/actions/admin/exams";
 import { ExamDeleteDialog, examUsage, type ExamBlocked } from "@/components/admin/exams/ExamDeleteDialog";
 import { ExamFormSheet } from "@/components/admin/exams/ExamFormSheet";
 import { ConfirmDialog } from "@/components/admin/kit/ConfirmDialog";
+import { useAdminFacultyPath, useFaculty } from "@/components/faculty/FacultyProvider";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -24,16 +25,17 @@ import { plural } from "@/lib/format";
 import type { AdminExamRow, ExamFormOptions } from "@/types/admin-exams";
 
 interface ExamActionsProps {
-  /** Faculty of the exam: the student catalog link goes to its space. */
-  facultySlug: string;
   exam: AdminExamRow;
   options: ExamFormOptions;
   sessionsCount: number;
 }
 
 /** Exam page header: publish the drafts, student preview, edit, ⋮ (student catalog, delete). */
-export function ExamActions({ exam, options, sessionsCount, facultySlug }: ExamActionsProps) {
+export function ExamActions({ exam, options, sessionsCount }: ExamActionsProps) {
   const router = useRouter();
+  // The faculty of the URL: the student catalog link goes to its space
+  const { slug: faculty } = useFaculty();
+  const adminPath = useAdminFacultyPath();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -43,7 +45,7 @@ export function ExamActions({ exam, options, sessionsCount, facultySlug }: ExamA
 
   function publish() {
     startPublish(async () => {
-      const result = await publishExamDraftsAction({ id: exam.id, expectedCount: exam.drafts });
+      const result = await publishExamDraftsAction({ faculty, id: exam.id, expectedCount: exam.drafts });
       if (!result.success) return void toast.error(result.error);
       setPublishing(false);
       toast.success(`${plural(result.data.published, "question")} publiée${result.data.published > 1 ? "s" : ""}.`);
@@ -62,7 +64,7 @@ export function ExamActions({ exam, options, sessionsCount, facultySlug }: ExamA
         </Button>
       )}
       <Button variant="outline" asChild>
-        <Link href={`/admin/exams/${exam.id}/preview`}>
+        <Link href={adminPath(`/exams/${exam.id}/preview`)}>
           <Eye /> Aperçu étudiant
         </Link>
       </Button>
@@ -78,7 +80,7 @@ export function ExamActions({ exam, options, sessionsCount, facultySlug }: ExamA
         <DropdownMenuContent align="end" className="w-64">
           {exam.published > 0 ? (
             <DropdownMenuItem asChild>
-              <Link href={studentCatalogHref(exam, facultySlug)}>
+              <Link href={studentCatalogHref(exam, faculty)}>
                 <GraduationCap /> Voir dans le catalogue étudiant
               </Link>
             </DropdownMenuItem>
@@ -105,7 +107,7 @@ export function ExamActions({ exam, options, sessionsCount, facultySlug }: ExamA
         exam={deleting ? exam : null}
         onOpenChange={setDeleting}
         onBlocked={blockedMessage}
-        onDeleted={() => router.push("/admin/exams")}
+        onDeleted={() => router.push(adminPath("/exams"))}
       />
 
       <ConfirmDialog

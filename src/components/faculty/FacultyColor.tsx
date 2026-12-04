@@ -2,8 +2,8 @@
 
 import { useEffect } from "react";
 
-import { rememberFacultyAction } from "@/actions/faculties";
-import { readFacultyCookie } from "@/lib/faculty/paths";
+import { rememberAdminFacultyAction, rememberFacultyAction } from "@/actions/faculties";
+import { readAdminFacultyCookie, readFacultyCookie } from "@/lib/faculty/paths";
 
 /**
  * Puts the faculty color on <html> too, so portals (menus, drawers, toasts) use it.
@@ -28,6 +28,17 @@ export function RememberFaculty({ slug }: { slug: string }) {
   useEffect(() => {
     if (readFacultyCookie(document.cookie) === slug) return;
     rememberFacultyAction(slug).catch(() => {
+      // Not critical: the next visit tries again
+    });
+  }, [slug]);
+  return null;
+}
+
+/** Same for the admin panel (`/admin/<slug>/…`): the `tq_admin_faculty` cookie only. */
+export function RememberAdminFaculty({ slug }: { slug: string }) {
+  useEffect(() => {
+    if (readAdminFacultyCookie(document.cookie) === slug) return;
+    rememberAdminFacultyAction(slug).catch(() => {
       // Not critical: the next visit tries again
     });
   }, [slug]);

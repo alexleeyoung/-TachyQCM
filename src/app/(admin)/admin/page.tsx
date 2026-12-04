@@ -1,66 +1,58 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { CreditCard, FilePenLine, FilePlus2, FileStack, Flag, KeyRound } from "lucide-react";
+import { cookies } from "next/headers";
 
-import { CountCard, SoonShortcut, WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
+import { ContinueFacultyCard, FacultyAdminCard, GlobalAdminLinks } from "@/components/admin/faculties/FacultyCards";
+import { WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
+import { ADMIN_FACULTY_COOKIE } from "@/lib/faculty/paths";
+import { can } from "@/lib/permissions";
+import { getFacultyCards } from "@/server/admin/faculties";
 import { requirePermission } from "@/server/auth";
-import { getAdminHomeData, getStaffUser } from "@/server/staff";
+import { getStaffUser } from "@/server/staff";
 
-export const metadata: Metadata = { title: "Accueil" };
+export const metadata: Metadata = { title: "Facultés" };
 
 export default function AdminHomePage() {
   return (
     <Suspense fallback={<WorkHomeSkeleton />}>
-      <AdminHome />
+      <AdminFaculties />
     </Suspense>
   );
 }
 
-async function AdminHome() {
-  const session = await requirePermission("admin.access");
-  const [user, data] = await Promise.all([getStaffUser(session.id), getAdminHomeData(session.id)]);
+/** `/admin`: one card per faculty, then what every faculty shares. */
+async function AdminFaculties() {
+  const [session, cookieStore] = await Promise.all([requirePermission("admin.access"), cookies()]);
+  const [user, data] = await Promise.all([getStaffUser(session.id), getFacultyCards()]);
+  const lastSlug = cookieStore.get(ADMIN_FACULTY_COOKIE)?.value;
+  const last = data.cards.find((c) => c.slug === lastSlug);
 
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-8">
-      <WorkHomeHeader eyebrow="Mode admin" firstName={user.firstName} subtitle="Voici ce qui t'attend aujourd'hui." />
+    <div className="mx-auto grid w-full max-w-6xl gap-8">
+      <WorkHomeHeader eyebrow="Mode admin" firstName={user.firstName} subtitle="Choisis une faculté pour gérer sa structure et ses examens." />
 
-      <WorkSection title="À traiter">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <CountCard
-            icon={CreditCard}
-            tone="bg-qcm/10 text-qcm"
-            count={data.receipts}
-            label={data.receipts === 1 ? "reçu en attente" : "reçus en attente"}
-            emptyText="Aucun reçu en attente"
-            action={{ href: "/admin/payments", label: "Voir les reçus" }}
-          />
-          <CountCard
-            icon={Flag}
-            tone="bg-wrong/10 text-wrong"
-            count={data.reports}
-            label={data.reports === 1 ? "signalement ouvert" : "signalements ouverts"}
-            emptyText="Aucun signalement ouvert"
-            action="soon"
-          />
-          <CountCard
-            icon={FilePenLine}
-            tone="bg-qroc/10 text-qroc"
-            count={data.drafts}
-            label={data.drafts === 1 ? "brouillon à relire" : "brouillons à relire"}
-            emptyText="Aucun brouillon à relire"
-            action="soon"
-          />
-        </div>
+      {last && <ContinueFacultyCard faculty={last} />}
+
+      <WorkSection title="Facultés">
+        {data.cards.length === 0 ? (
+          <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Aucune faculté pour l&apos;instant.</p>
+        ) : (
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {data.cards.map((card) => (
+              <li key={card.id}>
+                <FacultyAdminCard faculty={card} />
+              </li>
+            ))}
+          </ul>
+        )}
       </WorkSection>
 
-      <WorkSection title="Raccourcis">
-        <div className="flex flex-wrap gap-2">
-          <SoonShortcut icon={FileStack} label="Nouvel examen" />
-          <SoonShortcut icon={FilePlus2} label="Nouvelle question" />
-          <SoonShortcut icon={KeyRound} label="Générer des codes" />
-        </div>
-      </WorkSection>
+      {can(session.role, "faculties.manage") && (
+        <WorkSection title="Toutes les facultés">
+          <GlobalAdminLinks pendingReceipts={data.pendingReceipts} />
+        </WorkSection>
+      )}
     </div>
   );
 }

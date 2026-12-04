@@ -7,6 +7,7 @@ import { DataTable, type Column } from "@/components/admin/kit/DataTable";
 import { RelativeTime } from "@/components/admin/kit/RelativeTime";
 import { RowMenu } from "@/components/admin/kit/RowControls";
 import { SourceKindBadge } from "@/components/admin/kit/SourceKindBadge";
+import { useAdminFacultyPath } from "@/components/faculty/FacultyProvider";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { examAdminLabel } from "@/lib/admin/exams";
@@ -37,8 +38,9 @@ function Count({ n, tone }: { n: number; tone?: string }) {
 }
 
 export function ExamTable({ rows, totalAll, now, onEdit, onDelete }: ExamTableProps) {
+  const adminPath = useAdminFacultyPath();
   const title = (e: AdminExamRow) => (
-    <Link href={`/admin/exams/${e.id}`} className="font-medium hover:text-primary hover:underline">
+    <Link href={adminPath(`/exams/${e.id}`)} className="font-medium hover:text-primary hover:underline">
       {examAdminLabel(e)}
     </Link>
   );
@@ -87,7 +89,7 @@ export function ExamTable({ rows, totalAll, now, onEdit, onDelete }: ExamTablePr
       rowActions={(e) => (
         <RowMenu name={examAdminLabel(e)}>
           <DropdownMenuItem asChild>
-            <Link href={`/admin/exams/${e.id}`}>
+            <Link href={adminPath(`/exams/${e.id}`)}>
               <ExternalLink /> Ouvrir
             </Link>
           </DropdownMenuItem>

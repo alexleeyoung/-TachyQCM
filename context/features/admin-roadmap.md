@@ -25,6 +25,8 @@ The sub admin workspace (`/redaction`) gets its own specs later. It reuses the c
 
 Phases A and B can't be reordered (each needs the previous). Phase C can start any time after part 2 if selling becomes urgent.
 
+**Exam `publishedAt` rule (faculty spaces part 4.1):** `Exam.publishedAt` is set, in the same transaction, the first time any question of the exam is published, and never changed after (`tx.exam.updateMany({ where: { id, publishedAt: null } })`). It drives the student "Nouveau" badge, the `new=1` filter and the "Nouveau à …" banner. `publishExamDrafts` already does it; every other path that publishes a question (parts 5–8: editor "Publier", bank bulk publish, import with "publier directement") must do the same.
+
 ## Shared design (all parts)
 
 The admin view reuses the app's tokens with the **indigo** accent (`data-view="admin"`). It is denser than the student app, desktop-first, but every screen still works at 375px.

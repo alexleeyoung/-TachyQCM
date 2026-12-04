@@ -15,7 +15,6 @@ import { mergeStats } from "@/lib/admin/courses";
 import { prisma } from "@/lib/prisma";
 import * as modules from "@/server/admin/modules";
 import { loadYearModules } from "@/server/structure";
-import { loadAdminFaculty } from "@/server/faculties";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -45,8 +44,10 @@ async function refusedWith(promise: Promise<unknown>, message?: string): Promise
   }
 }
 
-/** Alger (the only faculty with an admin screen until faculty part 4). */
+/** The faculty of the admin URL: Alger, passed explicitly to every service. */
 let facultyId = "";
+/** Another faculty: its admin URL must not reach Alger's modules and courses. */
+let otherFacultyId = "";
 
 async function checkTreeCounts() {
   console.log("Tree");
@@ -65,40 +66,47 @@ async function checkTreeCounts() {
 
 async function checkModulesAndCourses(adminId: string, yearId: string) {
   console.log("Modules and courses");
-  const { id: moduleId } = await modules.createModule(adminId, yearId, MODULE_A);
-  expect("duplicate module name refused (accents / case)", await refusedWith(modules.createModule(adminId, yearId, MODULE_A.toUpperCase()), "déjà"));
+  const { id: moduleId } = await modules.createModule(adminId, facultyId, yearId, MODULE_A);
+  expect("duplicate module name refused (accents / case)", await refusedWith(modules.createModule(adminId, facultyId, yearId, MODULE_A.toUpperCase()), "déjà"));
 
-  await modules.renameModule(adminId, moduleId, `${MODULE_A} bis`, MODULE_A);
-  expect("stale rename refused", await refusedWith(modules.renameModule(adminId, moduleId, "X module", MODULE_A), "entre-temps"));
-  await modules.renameModule(adminId, moduleId, MODULE_A, `${MODULE_A} bis`);
+  await modules.renameModule(adminId, facultyId, moduleId, `${MODULE_A} bis`, MODULE_A);
+  expect("stale rename refused", await refusedWith(modules.renameModule(adminId, facultyId, moduleId, "X module", MODULE_A), "entre-temps"));
+  await modules.renameModule(adminId, facultyId, moduleId, MODULE_A, `${MODULE_A} bis`);
 
-  const { ids } = await modules.createCourses(adminId, moduleId, ["Cours un", "Cours deux", "Cours trois"]);
+  const { ids } = await modules.createCourses(adminId, facultyId, moduleId, ["Cours un", "Cours deux", "Cours trois"]);
   expect("pasted list created in order", ids.length === 3);
-  expect("pasting an existing name refused", await refusedWith(modules.createCourses(adminId, moduleId, ["Nouveau", "cours UN"]), "existe déjà"));
+  expect("pasting an existing name refused", await refusedWith(modules.createCourses(adminId, facultyId, moduleId, ["Nouveau", "cours UN"]), "existe déjà"));
   expect("refused paste created nothing", (await prisma.course.count({ where: { moduleId } })) === 3);
 
   const sidebar = await loadYearModules(yearId);
   const inSidebar = sidebar.find((m) => m.id === moduleId);
   expect("new courses in the student structure data", inSidebar?.courses.map((c) => c.name).join() === "Cours un,Cours deux,Cours trois");
 
-  await modules.moveCourse(adminId, ids[2], "up");
+  await modules.moveCourse(adminId, facultyId, ids[2], "up");
   const order = await prisma.course.findMany({ where: { moduleId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true } });
   expect("course moved up one place", order.map((c) => c.id).join() === [ids[0], ids[2], ids[1]].join());
 
-  await modules.renameCourse(adminId, ids[0], "Cours premier", "Cours un");
+  await modules.renameCourse(adminId, facultyId, ids[0], "Cours premier", "Cours un");
   expect("course renamed", (await prisma.course.findUnique({ where: { id: ids[0] }, select: { name: true } }))?.name === "Cours premier");
-  expect("rename to a sibling's name refused", await refusedWith(modules.renameCourse(adminId, ids[0], "cours deux", "Cours premier"), "déjà"));
+  expect("rename to a sibling's name refused", await refusedWith(modules.renameCourse(adminId, facultyId, ids[0], "cours deux", "Cours premier"), "déjà"));
 
-  const blocked = await modules.deleteModule(adminId, moduleId);
+  if (otherFacultyId) {
+    expect("another faculty can't rename this module", await refusedWith(modules.renameModule(adminId, otherFacultyId, moduleId, "X", MODULE_A), "Introuvable"));
+    expect("another faculty can't add courses here", await refusedWith(modules.createCourses(adminId, otherFacultyId, moduleId, ["Intrus"]), "Introuvable"));
+    expect("another faculty can't delete this course", await refusedWith(modules.deleteCourse(adminId, otherFacultyId, ids[0]), "Introuvable"));
+    expect("another faculty can't create a module in this year", await refusedWith(modules.createModule(adminId, otherFacultyId, yearId, "Intrus"), "Introuvable"));
+  }
+
+  const blocked = await modules.deleteModule(adminId, facultyId, moduleId);
   expect("module with courses can't be deleted", !blocked.ok && blocked.coursesCount === 3 && blocked.examsCount === 0);
 
-  const { id: otherId } = await modules.createModule(adminId, yearId, MODULE_B);
-  await modules.moveCourseToModule(adminId, ids[1], otherId);
+  const { id: otherId } = await modules.createModule(adminId, facultyId, yearId, MODULE_B);
+  await modules.moveCourseToModule(adminId, facultyId, ids[1], otherId);
   expect("empty course moved to another module", (await prisma.course.findUnique({ where: { id: ids[1] }, select: { moduleId: true } }))?.moduleId === otherId);
 
-  const removed = await modules.deleteCourse(adminId, ids[1]);
+  const removed = await modules.deleteCourse(adminId, facultyId, ids[1]);
   expect("unused course deleted", removed.ok && (await prisma.course.count({ where: { id: ids[1] } })) === 0);
-  const emptied = await modules.deleteModule(adminId, otherId);
+  const emptied = await modules.deleteModule(adminId, facultyId, otherId);
   expect("empty module deleted", emptied.ok && (await prisma.module.count({ where: { id: otherId } })) === 0);
 
   return { moduleId, keep: ids[0], merged: ids[2] };
@@ -140,10 +148,10 @@ async function checkMerge(adminId: string, yearId: string, moduleId: string, kee
   const shown = tree?.courses.find((c) => c.id === merged);
   expect("tree counts of the merged course", shown?.published === 2 && shown.drafts === 1 && shown.questionsTotal === 3 && shown.sessionsCount === 1 && shown.statsCount === 2 && shown.examsCount === 1);
 
-  const blocked = await modules.deleteCourse(adminId, merged);
+  const blocked = await modules.deleteCourse(adminId, facultyId, merged);
   expect("used course can't be deleted (right counts)", !blocked.ok && blocked.questions === 3 && blocked.sessions === 1 && blocked.stats === 2);
-  const { id: otherId } = await modules.createModule(adminId, yearId, MODULE_B);
-  expect("course with questions can't change module", await refusedWith(modules.moveCourseToModule(adminId, merged, otherId), "a des questions"));
+  const { id: otherId } = await modules.createModule(adminId, facultyId, yearId, MODULE_B);
+  expect("course with questions can't change module", await refusedWith(modules.moveCourseToModule(adminId, facultyId, merged, otherId), "a des questions"));
 
   const totals = async () => ({
     questions: await prisma.question.count({ where: { examId: exam.id } }),
@@ -151,7 +159,7 @@ async function checkMerge(adminId: string, yearId: string, moduleId: string, kee
     correct: (await prisma.userCourseStat.aggregate({ where: { courseId: { in: [keep, merged] } }, _sum: { correctCount: true } }))._sum.correctCount ?? 0,
   });
   const before = await totals();
-  const moved = await modules.mergeCourses(adminId, merged, keep);
+  const moved = await modules.mergeCourses(adminId, facultyId, merged, keep);
   const after = await totals();
 
   expect("merge reports what moved", moved.questions === 3 && moved.sessions === 1 && moved.stats === 2);
@@ -173,9 +181,9 @@ async function checkMerge(adminId: string, yearId: string, moduleId: string, kee
   const audit = await prisma.auditLog.findFirst({ where: { actorId: adminId, entityType: "course", entityId: merged, createdAt: { gte: startedAt }, after: { path: ["mergedInto"], equals: keep } } });
   expect("one audit row with mergedInto and moved counts", audit !== null && JSON.stringify(audit.after).includes('"questions":3'));
 
-  expect("merging a course into itself refused", await refusedWith(modules.mergeCourses(adminId, keep, keep), "autre"));
-  const { ids: [elsewhere] } = await modules.createCourses(adminId, otherId, ["Cours ailleurs"]);
-  expect("merging across modules refused", await refusedWith(modules.mergeCourses(adminId, elsewhere, keep), "même module"));
+  expect("merging a course into itself refused", await refusedWith(modules.mergeCourses(adminId, facultyId, keep, keep), "autre"));
+  const { ids: [elsewhere] } = await modules.createCourses(adminId, facultyId, otherId, ["Cours ailleurs"]);
+  expect("merging across modules refused", await refusedWith(modules.mergeCourses(adminId, facultyId, elsewhere, keep), "même module"));
 }
 
 async function cleanup(adminId: string) {
@@ -196,7 +204,13 @@ async function cleanup(adminId: string) {
 async function main() {
   const admin = await prisma.user.findFirst({ where: { role: "ADMIN", email: { endsWith: "@tachyqcm.test" } }, select: { id: true } });
   if (!admin) throw new Error("No seeded admin: run `npm run seed:demo` first");
-  facultyId = (await loadAdminFaculty()).id;
+  // Straight from the database: `@/server/faculties` needs Next (notFound)
+  const [alger, oran] = await Promise.all(
+    ["alger", "oran"].map((slug) => prisma.faculty.findUnique({ where: { slug }, select: { id: true } })),
+  );
+  if (!alger) throw new Error("No Alger faculty: run `npm run seed:demo` first");
+  facultyId = alger.id;
+  otherFacultyId = oran?.id ?? "";
   const year = await prisma.facultyYear.findFirstOrThrow({ where: { facultyId, studyYear: { slug: "3a" } }, select: { id: true } });
   await cleanup(admin.id); // leftovers of a crashed run
   try {

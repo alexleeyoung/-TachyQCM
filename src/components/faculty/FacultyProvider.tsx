@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, type ReactNode } from "react";
 
-import { facultyPath } from "@/lib/faculty/paths";
+import { adminFacultyPath, facultyPath } from "@/lib/faculty/paths";
 import type { FacultyRef } from "@/types/faculty";
 
 const FacultyContext = createContext<FacultyRef | null>(null);
@@ -22,4 +22,10 @@ export function useFaculty(): FacultyRef {
 export function useFacultyPath(): (path: string) => string {
   const { slug } = useFaculty();
   return useCallback((path: string) => facultyPath(slug, path), [slug]);
+}
+
+/** Admin panel (`/admin/[faculty]/…`): `path("/exams")` → `/admin/alger/exams`. */
+export function useAdminFacultyPath(): (path?: string) => string {
+  const { slug } = useFaculty();
+  return useCallback((path: string = "/") => adminFacultyPath(slug, path), [slug]);
 }

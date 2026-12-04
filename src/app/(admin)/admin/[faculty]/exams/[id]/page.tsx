@@ -11,14 +11,15 @@ import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { SourceKindBadge } from "@/components/admin/kit/SourceKindBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { examAdminLabel } from "@/lib/admin/exams";
+import { adminFacultyPath } from "@/lib/faculty/paths";
 import { plural } from "@/lib/format";
+import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { getExamFormOptions, getExamOutline } from "@/server/admin/exams";
 import { requirePermission } from "@/server/auth";
-import { getAdminFaculty } from "@/server/faculties";
 
 export const metadata: Metadata = { title: "Examen" };
 
-export default function ExamPage({ params }: PageProps<"/admin/exams/[id]">) {
+export default function ExamPage({ params }: PageProps<"/admin/[faculty]/exams/[id]">) {
   return (
     <Suspense fallback={<ExamPageSkeleton />}>
       <ExamContent params={params} />
@@ -26,19 +27,23 @@ export default function ExamPage({ params }: PageProps<"/admin/exams/[id]">) {
   );
 }
 
-async function ExamContent({ params }: { params: Promise<{ id: string }> }) {
-  await requirePermission("structure.manage");
-  const { id } = await params;
-  // TODO(faculty-4): the faculty comes from the admin's faculty picker
-  const faculty = await getAdminFaculty();
-  const [outline, options] = await Promise.all([getExamOutline(id), getExamFormOptions(faculty.id)]);
+async function ExamContent({ params }: { params: Promise<{ faculty: string; id: string }> }) {
+  const [, { faculty: slug, id }] = await Promise.all([requirePermission("structure.manage"), params]);
+  const faculty = await resolveAdminFaculty(slug);
+  // An exam of another faculty is not found here
+  const [outline, options] = await Promise.all([getExamOutline(faculty.id, id), getExamFormOptions(faculty.id)]);
   if (!outline) notFound();
   const { exam } = outline;
   const label = examAdminLabel(exam);
 
   return (
     <AdminPage
-      breadcrumb={[{ label: "Contenu" }, { label: "Examens", href: "/admin/exams" }, { label }]}
+      breadcrumb={[
+        { label: faculty.name, href: adminFacultyPath(faculty.slug) },
+        { label: "Contenu" },
+        { label: "Examens", href: adminFacultyPath(faculty.slug, "/exams") },
+        { label },
+      ]}
       title={label}
       summary={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -50,7 +55,7 @@ async function ExamContent({ params }: { params: Promise<{ id: string }> }) {
           )}
         </span>
       }
-      actions={<ExamActions exam={exam} options={options} sessionsCount={outline.sessionsCount} facultySlug={faculty.slug} />}
+      actions={<ExamActions exam={exam} options={options} sessionsCount={outline.sessionsCount} />}
     >
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <span className="inline-flex items-center gap-1.5 tabular-nums">

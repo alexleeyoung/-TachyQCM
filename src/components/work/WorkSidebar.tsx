@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { FacultyEmblem } from "@/components/faculty/FacultyEmblem";
 import { LinkPendingIcon } from "@/components/shared/LinkPending";
+import { Badge } from "@/components/ui/badge";
 import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
+  SidebarHeader,
   SidebarMenu,
   SidebarMenuBadge,
   SidebarMenuButton,
@@ -18,34 +21,47 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import type { Role } from "@/lib/auth/devices";
-import { VIEW_HOME, type WorkView } from "@/lib/view";
+import { ADMIN_ROOT, adminFacultySlugOfPath } from "@/lib/faculty/paths";
+import type { WorkView } from "@/lib/view";
 import { isWorkNavActive, workNavFor, type WorkBadge, type WorkNavItem } from "@/lib/work-navigation";
+import type { FacultyRef } from "@/types/faculty";
 
 const ITEM_CLASS = "h-10 rounded-xl px-3 text-sidebar-foreground/80 transition-colors duration-150 data-active:font-semibold";
+
+export type SidebarFaculty = FacultyRef & { isActive: boolean };
 
 interface WorkSidebarProps {
   area: WorkView;
   role: Role;
   counts: Record<WorkBadge, number>;
+  /** Every faculty (admin panel): the one of the URL heads the sidebar. */
+  faculties: SidebarFaculty[];
 }
 
-/** The work area's nav, filtered by role. Items whose page doesn't exist yet are disabled ("Bientôt"). */
-export function WorkSidebar({ area, role, counts }: WorkSidebarProps) {
+/**
+ * The work area's nav, filtered by role. In the admin panel, inside a faculty
+ * (`/admin/<slug>/…`) the faculty block and its items come first, then the global
+ * section. Items whose page doesn't exist yet are disabled ("Bientôt").
+ */
+export function WorkSidebar({ area, role, counts, faculties }: WorkSidebarProps) {
   const pathname = usePathname();
-  const sections = workNavFor(area, role);
+  const slug = area === "admin" ? adminFacultySlugOfPath(pathname) : null;
+  const faculty = slug ? faculties.find((f) => f.slug === slug) : undefined;
+  const sections = workNavFor(area, role, faculty?.slug ?? null);
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarContent className="pt-2">
+      {faculty && <FacultyBlock faculty={faculty} />}
+      <SidebarContent className={faculty ? undefined : "pt-2"}>
         {sections.map((section, i) => (
-          <SidebarGroup key={section.title ?? i} className={i === 0 ? "pt-4" : undefined}>
+          <SidebarGroup key={section.title ?? i} className={i === 0 && !section.title ? "pt-4" : undefined}>
             {section.title && <SidebarGroupLabel>{section.title}</SidebarGroupLabel>}
             <SidebarGroupContent>
               <SidebarMenu className="gap-1">
                 {section.items.map((item) => (
                   <SidebarMenuItem key={item.href}>
                     {item.ready ? (
-                      <ReadyItem item={item} active={isWorkNavActive(pathname, item.href, VIEW_HOME[area])} count={item.badge ? counts[item.badge] : 0} />
+                      <ReadyItem item={item} active={isWorkNavActive(pathname, item)} count={item.badge ? counts[item.badge] : 0} />
                     ) : (
                       <SoonItem item={item} />
                     )}
@@ -58,6 +74,36 @@ export function WorkSidebar({ area, role, counts }: WorkSidebarProps) {
       </SidebarContent>
       <SidebarRail />
     </Sidebar>
+  );
+}
+
+/** The faculty the admin works in: emblem, name and "Changer" (back to the faculty cards). */
+function FacultyBlock({ faculty }: { faculty: SidebarFaculty }) {
+  const { setOpenMobile } = useSidebar();
+  return (
+    <SidebarHeader data-faculty-color={faculty.color} className="border-b border-sidebar-border px-2 pt-4 pb-3">
+      <div className="flex items-center gap-2.5 px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+        <FacultyEmblem faculty={faculty} size="sm" />
+        <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+          <p className="eyebrow">Faculté</p>
+          <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
+            {faculty.name}
+            {!faculty.isActive && (
+              <Badge variant="secondary" className="px-1.5 text-[0.625rem]">
+                Masquée
+              </Badge>
+            )}
+          </p>
+        </div>
+        <Link
+          href={ADMIN_ROOT}
+          onClick={() => setOpenMobile(false)}
+          className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-sidebar-accent group-data-[collapsible=icon]:hidden"
+        >
+          Changer
+        </Link>
+      </div>
+    </SidebarHeader>
   );
 }
 

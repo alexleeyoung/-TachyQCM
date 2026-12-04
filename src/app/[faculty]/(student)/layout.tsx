@@ -9,7 +9,7 @@ import { ShellSkeleton } from "@/components/layout/ShellSkeleton";
 import { PendingContent, PendingProvider } from "@/components/shared/PendingProvider";
 import { RememberFaculty } from "@/components/faculty/FacultyColor";
 import { TopBar } from "@/components/layout/TopBar";
-import { facultyPath } from "@/lib/faculty/paths";
+import { ADMIN_FACULTY_COOKIE, adminSwitchTarget, facultyPath } from "@/lib/faculty/paths";
 import { requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
 import { getActiveFaculties, getUserFacultyIds, resolveFaculty } from "@/server/faculties";
@@ -53,12 +53,17 @@ async function StudentShell({ children, params }: { children: ReactNode; params:
   ]);
   const defaultOpen = cookieStore.get(SIDEBAR_COOKIE)?.value !== "false";
   const work = workAreaFor(user.role);
+  const rememberedWork = decodeLastPath(cookieStore.get(LAST_PATH_COOKIE.work)?.value);
   const viewSwitch: ViewSwitch | undefined = work
     ? {
         current: "student",
         work,
         studentHref: facultyPath(faculty.slug, "/dashboard"),
-        workHref: lastPathFor(work, decodeLastPath(cookieStore.get(LAST_PATH_COOKIE.work)?.value)),
+        // Admins land in this faculty's panel when they last worked there, else on the faculty cards
+        workHref:
+          work === "admin"
+            ? adminSwitchTarget(lastPathFor(work, rememberedWork), cookieStore.get(ADMIN_FACULTY_COOKIE)?.value, faculty.slug)
+            : lastPathFor(work, rememberedWork),
         badge: shell.user.staffBadge,
       }
     : undefined;

@@ -19,6 +19,7 @@ import { CourseRow } from "@/components/admin/structure/CourseRow";
 import { InlineNameInput } from "@/components/admin/structure/InlineNameInput";
 import { MergeCourseDialog } from "@/components/admin/structure/MergeCourseDialog";
 import { PasteCoursesDialog } from "@/components/admin/structure/PasteCoursesDialog";
+import { useAdminFacultyPath, useFaculty } from "@/components/faculty/FacultyProvider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
@@ -58,10 +59,12 @@ export function ModulePane({ module, courses, modules }: ModulePaneProps) {
   const [deletePending, startDelete] = useTransition();
   const [blocked, setBlocked] = useState<Blocked | null>(null);
   const otherModules = modules.filter((m) => m.id !== module.id);
+  const { slug: faculty } = useFaculty();
+  const adminPath = useAdminFacultyPath();
 
   function renameModule(name: string) {
     startRename(async () => {
-      const result = await renameModuleAction({ id: module.id, name, expectedName: module.name });
+      const result = await renameModuleAction({ faculty, id: module.id, name, expectedName: module.name });
       if (!result.success) return setRenameError(result.fieldErrors?.name?.[0] ?? result.error);
       toast.success("Module renommé.");
       setRenameError(null);
@@ -72,7 +75,7 @@ export function ModulePane({ module, courses, modules }: ModulePaneProps) {
   function addCourse(name: string) {
     if (courses.some((c) => nameKey(c.name) === nameKey(name))) return setAddError("Ce module a déjà un cours de ce nom.");
     startAdd(async () => {
-      const result = await createCoursesAction({ moduleId: module.id, names: [name] });
+      const result = await createCoursesAction({ faculty, moduleId: module.id, names: [name] });
       if (!result.success) return setAddError(result.fieldErrors?.["names.0"]?.[0] ?? result.error);
       setAddError(null);
       setAddKey((k) => k + 1); // next empty row, focused
@@ -82,7 +85,7 @@ export function ModulePane({ module, courses, modules }: ModulePaneProps) {
   function moveCourse(course: AdminCourse, direction: MoveDirection) {
     startMove(async () => {
       setOptimistic(moveItem(optimistic, course.id, direction));
-      const result = await moveCourseAction({ id: course.id, direction });
+      const result = await moveCourseAction({ faculty, id: course.id, direction });
       if (!result.success) toast.error(result.error);
     });
   }
@@ -90,7 +93,7 @@ export function ModulePane({ module, courses, modules }: ModulePaneProps) {
   function moveToModule(course: AdminCourse, moduleId: string) {
     const target = modules.find((m) => m.id === moduleId);
     startMove(async () => {
-      const result = await moveCourseToModuleAction({ id: course.id, moduleId });
+      const result = await moveCourseToModuleAction({ faculty, id: course.id, moduleId });
       if (!result.success) return void toast.error(result.error);
       toast.success(`« ${course.name} » déplacé vers ${target?.name ?? "l'autre module"}.`);
     });
@@ -107,7 +110,7 @@ export function ModulePane({ module, courses, modules }: ModulePaneProps) {
     setBlocked({
       title: `Impossible de supprimer « ${course.name} »`,
       reason: `Il est utilisé par ${usage}. Pour corriger un doublon, fusionne-le dans un autre cours (menu ⋮ › Fusionner dans…).`,
-      links: course.questionsTotal > 0 ? [{ href: `/admin/questions?course=${course.id}`, label: "Voir ses questions" }] : [],
+      links: course.questionsTotal > 0 ? [{ href: adminPath(`/questions?course=${course.id}`), label: "Voir ses questions" }] : [],
     });
   }
 
@@ -121,13 +124,13 @@ export function ModulePane({ module, courses, modules }: ModulePaneProps) {
     setBlocked({
       title: `Impossible de supprimer « ${module.name} »`,
       reason: `Ce module contient ${usage}. Supprime ou déplace-les d'abord.`,
-      links: module.examsCount > 0 ? [{ href: `/admin/exams?module=${module.id}`, label: "Voir ses examens" }] : [],
+      links: module.examsCount > 0 ? [{ href: adminPath(`/exams?module=${module.id}`), label: "Voir ses examens" }] : [],
     });
   }
 
   function deleteCourse(course: AdminCourse) {
     startDelete(async () => {
-      const result = await deleteCourseAction({ id: course.id });
+      const result = await deleteCourseAction({ faculty, id: course.id });
       if (!result.success) return void toast.error(result.error);
       setDeletingCourse(null);
       if (!result.data.ok) {
@@ -140,7 +143,7 @@ export function ModulePane({ module, courses, modules }: ModulePaneProps) {
 
   function deleteModule() {
     startDelete(async () => {
-      const result = await deleteModuleAction({ id: module.id });
+      const result = await deleteModuleAction({ faculty, id: module.id });
       if (!result.success) return void toast.error(result.error);
       setDeletingModule(false);
       if (!result.data.ok) {

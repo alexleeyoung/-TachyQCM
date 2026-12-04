@@ -4,6 +4,7 @@ import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { mergeCoursesAction } from "@/actions/admin/modules";
+import { useFaculty } from "@/components/faculty/FacultyProvider";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -37,6 +38,7 @@ export function MergeCourseDialog({ source, targets, onClose }: MergeCourseDialo
   const inputId = useId();
   const target = targets.find((t) => t.id === targetId);
   const ready = target !== undefined && source !== null && typed.trim() === source.name;
+  const { slug: faculty } = useFaculty();
 
   function change(open: boolean) {
     if (pending || open) return;
@@ -48,7 +50,7 @@ export function MergeCourseDialog({ source, targets, onClose }: MergeCourseDialo
   function merge() {
     if (!ready) return;
     startTransition(async () => {
-      const result = await mergeCoursesAction({ sourceId: source.id, targetId: target.id });
+      const result = await mergeCoursesAction({ faculty, sourceId: source.id, targetId: target.id });
       if (!result.success) return void toast.error(result.error);
       const moved = describeCounts([
         [result.data.questions, "question"],

@@ -8,6 +8,8 @@ const RULES = {
   "admin.access": ["ADMIN"],
   "editor.access": ["ADMIN", "SUB_ADMIN"],
   "structure.manage": ["ADMIN"],
+  // Faculties and the global levels (faculty years stay under structure.manage)
+  "faculties.manage": ["ADMIN"],
   "question.create": ["ADMIN", "SUB_ADMIN"],
   "question.editOwn": ["ADMIN", "SUB_ADMIN"],
   "question.editAny": ["ADMIN"],

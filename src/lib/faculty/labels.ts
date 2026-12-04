@@ -14,6 +14,11 @@ const LEVEL_SHORT: Record<string, string> = {
   "6a": "6A",
 };
 
+/** "3A" for a numbered year, the full name otherwise ("Résidanat"). */
+export function levelShort(level: { slug: string; name: string }): string {
+  return LEVEL_SHORT[level.slug] ?? level.name;
+}
+
 /**
  * Open levels in one line: consecutive years become a range, Résidanat comes last.
  * ["1a" … "6a", "residanat"] → "1A → 6A + Résidanat"; ["3a", "residanat"] → "3A + Résidanat".

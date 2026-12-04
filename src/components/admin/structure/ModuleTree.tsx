@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { createModuleAction } from "@/actions/admin/modules";
 import { ReorderButtons } from "@/components/admin/kit/RowControls";
 import { InlineNameInput } from "@/components/admin/structure/InlineNameInput";
+import { useFaculty } from "@/components/faculty/FacultyProvider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { MoveDirection } from "@/lib/admin/reorder";
@@ -28,10 +29,11 @@ export function ModuleTree({ year, modules, selectedId, onSelect, onMove, onCrea
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const { slug: faculty } = useFaculty();
 
   function create(name: string) {
     startTransition(async () => {
-      const result = await createModuleAction({ facultyYearId: year.id, name });
+      const result = await createModuleAction({ faculty, facultyYearId: year.id, name });
       if (!result.success) return setError(result.fieldErrors?.name?.[0] ?? result.error);
       toast.success(`Module « ${name.trim()} » créé.`);
       setError(null);

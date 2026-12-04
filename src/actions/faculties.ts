@@ -2,7 +2,8 @@
 
 import { cookies, headers } from "next/headers";
 
-import { FACULTY_COOKIE, FACULTY_COOKIE_MAX_AGE } from "@/lib/faculty/paths";
+import { ADMIN_FACULTY_COOKIE, FACULTY_COOKIE, FACULTY_COOKIE_MAX_AGE } from "@/lib/faculty/paths";
+import { can } from "@/lib/permissions";
 import { facultyInterestSchema, facultySlugSchema } from "@/lib/validations/faculty";
 import { getSessionUser } from "@/server/auth";
 import { getFacultyBySlug, registerFacultyInterest, rememberLastFaculty } from "@/server/faculties";
@@ -33,6 +34,18 @@ export async function rememberFacultyAction(slug: unknown): Promise<void> {
       console.error("[remember-faculty] failed", error);
     }
   }
+}
+
+/**
+ * Decision A4: the admin's last faculty (`tq_admin_faculty` cookie only), set when an admin
+ * enters `/admin/<slug>/…` with another faculty remembered. Hidden faculties count.
+ */
+export async function rememberAdminFacultyAction(slug: unknown): Promise<void> {
+  const parsed = facultySlugSchema.safeParse(slug);
+  if (!parsed.success) return;
+  const [faculty, user] = await Promise.all([getFacultyBySlug(parsed.data), getSessionUser()]);
+  if (!faculty || !can(user?.role, "admin.access")) return;
+  (await cookies()).set(ADMIN_FACULTY_COOKIE, faculty.slug, { path: "/", maxAge: FACULTY_COOKIE_MAX_AGE, sameSite: "lax" });
 }
 
 /** "Me prévenir" on a faculty that isn't open yet. */

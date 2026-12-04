@@ -8,6 +8,7 @@ import { WorkSidebar } from "@/components/work/WorkSidebar";
 import { WorkTopBar } from "@/components/work/WorkTopBar";
 import { LAST_PATH_COOKIE, VIEW_HOME, decodeLastPath, lastPathFor, workAreaFor, type ViewSwitch, type WorkView } from "@/lib/view";
 import { requirePermission } from "@/server/auth";
+import { getAllFaculties } from "@/server/faculties";
 import { getStaffCounts, getStaffUser, staffBadge } from "@/server/staff";
 
 const SIDEBAR_COOKIE = "work_sidebar_state";
@@ -21,7 +22,12 @@ export async function WorkShell({ area, children }: { area: WorkView; children: 
     cookies(),
     requirePermission(area === "admin" ? "admin.access" : "editor.access"),
   ]);
-  const [user, counts] = await Promise.all([getStaffUser(session.id), getStaffCounts(session.id, session.role)]);
+  const [user, counts, faculties] = await Promise.all([
+    getStaffUser(session.id),
+    getStaffCounts(session.id, session.role),
+    // The admin sidebar shows the faculty of the URL (cached list, hidden faculties included)
+    area === "admin" ? getAllFaculties() : Promise.resolve([]),
+  ]);
 
   // Staff only reach this point, so workAreaFor is never null here
   const work = workAreaFor(user.role) ?? area;
@@ -42,7 +48,7 @@ export async function WorkShell({ area, children }: { area: WorkView; children: 
       >
         <ViewAccent view={area} />
         <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-0.5 bg-primary" />
-        <WorkSidebar area={area} role={user.role} counts={counts} />
+        <WorkSidebar area={area} role={user.role} counts={counts} faculties={faculties} />
         <SidebarInset>
           <WorkTopBar area={area} user={user} viewSwitch={viewSwitch} />
           <main className="flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>

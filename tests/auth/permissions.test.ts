@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { homeFor, isEditorRoute, isProtectedRoute, staffAreaRedirect } from "@/lib/auth/routes";
 import { PERMISSIONS, can, type Permission } from "@/lib/permissions";
 import { decodeLastPath, lastPathCookie, lastPathFor, viewOfPath, workAreaFor } from "@/lib/view";
-import { workNavFor } from "@/lib/work-navigation";
+import { isWorkNavActive, workNavFor } from "@/lib/work-navigation";
 
 const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; deviceId: string } } }));
 
@@ -139,9 +139,28 @@ describe("work navigation", () => {
   const labels = (area: "admin" | "editor", role: "ADMIN" | "SUB_ADMIN") =>
     workNavFor(area, role).flatMap((s) => s.items.map((i) => i.label));
 
-  it("shows admins every admin section", () => {
-    expect(workNavFor("admin", "ADMIN").map((s) => s.title)).toEqual([undefined, "Contenu", "Ventes", "Utilisateurs"]);
-    expect(labels("admin", "ADMIN")).toContain("Paiements");
+  it("shows admins only the global section outside a faculty", () => {
+    expect(workNavFor("admin", "ADMIN").map((s) => s.title)).toEqual(["Toutes les facultés"]);
+    expect(labels("admin", "ADMIN")).toEqual(["Facultés", "Niveaux", "Paiements", "Utilisateurs", "Journal d'audit"]);
+  });
+
+  it("puts the faculty's sections above the global one inside a faculty", () => {
+    const nav = workNavFor("admin", "ADMIN", "oran");
+    expect(nav.map((s) => s.title)).toEqual([undefined, "Contenu", "Suivi", "Toutes les facultés"]);
+    expect(nav[1].items.map((i) => i.href)).toEqual([
+      "/admin/oran/structure",
+      "/admin/oran/exams",
+      "/admin/oran/questions",
+      "/admin/oran/import",
+    ]);
+    expect(nav[0].items[0]).toMatchObject({ href: "/admin/oran", exact: true });
+  });
+
+  it("matches nav items on their sub-pages, home items only exactly, query ignored", () => {
+    expect(isWorkNavActive("/admin/oran/exams/x1", { href: "/admin/oran/exams" })).toBe(true);
+    expect(isWorkNavActive("/admin/oran/exams", { href: "/admin/oran", exact: true })).toBe(false);
+    expect(isWorkNavActive("/admin/faculties", { href: "/admin/faculties?tab=levels" })).toBe(true);
+    expect(isWorkNavActive("/admin/oranais", { href: "/admin/oran" })).toBe(false);
   });
 
   it("never shows admin items to a sub admin", () => {

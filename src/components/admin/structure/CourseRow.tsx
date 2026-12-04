@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { renameCourseAction } from "@/actions/admin/modules";
 import { ReorderButtons, RowMenu } from "@/components/admin/kit/RowControls";
 import { InlineNameInput } from "@/components/admin/structure/InlineNameInput";
+import { useFaculty } from "@/components/faculty/FacultyProvider";
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -40,10 +41,11 @@ export function CourseRow({ course, isFirst, isLast, otherModules, canMerge, onM
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const movable = course.questionsTotal === 0;
+  const { slug: faculty } = useFaculty();
 
   function rename(name: string) {
     startTransition(async () => {
-      const result = await renameCourseAction({ id: course.id, name, expectedName: course.name });
+      const result = await renameCourseAction({ faculty, id: course.id, name, expectedName: course.name });
       if (!result.success) return setError(result.fieldErrors?.name?.[0] ?? result.error);
       toast.success("Cours renommé.");
       setError(null);

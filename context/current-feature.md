@@ -1,18 +1,37 @@
-# Current Feature
+# Current Feature: Faculty Spaces Part 4.1 – Admin inside a faculty
 
-<!-- Feature name and a short description -->
+`/admin` opens on faculty cards; picking one opens that faculty's panel at `/admin/<slug>/…`, where structure and exams belong to that faculty only. Global sections (Paiements, Niveaux, later Utilisateurs and Journal d'audit) stay at `/admin/…`. Spec: @context/features/faculty-space-4-1-spec.md (roadmap @context/features/faculty-space-roadmap.md, followed by @context/features/faculty-space-4-2-spec.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress (owner approved A1, A4, A5 as recommended on 2026-12-04)
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **Decisions A1, A4, A5 confirmed with the owner at start** (global vs per faculty, `tq_admin_faculty` cookie, old-URL redirects).
+- **Routes**: `/admin` (faculty cards + global block), `/admin/faculties` (Niveaux tab; Facultés tab "Bientôt"), `/admin/payments` (global), `/admin/[faculty]/layout.tsx` (resolves faculty, inactive allowed for admins, 404 when unknown), `/admin/[faculty]` home, `/admin/[faculty]/structure` (Années + Modules et cours), `/admin/[faculty]/exams/…` (moved); `/admin/structure` and `/admin/exams[/…]` redirect to the cookie's faculty else Alger, keeping the query (`?source=` dropped).
+- `faculties`, `payments`, `structure`, `exams` added to `RESERVED_SLUGS`; the route-folder test also covers `src/app/(admin)/admin/*`.
+- `adminFacultyPath(slug, path)` in `src/lib/faculty/paths.ts`; every per-faculty admin link uses it; the Vitest link scan rejects hard-coded `"/admin/exams"` / `"/admin/structure"`.
+- Sidebar (`work-navigation.ts`): faculty block (emblem, name, "Changer" → `/admin`) above per-faculty items; global items in a "Toutes les facultés" section; no faculty block on `/admin` and global pages. Breadcrumb "Alger › Contenu › Examens".
+- `ViewSwitcher` / `lastPathFor` accept the new admin paths; switching from `/oran/…` opens `/admin/oran` when last there, else `/admin`. Visiting `/admin/<slug>/…` sets `tq_admin_faculty` (cookie only).
+- **Faculty cards** (`sortOrder`, inactive with "Masquée"): emblem / monogram, open levels, published questions + drafts, active subscribers, pending receipts (red when > 0), "N personnes intéressées" when no open year; "Continuer avec …" on top; global block (Facultés, Paiements with badge, Niveaux, "Bientôt" Utilisateurs / Journal d'audit). One grouped `$queryRaw`, shaping in pure tested `src/lib/admin/faculty-cards.ts`. No "Nouvelle faculté" yet.
+- **Faculty home**: today's admin home scoped to the faculty; receipts link to `/admin/payments?faculty=<slug>`.
+- **Années tab**: one row per global level; open rows show price, active subscribers, modules, Active / Masquée, edit sheet with price warning + launch price (switch, price, end date; Zod: below price, future date, both or neither; `faculty_years_promo_check` mapped to French; off clears both; "Lancement · jusqu'au 31/01" badge); not open rows "Ouvrir" → sheet creating the `FacultyYear` (duplicate → "Cette année est déjà ouverte"); Résidanat note "Débloque les 6 années d'Alger"; hide = same rules as today; delete only when empty, else `BlockedDelete` with counts; forms send `expected`.
+- **Modules et cours tab**: part 3 editor with year chips = this faculty's open levels (hidden included), all queries / mutations scoped to the faculty year; "Aucune année ouverte" + link when none.
+- **Exams**: list, coverage, exam page, preview scoped to the faculty; every action takes the faculty slug, resolves it on the server and refuses foreign ids ("Introuvable dans cette faculté"); `findExamByKey` / duplicate check unchanged but the module must be in the faculty; `publishExamDrafts` sets `Exam.publishedAt` when null in the same transaction (rule noted in `admin-roadmap.md`); catalogue link and preview use the URL faculty.
+- **Niveaux** (`/admin/faculties?tab=levels`): global levels table (order ↑/↓, name, slug, "Débloque toutes les années" tag, number of faculties where open); edit name + slug in a `FormSheet`; reorder; no create / delete.
+- **Payments**: "Faculté" column and `?faculty=<slug>` filter, year label "3A · Oran"; approval flow unchanged.
+- **Server**: new `src/server/admin/faculties.ts` (`getFacultyCards`, `resolveAdminFaculty` with React `cache`, `listFacultyYearsAdmin`, `openFacultyYear`, `updateFacultyYear`, `deleteFacultyYear`, `updateStudyYear`, `moveStudyYear`); `structure.ts`, `modules.ts`, `exams.ts` take the URL faculty and check every id; `contentChanged(facultyId)`; faculty-year and level changes also `updateTag(FACULTIES_CACHE_TAG)`; `getAdminFaculty` / `getAdminFacultyUncached` and every `TODO(faculty-4)` removed; check scripts pass the faculty explicitly.
+- **Permissions / audit**: new `faculties.manage` (admin only) for the global block and Niveaux; faculty years under `structure.manage`; audit entity types `faculty_year` (open, update, hide, delete) and `study_year`.
+- **Tests**: Vitest for `adminFacultyPath` + redirect helper, card shaping, launch-price validation, route-folder / reserved-slug test, link scan; new `npm run admin-faculties:check` (dev branch only, cleans up); `admin-structure:check`, `admin-modules:check`, `admin-exams:check` updated and run; browser path per the spec (`/admin` → Oran → Examens → create → publish → "Nouveau à Oran"; open a Constantine year with a launch price; `/admin/exams` bookmark redirect; 375px).
 
 ## Notes
 
-<!-- any extra notes-->
+- No migration: every column needed exists since part 1.
+- Out of scope (part 4.2): faculty create / edit / hide / delete, emblem upload, interested people list and "Prévenir", structure copy, "Nouvelle faculté". Part 5: sub admin assignment and `/redaction/[faculty]`.
+- Next 16 + Cache Components: static admin folders win over `[faculty]`; check the docs before the new layout (same `instant = false` pattern as the student `[faculty]` layout if needed).
+- Neon dev host times out from the owner's network: retry check scripts at most 2 times, then report.
+- Keep browser checks short (one 375px path, one desktop path).
 
 ## History
 

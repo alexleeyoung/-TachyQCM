@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 
 import { Prisma } from "@/generated/prisma/client";
+import { levelShort } from "@/lib/faculty/labels";
 import { currentPrice } from "@/lib/faculty/price";
 import { prisma } from "@/lib/prisma";
 import { deleteReceipt, isReceiptStorageConfigured, putReceipt, receiptUrl } from "@/lib/r2";
@@ -112,9 +113,23 @@ export async function countPendingProofs(): Promise<number> {
   return prisma.paymentProof.count({ where: { status: "PENDING" } });
 }
 
-export async function listPendingProofs(): Promise<PendingProof[]> {
+/** Pending receipts per faculty (filter chips of the queue), in picker order. */
+export async function countPendingProofsByFaculty(): Promise<{ slug: string; name: string; count: number }[]> {
+  const [faculties, groups] = await Promise.all([
+    prisma.faculty.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, slug: true, name: true } }),
+    prisma.$queryRaw<{ faculty_id: string; count: number }[]>`
+      SELECT fy.faculty_id, COUNT(*)::int AS count
+      FROM payment_proofs p JOIN faculty_years fy ON fy.id = p.faculty_year_id
+      WHERE p.status = 'PENDING'
+      GROUP BY fy.faculty_id`,
+  ]);
+  return faculties.map((f) => ({ slug: f.slug, name: f.name, count: groups.find((g) => g.faculty_id === f.id)?.count ?? 0 }));
+}
+
+/** The queue, oldest first; `facultySlug` keeps one faculty's receipts. */
+export async function listPendingProofs(facultySlug?: string): Promise<PendingProof[]> {
   const proofs = await prisma.paymentProof.findMany({
-    where: { status: "PENDING" },
+    where: { status: "PENDING", ...(facultySlug ? { facultyYear: { faculty: { slug: facultySlug } } } : {}) },
     orderBy: { createdAt: "asc" },
     take: 100,
     select: {
@@ -133,7 +148,7 @@ export async function listPendingProofs(): Promise<PendingProof[]> {
           promoPriceDzd: true,
           promoEndsAt: true,
           faculty: { select: { name: true } },
-          studyYear: { select: { name: true } },
+          studyYear: { select: { name: true, slug: true } },
         },
       },
     },
@@ -153,8 +168,7 @@ export async function listPendingProofs(): Promise<PendingProof[]> {
     id: p.id,
     studentName: p.user?.name ?? null,
     studentEmail: p.user?.email ?? null,
-    yearName: `${p.facultyYear.studyYear.name} · ${p.facultyYear.faculty.name}`,
-    amountDzd: p.amountDzd,
+    yearName: `${levelShort(p.facultyYear.studyYear)} · ${p.facultyYear.faculty.name}`,    amountDzd: p.amountDzd,
     currentPriceDzd: currentPrice(p.facultyYear, now).price,
     reference: p.reference,
     paidOn: p.paidOn?.toISOString().slice(0, 10) ?? null,

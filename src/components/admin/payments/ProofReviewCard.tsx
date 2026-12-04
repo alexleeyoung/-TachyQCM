@@ -46,7 +46,7 @@ export function ProofReviewCard({ proof }: { proof: PendingProof }) {
             <span className="text-sm text-muted-foreground">{proof.studentEmail}</span>
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            <dt className="text-muted-foreground">Année</dt>
+            <dt className="text-muted-foreground">Année · Faculté</dt>
             <dd>{proof.yearName}</dd>
             <dt className="text-muted-foreground">Montant attendu</dt>
             <dd>

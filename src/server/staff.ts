@@ -62,12 +62,15 @@ export interface AdminHomeData extends StaffCounts {
   drafts: number;
 }
 
-export async function getAdminHomeData(userId: string): Promise<AdminHomeData> {
-  const [counts, drafts] = await Promise.all([
-    getStaffCounts(userId, "ADMIN"),
-    prisma.question.count({ where: { status: "DRAFT", deletedAt: null } }),
+/** One faculty's admin home: its pending receipts, open reports and drafts. */
+export async function getAdminHomeData(facultyId: string): Promise<AdminHomeData> {
+  const inFaculty = { exam: { module: { facultyYear: { facultyId } } } };
+  const [receipts, reports, drafts] = await Promise.all([
+    prisma.paymentProof.count({ where: { status: "PENDING", facultyYear: { facultyId } } }),
+    prisma.questionReport.count({ where: { status: "OPEN", question: { deletedAt: null, ...inFaculty } } }),
+    prisma.question.count({ where: { status: "DRAFT", deletedAt: null, ...inFaculty } }),
   ]);
-  return { ...counts, drafts };
+  return { receipts, reports, drafts };
 }
 
 export interface EditorLastExam {

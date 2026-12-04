@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { moveModuleAction } from "@/actions/admin/modules";
 import { ModulePane } from "@/components/admin/structure/ModulePane";
 import { ModuleTree } from "@/components/admin/structure/ModuleTree";
+import { useFaculty } from "@/components/faculty/FacultyProvider";
 import { LinkPendingLabel } from "@/components/shared/LinkPending";
 import { Card } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -29,6 +30,7 @@ export function ModulesEditor({ tree, initialModuleId }: { tree: AdminYearTree; 
   const paneRef = useRef<HTMLDivElement>(null);
   // A deleted or unknown module falls back to the first one
   const selected = modules.find((m) => m.id === chosenId) ?? modules[0] ?? null;
+  const { slug: faculty } = useFaculty();
 
   function select(id: string, scroll = true) {
     setChosenId(id);
@@ -43,7 +45,7 @@ export function ModulesEditor({ tree, initialModuleId }: { tree: AdminYearTree; 
   function moveModule(module: AdminModule, direction: MoveDirection) {
     startMove(async () => {
       setOptimistic(moveItem(modules, module.id, direction));
-      const result = await moveModuleAction({ id: module.id, direction });
+      const result = await moveModuleAction({ faculty, id: module.id, direction });
       if (!result.success) toast.error(result.error);
     });
   }

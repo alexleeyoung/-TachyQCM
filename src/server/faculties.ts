@@ -74,24 +74,12 @@ export async function getFacultySlugOfYear(facultyYearId: string): Promise<strin
   return year?.faculty.slug ?? null;
 }
 
-/** Slug of the faculty every row was attached to by the part 1 migration. */
-const ADMIN_FACULTY_SLUG = "alger";
-
-/**
- * TEMPORARY, admin only. TODO(faculty-4): the admin works inside a faculty from the URL
- * (`/admin/[faculty]/…`). Until then the admin screens work on Alger.
- */
-export async function getAdminFaculty(): Promise<FacultySummary> {
-  const faculty = await getFacultyBySlug(ADMIN_FACULTY_SLUG);
-  if (!faculty) throw new Error(`Faculty "${ADMIN_FACULTY_SLUG}" is missing`);
-  return faculty;
-}
-
-/** Same, without Next's cache (check scripts). TODO(faculty-4): remove with getAdminFaculty. */
-export async function loadAdminFaculty(): Promise<FacultySummary> {
-  const faculty = await loadFacultyBySlug(ADMIN_FACULTY_SLUG);
-  if (!faculty) throw new Error(`Faculty "${ADMIN_FACULTY_SLUG}" is missing`);
-  return faculty;
+/** Every faculty, hidden ones included, in picker order (admin sidebar and redirects). */
+export async function getAllFaculties(): Promise<FacultySummary[]> {
+  "use cache";
+  cacheTag(FACULTIES_CACHE_TAG);
+  cacheLife("hours");
+  return prisma.faculty.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: FACULTY_SELECT });
 }
 
 // ------------------------------------------------------------

@@ -4,6 +4,7 @@ import { useId, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { createCoursesAction } from "@/actions/admin/modules";
+import { useFaculty } from "@/components/faculty/FacultyProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -36,6 +37,7 @@ export function PasteCoursesDialog({ open, onOpenChange, moduleId, moduleName, e
   const parsed = useMemo(() => parseCourseList(text, existing), [text, existing]);
   const count = parsed.toCreate.length;
   const tooMany = count > PASTE_MAX;
+  const { slug: faculty } = useFaculty();
 
   function change(next: boolean) {
     if (pending) return;
@@ -45,7 +47,7 @@ export function PasteCoursesDialog({ open, onOpenChange, moduleId, moduleName, e
 
   function create() {
     startTransition(async () => {
-      const result = await createCoursesAction({ moduleId, names: parsed.toCreate });
+      const result = await createCoursesAction({ faculty, moduleId, names: parsed.toCreate });
       if (!result.success) return void toast.error(result.error);
       const n = result.data.ids.length;
       toast.success(`${n} cours ajouté${n > 1 ? "s" : ""} à ${moduleName}.`);

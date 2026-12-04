@@ -27,6 +27,12 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "manifest.webmanifest",
   "facultes",
   "faculties",
+  // Global admin pages and old admin URLs (`/admin/<section>` wins over `/admin/[faculty]`)
+  "payments",
+  "structure",
+  "exams",
+  "users",
+  "audit",
   "about",
   "contact",
   "legal",

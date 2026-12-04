@@ -1,17 +1,3 @@
-/** A level with one faculty's price and visibility (`id` = StudyYear id). */
-export interface AdminStudyYear {
-  id: string;
-  name: string;
-  slug: string;
-  sortOrder: number;
-  priceDzd: number;
-  unlocksAllYears: boolean;
-  isActive: boolean;
-  modulesCount: number;
-  /** Distinct users with a subscription running now (started, not expired). */
-  activeSubscribers: number;
-}
-
 /** A faculty year in the modules editor (`id` = FacultyYear id). */
 export interface AdminYearChip {
   id: string;

@@ -1,6 +1,6 @@
 "use server";
 
-import { adminAction } from "@/actions/admin/action";
+import { facultyAction } from "@/actions/admin/action";
 import { contentChanged } from "@/actions/admin/revalidate";
 import { moveSchema } from "@/lib/validations/admin/structure";
 import {
@@ -25,61 +25,63 @@ import {
   renameModule,
 } from "@/server/admin/modules";
 
+// Every action works in the faculty of the admin URL (`faculty` slug next to the input).
+
 // Modules -----------------------------------------------------
 
-export const createModuleAction = adminAction("structure.manage", createModuleSchema, async (input, user) => {
-  const created = await createModule(user.id, input.facultyYearId, input.name);
-  await contentChanged();
+export const createModuleAction = facultyAction("structure.manage", createModuleSchema, async (input, user, faculty) => {
+  const created = await createModule(user.id, faculty.id, input.facultyYearId, input.name);
+  contentChanged(faculty.id);
   return created;
 });
 
-export const renameModuleAction = adminAction("structure.manage", renameSchema, async (input, user) => {
-  await renameModule(user.id, input.id, input.name, input.expectedName);
-  await contentChanged();
+export const renameModuleAction = facultyAction("structure.manage", renameSchema, async (input, user, faculty) => {
+  await renameModule(user.id, faculty.id, input.id, input.name, input.expectedName);
+  contentChanged(faculty.id);
 });
 
-export const deleteModuleAction = adminAction("structure.manage", idSchema, async (input, user) => {
-  const result = await deleteModule(user.id, input.id);
-  if (result.ok) await contentChanged();
+export const deleteModuleAction = facultyAction("structure.manage", idSchema, async (input, user, faculty) => {
+  const result = await deleteModule(user.id, faculty.id, input.id);
+  if (result.ok) contentChanged(faculty.id);
   return result;
 });
 
-export const moveModuleAction = adminAction("structure.manage", moveSchema, async (input, user) => {
-  await moveModule(user.id, input.id, input.direction);
-  await contentChanged();
+export const moveModuleAction = facultyAction("structure.manage", moveSchema, async (input, user, faculty) => {
+  await moveModule(user.id, faculty.id, input.id, input.direction);
+  contentChanged(faculty.id);
 });
 
 // Courses -----------------------------------------------------
 
-export const createCoursesAction = adminAction("structure.manage", createCoursesSchema, async (input, user) => {
-  const created = await createCourses(user.id, input.moduleId, input.names);
-  await contentChanged();
+export const createCoursesAction = facultyAction("structure.manage", createCoursesSchema, async (input, user, faculty) => {
+  const created = await createCourses(user.id, faculty.id, input.moduleId, input.names);
+  contentChanged(faculty.id);
   return created;
 });
 
-export const renameCourseAction = adminAction("structure.manage", renameCourseSchema, async (input, user) => {
-  await renameCourse(user.id, input.id, input.name, input.expectedName);
-  await contentChanged();
+export const renameCourseAction = facultyAction("structure.manage", renameCourseSchema, async (input, user, faculty) => {
+  await renameCourse(user.id, faculty.id, input.id, input.name, input.expectedName);
+  contentChanged(faculty.id);
 });
 
-export const deleteCourseAction = adminAction("structure.manage", idSchema, async (input, user) => {
-  const result = await deleteCourse(user.id, input.id);
-  if (result.ok) await contentChanged();
+export const deleteCourseAction = facultyAction("structure.manage", idSchema, async (input, user, faculty) => {
+  const result = await deleteCourse(user.id, faculty.id, input.id);
+  if (result.ok) contentChanged(faculty.id);
   return result;
 });
 
-export const moveCourseAction = adminAction("structure.manage", moveSchema, async (input, user) => {
-  await moveCourse(user.id, input.id, input.direction);
-  await contentChanged();
+export const moveCourseAction = facultyAction("structure.manage", moveSchema, async (input, user, faculty) => {
+  await moveCourse(user.id, faculty.id, input.id, input.direction);
+  contentChanged(faculty.id);
 });
 
-export const mergeCoursesAction = adminAction("structure.manage", mergeCoursesSchema, async (input, user) => {
-  const moved = await mergeCourses(user.id, input.sourceId, input.targetId);
-  await contentChanged();
+export const mergeCoursesAction = facultyAction("structure.manage", mergeCoursesSchema, async (input, user, faculty) => {
+  const moved = await mergeCourses(user.id, faculty.id, input.sourceId, input.targetId);
+  contentChanged(faculty.id);
   return moved;
 });
 
-export const moveCourseToModuleAction = adminAction("structure.manage", moveCourseToModuleSchema, async (input, user) => {
-  await moveCourseToModule(user.id, input.id, input.moduleId);
-  await contentChanged();
+export const moveCourseToModuleAction = facultyAction("structure.manage", moveCourseToModuleSchema, async (input, user, faculty) => {
+  await moveCourseToModule(user.id, faculty.id, input.id, input.moduleId);
+  contentChanged(faculty.id);
 });

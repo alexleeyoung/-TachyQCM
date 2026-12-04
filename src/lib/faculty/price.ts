@@ -25,6 +25,22 @@ export function currentPrice(year: PricedFacultyYear, now: Date): CurrentPrice {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Africa/Algiers is UTC+1 all year (no daylight saving time). */
+const ALGIERS_OFFSET_MS = 60 * 60 * 1000;
+
+/**
+ * The admin picks the launch price's last day ("2027-01-31"); `promoEndsAt` stores the first
+ * instant without it: midnight starting the next day in Algiers (2027-01-31T23:00Z).
+ */
+export function promoEndFromDay(day: string): Date {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1) - ALGIERS_OFFSET_MS);
+}
+
+/** The last day of a launch price, as the admin typed it ("2027-01-31"). */
+export function promoDayOf(promoEndsAt: Date): string {
+  return new Date(promoEndsAt.getTime() - 1 + ALGIERS_OFFSET_MS).toISOString().slice(0, 10);
+}
 
 /** In the last days of a launch price, the label counts down instead of giving the date. */
 export const LAUNCH_COUNTDOWN_DAYS = 7;

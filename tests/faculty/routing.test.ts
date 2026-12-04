@@ -126,6 +126,18 @@ describe("reserved slugs", () => {
       .map((d) => d.name);
     for (const name of [...topLevel, ...grouped]) expect(RESERVED_SLUGS.has(name), name).toBe(true);
   });
+
+  it("covers every static folder next to /admin/[faculty]", () => {
+    const adminDir = join(process.cwd(), "src/app/(admin)/admin");
+    const folders = readdirSync(adminDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith("(") && !d.name.startsWith("["))
+      .map((d) => d.name);
+    expect(folders.length).toBeGreaterThan(0);
+    for (const name of folders) {
+      expect(RESERVED_SLUGS.has(name), name).toBe(true);
+      expect(isValidFacultySlug(name), name).toBe(false);
+    }
+  });
 });
 
 describe("labels", () => {
@@ -219,6 +231,20 @@ describe("no hard-coded student links", () => {
       const text = readFileSync(file, "utf8");
       return patterns.flatMap((p) => [...text.matchAll(p)].map((m) => `${relative(root, file)}: ${m[0].slice(0, 80)}`));
     });
+    expect(offenders).toEqual([]);
+  });
+
+  // Per-faculty admin pages live under /admin/<slug>/…: built with adminFacultyPath / useAdminFacultyPath
+  it("finds no hard-coded /admin/exams or /admin/structure link in code", () => {
+    const root = process.cwd();
+    // Route type names (`PageProps<"/admin/exams/[[...rest]]">` of the redirect pages) aren't links
+    const pattern = /(?<!Props<)["'`]\/admin\/(?:exams|structure)\b/;
+    const offenders = sourceFiles(join(root, "src")).flatMap((file) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && pattern.test(line))
+        .map((line) => `${relative(root, file)}: ${line.trim().slice(0, 80)}`),
+    );
     expect(offenders).toEqual([]);
   });
 });

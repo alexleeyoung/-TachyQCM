@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { deleteExamAction } from "@/actions/admin/exams";
 import { BlockedDelete } from "@/components/admin/kit/BlockedDelete";
 import { ConfirmDialog } from "@/components/admin/kit/ConfirmDialog";
+import { useAdminFacultyPath, useFaculty } from "@/components/faculty/FacultyProvider";
 import { examAdminLabel } from "@/lib/admin/exams";
 import { plural } from "@/lib/format";
 import { kindLabel } from "@/lib/sessions/filters";
@@ -36,11 +37,12 @@ function reasonOf(b: ExamBlocked): string {
 }
 
 export function ExamBlockedDelete({ blocked, showLink = true }: { blocked: ExamBlocked; showLink?: boolean }) {
+  const adminPath = useAdminFacultyPath();
   return (
     <BlockedDelete
       title={`Impossible de supprimer « ${blocked.label} »`}
       reason={reasonOf(blocked)}
-      links={showLink ? [{ href: `/admin/exams/${blocked.id}`, label: "Voir son contenu" }] : []}
+      links={showLink ? [{ href: adminPath(`/exams/${blocked.id}`), label: "Voir son contenu" }] : []}
     />
   );
 }
@@ -56,11 +58,12 @@ interface ExamDeleteDialogProps {
 export function ExamDeleteDialog({ exam, onOpenChange, onBlocked, onDeleted }: ExamDeleteDialogProps) {
   const [pending, startTransition] = useTransition();
   const label = exam ? examAdminLabel(exam) : "";
+  const { slug: faculty } = useFaculty();
 
   function remove() {
     if (!exam) return;
     startTransition(async () => {
-      const result = await deleteExamAction({ id: exam.id });
+      const result = await deleteExamAction({ faculty, id: exam.id });
       if (!result.success) return void toast.error(result.error);
       onOpenChange(false);
       if (!result.data.ok) return onBlocked({ id: exam.id, label, ...result.data });

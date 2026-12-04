@@ -4,7 +4,7 @@ import { applyOrder, moveItem } from "@/lib/admin/reorder";
 import { EXAM_TABLE } from "@/lib/admin/exams";
 import { structureTabFromParams } from "@/lib/admin/structure-tabs";
 import { isTableFiltered, pageWindow, tableStateFromParams, tableStateToSearch } from "@/lib/admin/table-url";
-import { studyYearFieldsSchema } from "@/lib/validations/admin/structure";
+import { facultyYearFieldsSchema, levelFieldsSchema } from "@/lib/validations/admin/structure";
 
 const rows = [
   { id: "a", sortOrder: 1 },
@@ -89,16 +89,22 @@ describe("table URL state", () => {
 });
 
 describe("structure validation", () => {
-  it("accepts a price as a string of digits and trims the name", () => {
-    expect(studyYearFieldsSchema.parse({ name: "  3ème   année ", priceDzd: "4500", isActive: true })).toEqual({
-      name: "3ème année",
+  it("accepts a price as a string of digits, without a launch price", () => {
+    expect(facultyYearFieldsSchema.parse({ priceDzd: "4500", isActive: true, launch: false, promoPriceDzd: "3000" })).toEqual({
       priceDzd: 4500,
       isActive: true,
+      promoPriceDzd: null,
+      promoEndsAt: null,
     });
   });
 
   it("refuses negative or decimal prices", () => {
-    expect(studyYearFieldsSchema.safeParse({ name: "1A", priceDzd: -1, isActive: true }).success).toBe(false);
-    expect(studyYearFieldsSchema.safeParse({ name: "1A", priceDzd: 10.5, isActive: true }).success).toBe(false);
+    expect(facultyYearFieldsSchema.safeParse({ priceDzd: -1, isActive: true, launch: false }).success).toBe(false);
+    expect(facultyYearFieldsSchema.safeParse({ priceDzd: 10.5, isActive: true, launch: false }).success).toBe(false);
+  });
+
+  it("trims and normalises a level, slug in lowercase", () => {
+    expect(levelFieldsSchema.parse({ name: "  3ème   année ", slug: " 3A " })).toEqual({ name: "3ème année", slug: "3a" });
+    expect(levelFieldsSchema.safeParse({ name: "3ème année", slug: "3 a" }).success).toBe(false);
   });
 });

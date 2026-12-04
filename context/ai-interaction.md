@@ -36,6 +36,11 @@ We will create a new branch for every feature/fix. Name branch **feature/[featur
 - Keep commits focused (one feature/fix per commit)
 - Never put "Generated With Claude" in the commit messages
 
+## Testing Limits
+
+- **Keep browser checks short**: one path at 375px (mobile) and one path on desktop. No extra breakpoints, dark mode or edge cases unless the owner asks.
+- **Neon timeouts**: if a check script or a database command times out on Neon (`ErrorEvent`, transaction start timeout, "connection closed"), retry it at most **2 times**. After that, stop and report which check didn't finish, instead of retrying again.
+
 ## When Stuck
 
 - If something isn't working after 2-3 attempts, stop and explain the issue
