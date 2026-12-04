@@ -6,10 +6,20 @@ Support work: "my code didn't unlock", "I changed phone", "make Karim a sub admi
 
 The items below are proposals. **Pick the ones you want** (table at the end) before this part starts.
 
+## Faculty scope
+
+- Accounts are **global** (one login for every faculty), so `/admin/users` stays in the "Toutes les facultés" section.
+- Subscriptions are per faculty year: every chip and row reads "3A · Oran"; a student can hold years in several faculties.
+- **Offrir une année** picks a faculty, then a level open there (`grantYear` on the faculty year, renewal from its current expiry). A grant on a hidden faculty year is allowed with a warning (support before launch).
+- **Transférer** on each subscription opens the faculty transfer dialog built in faculty spaces part 5 (I5, `transferSubscription`); this part only adds the entry point.
+- Sub admins: the user page shows their **assigned faculties** (`StaffFaculty`) with add / remove, the same services as the "Équipe" section of the faculty page (faculty spaces 5, E1). Changing a student to Sous-admin asks for at least one faculty in the same dialog, so nobody lands on the empty "Aucune faculté" workspace (E3).
+- "Dernière faculté" (`User.lastFacultyId`) shows in the header: the faculty the student uses.
+- Activity numbers are per faculty (answers, sessions) with an all-faculties total; the streak stays global.
+
 ## 1. List `/admin/users`
 
-- `DataTable`: user (avatar, name, email), role badge, active years (chips, e.g. "3A · Rés."), status (Abonné / Expiré / Jamais abonné), email verified, devices "1/2", last activity, created.
-- Search: name or email. Filters: role, study year with an active subscription, status, email verified, created date, "inactif depuis 30 jours".
+- `DataTable`: user (avatar, name, email), role badge, active years (chips, e.g. "3A · Alger", "Rés. · Oran"), status (Abonné / Expiré / Jamais abonné), email verified, devices "1/2", last activity, created.
+- Search: name or email. Filters: role, **faculty** (active subscription there, or assigned for sub admins), level with an active subscription, status, email verified, created date, "inactif depuis 30 jours".
 - Sort: newest, last activity, name.
 - Counts in the header: "4 812 utilisateurs · 1 290 abonnés actifs".
 
@@ -21,17 +31,17 @@ The items below are proposals. **Pick the ones you want** (table at the end) bef
 │ Inscrit le 12/09/2026 · dernière activité il y a 2 h             │
 ├───────────────────────────────┬──────────────────────────────────┤
 │ Abonnements   [ + Offrir une année ]│ Activité                     │
-│ 3ème année  ● active → 12/09/2027   │ 1 240 réponses · 68 % réussite│
-│   Code TQ-7K2P-9XWD · 12/09/2026    │ 14 sessions · série 5 jours   │
-│ 5ème année  ○ expirée le 01/11/2026 │                               │
+│ 3A · Alger  ● active → 12/09/2027 ⋮ │ 1 240 réponses · 68 % réussite│
+│   Code TQ-ALG-7K2P-9XWD · 12/09/2026│ 14 sessions · série 5 jours   │
+│ 5A · Alger  ○ expirée le 01/11/2026 │                               │
 │ Appareils (2/2)    [ Limite: 2 ▾ ]  │ Paiements & codes             │
-│ Samsung A54 – Chrome  il y a 2 h  ✕ │ Reçu 4 500 DA · approuvé      │
-│ PC – Firefox          il y a 3 j  ✕ │ Code TQ-7K2P-9XWD             │
+│ Samsung A54 – Chrome  il y a 2 h  ✕ │ Reçu 4 500 DA · 3A · Alger    │
+│ PC – Firefox          il y a 3 j  ✕ │ Code TQ-ALG-7K2P-9XWD         │
 └───────────────────────────────┴──────────────────────────────────┘
 ```
 
-- **Subscriptions**: every period (also future renewals) with source (code with link to its batch, receipt with link, admin grant with reason, online payment), start and end.
-- **Offrir une année** (`ADMIN_GRANT`): study year, duration (1 year, 1 month, custom end date), required reason ("Compensation bug du 03/12"); uses `grantYear` so renewals never lose days. Audited with the reason.
+- **Subscriptions**: every period (also future renewals), grouped by faculty, with source (code with link to its batch in `/admin/[faculty]/codes`, receipt with link, admin grant with reason, transfer, online payment), start and end; ⋮ Terminer / Transférer.
+- **Offrir une année** (`ADMIN_GRANT`): faculty, then level, duration (1 year, 1 month, custom end date), required reason ("Compensation bug du 03/12"); uses `grantYear` so renewals never lose days. Audited with the reason.
 - **Terminer / raccourcir** a period: sets `expiresAt` (never deletes the row: it may point to a payment); reason required; audited.
 - **Devices**: list with platform, name, last seen; remove one (logs it out within 5 min, existing rule); change `maxDevices` (1–5).
 - **Activity**: answers, success rate, sessions, streak, last activity (read-only, from existing queries).
@@ -40,7 +50,7 @@ The items below are proposals. **Pick the ones you want** (table at the end) bef
 
 ## 3. Roles
 
-- Étudiant ↔ Sous-admin from the ⋮ menu, with a confirmation that explains the access change. Audited (`UPDATE user` role before / after).
+- Étudiant ↔ Sous-admin from the ⋮ menu, with a confirmation that explains the access change. Becoming Sous-admin asks for the faculties at the same time; becoming Étudiant removes the `StaffFaculty` rows (their questions stay theirs). Audited (`UPDATE user` role and faculties before / after).
 - **Admin promotion is not in the UI** (decision U5): done by the owner in the database, to avoid a stolen admin session creating admins.
 - Guards: an admin can't change their own role or delete themselves; the last admin can't be demoted.
 - A role change takes effect at the next 5-minute session re-check (existing JWT rule); the page says so.
@@ -51,14 +61,15 @@ The items below are proposals. **Pick the ones you want** (table at the end) bef
 
 ## Architecture
 
-- Services: `src/server/admin/users.ts` (`listUsersAdmin`, `getUserDetail`, `grantSubscription`, `endSubscription`, `removeDevice`, `setMaxDevices`, `setRole`, `deleteUser`, `sendResetLink`).
+- Services: `src/server/admin/users.ts` (`listUsersAdmin`, `getUserDetail`, `grantSubscription(actor, userId, facultyYearId, …)`, `endSubscription`, `removeDevice`, `setMaxDevices`, `setRole(actor, userId, role, facultyIds)`, `deleteUser`, `sendResetLink`); staff assignments reuse `assignStaff` / `unassignStaff` and transfers reuse `transferSubscription` (faculty spaces 5).
 - Pure: guards (`canChangeRole`, last-admin rule), user status from subscriptions, in `src/lib/admin/users.ts`, with tests.
 - UI: `src/components/admin/users/` (`UserTable`, `UserHeader`, `SubscriptionTimeline` (reuse the student subscription timeline styles), `GrantYearSheet`, `DeviceList`, `DeleteUserDialog`).
 - Rate limit on reset / verification emails (existing buckets).
 
 ## Acceptance checks
 
-- [ ] A grant extends an active year from its current expiry and shows on the student's `/subscription` at once.
+- [ ] A grant extends an active faculty year from its current expiry and shows on the student's `/<faculty>/subscription` at once; a grant in Oran never changes Alger.
+- [ ] A new sub admin always has at least one faculty.
 - [ ] Ending a period removes access (locked sessions) without deleting payments.
 - [ ] Self-demotion, self-delete and last-admin demotion are refused.
 - [ ] Deleting a user keeps their payments and the questions they wrote.
@@ -76,3 +87,5 @@ The items below are proposals. **Pick the ones you want** (table at the end) bef
 | U6 | Delete account (§4) | small | yes |
 | U7 | Suspend an account (blocks login, keeps data) | small (migration `suspendedAt`) | optional |
 | U8 | "Se connecter en tant que" (impersonation for support) | medium | no (risky; prefer the "Voir comme un étudiant" idea) |
+| U9 | Faculty filter + "3A · Oran" chips, grants per faculty year, transfer entry point, sub admin faculties (Faculty scope) | small | **yes** (needed, not optional) |
+| U10 | **Shared-account signal**: flag accounts whose devices were replaced more than N times in 30 days, or that redeemed codes from several faculties on the same day (a reseller sharing one account) | small | optional |

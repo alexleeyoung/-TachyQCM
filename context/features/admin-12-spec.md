@@ -6,7 +6,16 @@ Students report questions from the player (wrong answer, typo, outdated, missing
 
 The items below are proposals. **Pick the ones you want** (table at the end) before this part starts.
 
-## 1. Inbox `/admin/reports`
+## Faculty scope
+
+- The inbox is **per faculty**: `/admin/[faculty]/reports` (sidebar "Signalements" in the faculty's Suivi section). A report belongs to the faculty of its question (question → exam → module → faculty year).
+- The sidebar badge counts this faculty's open reports when inside a faculty; the `/admin` faculty cards get an "N signalements" line, and the view-switcher badge keeps the all-faculties total.
+- Sub admins (later, `/redaction/[faculty]/reports`): their own questions **in their assigned faculties** (`getStaffFacultyIds`), as faculty spaces 5 already does for the badge.
+- Filters: niveau (this faculty's years), module, type d'examen, reason, question author.
+- `listReportGroups(facultyId, filters)` and `closeReports(actor, facultyId, questionId, …)` check the question with `assertQuestionIn` (part 5).
+- The "Merci" email (G3) links to the question's faculty (`/oran/…`), built with `facultyPath`.
+
+## 1. Inbox `/admin/[faculty]/reports`
 
 Reports are **grouped by question** (10 students reporting the same question = one item with "10 signalements").
 
@@ -24,7 +33,7 @@ Reports are **grouped by question** (10 students reporting the same question = o
 ```
 
 - List: question label, main reason with count, number of reports, newest report time, author of the question. Sorted by **priority**: wrong-answer reports first, then by count, then age.
-- Filters: status (Ouverts / Corrigés / Rejetés), reason, study year, module, question author.
+- Filters: status (Ouverts / Corrigés / Rejetés), reason, niveau, module, type d'examen, question author.
 - Detail: the question as stored (correction and explanation visible), the **option statistics** of all students (existing `question-extras` stats: "61 % ont choisi B", a strong hint when the correction is wrong), and every report with its message, student and date.
 
 ## 2. Actions
@@ -44,7 +53,7 @@ Decision G3: when reports are closed, each reporter gets a short message. Option
 - Services: `src/server/admin/reports.ts` (`listReportGroups` with one grouped query, `getReportGroup(questionId)`, `closeReports(questionId, status, note)`), ownership filter for the future sub admin view (`question.createdById`).
 - Pure: priority ordering and grouping in `src/lib/admin/reports.ts`, with tests.
 - UI: `src/components/admin/reports/` (`ReportInbox`, `ReportGroupDetail`, `RejectDialog`); reuse the player's option-stats bar.
-- Home card "signalements ouverts" links here; sidebar badge already counts open reports (Part 1).
+- Faculty home card "signalements ouverts" (`/admin/[faculty]`) links here; the sidebar badge counts this faculty's open reports; `getStaffCounts` keeps the global total for the view switcher.
 
 ## Acceptance checks
 
@@ -63,3 +72,4 @@ Decision G3: when reports are closed, each reporter gets a short message. Option
 | G3 | Tell the reporters: email on FIXED (§3) | small | yes |
 | G4 | In-app notifications table (instead of / with emails) | medium | later |
 | G5 | Auto-flag: questions where most students choose a wrong option, even without reports | small | yes (good safety net) |
+| G6 | **Report reasons per faculty on the cards**: "Oran: 6 réponses fausses ouvertes" on the `/admin` cards, so the admin sees which faculty's content needs a sub admin | small | yes |

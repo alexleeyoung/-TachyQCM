@@ -6,7 +6,15 @@ Typing an exam of 60 questions one by one takes hours. Many exams already exist 
 
 The items below are proposals. **Pick the ones you want** (table at the end) before this part starts.
 
-## 1. Flow `/admin/import` (3 steps)
+## Faculty scope
+
+- The import lives inside the faculty: `/admin/[faculty]/import` (sidebar "Import" in the faculty's Contenu section). Step ① lists and creates exams of **this faculty only** (the Part 4 form, with "Type d'examen").
+- The file has no faculty, source or city column: the faculty comes from the URL, the type (Externat / Résidanat) from the exam. Course names are matched in the exam's module, so the same course name in another faculty never matches.
+- `previewImport` / `commitImport` / `undoImport` take `facultyId` and check the exam with `assertExamIn`; the `imports` table (I3) gets `exam_id` only (the faculty follows from it), and the history lists this faculty's imports.
+- "Importer et publier" (admins) sets `Exam.publishedAt` when null, in the same transaction (roadmap rule), then `contentChanged(facultyId)`.
+- The template route `/api/admin/import-template` stays global (the template is the same for every faculty).
+
+## 1. Flow `/admin/[faculty]/import` (3 steps)
 
 ```
  ① Examen  ──▶  ② Fichier  ──▶  ③ Vérification  ──▶  Importé ✓
@@ -68,4 +76,5 @@ The **same rules as the editor** (Part 5 Zod schema), plus: duplicate statements
 | I2 | `exceljs` + `papaparse` (new dependencies) | – | **yes** |
 | I3 | `imports` table for history and undo (migration) | small | yes |
 | I4 | Import from a Word document (`.docx` with "1. … A. … B. …" text) | large | later |
-| I5 | Open the import to sub admins (as drafts) | small | decide with sub admin specs |
+| I5 | Open the import to sub admins (as drafts, in their assigned faculties) | small | decide with sub admin specs |
+| I6 | **Export an exam to the template**: download any exam of the faculty as the import file (fix it in Excel and re-import, or hand it to a sub admin of another faculty to adapt) | small | yes (the same mapping run backwards, great for the round-trip test) |

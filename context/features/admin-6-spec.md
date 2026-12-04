@@ -6,9 +6,17 @@ Real exams mix standalone questions and clinical cases, and many questions need 
 
 The items below are proposals. **Pick the ones you want** (table at the end) before this part starts.
 
+## Faculty scope
+
+- Routes inside the faculty: `/admin/[faculty]/exams/[id]/cases/new` and `/admin/[faculty]/cases/[id]` (later also `/redaction/[faculty]/…`).
+- Every case, ordering and image service takes `facultyId` and checks with `assertExamIn` and a new `assertCaseIn`. "Mettre dans un cas…" only lists cases of the same exam, so faculties never mix.
+- **Images use the public bucket created in faculty spaces 4.2** (`R2_PUBLIC_BUCKET`, served at `NEXT_PUBLIC_R2_PUBLIC_URL`, `putPublicObject` / `deletePublicObject` in `src/lib/r2.ts`). No second content bucket. Keys `questions/<facultyId>/<yyyy>/<random>.webp`, next to the emblems at `faculties/<id>/…`.
+- The cleanup cron (C6) only ever looks at the `questions/` prefix: it must never touch `faculties/` emblems.
+- Caches: `contentChanged(facultyId)` after any change to published content.
+
 ## 1. Clinical cases
 
-Route: `/admin/exams/[id]/cases/new` and `/admin/cases/[id]`.
+Route: `/admin/[faculty]/exams/[id]/cases/new` and `/admin/[faculty]/cases/[id]`.
 
 ```
 ┌───────────────────────────────────────────────────────────────────┐
@@ -42,7 +50,7 @@ On the exam page outline (Part 4), blocks (a standalone question or a whole case
 ## 3. Images
 
 - Upload on a question or a case: drag & drop, paste from the clipboard (Ctrl + V of a screenshot), or file picker; JPEG / PNG / WebP, compressed in the browser (reuse `compress-image.ts`, max 1600 px, WebP), ≤ 1 MB after compression.
-- Storage: a **public** R2 bucket for content images (`R2_CONTENT_BUCKET`, served from `R2_PUBLIC_URL`), separate from the private receipts bucket. Key `questions/<yyyy>/<random>.webp`; the database stores the full URL in `imageUrl`.
+- Storage: the existing **public** R2 bucket (`R2_PUBLIC_BUCKET`, served from `NEXT_PUBLIC_R2_PUBLIC_URL`, faculty spaces 4.2), separate from the private receipts bucket. Key `questions/<facultyId>/<yyyy>/<random>.webp`; the database stores the full URL in `imageUrl`. Without the bucket configured, the upload button says so (same as the emblem field).
 - Server checks magic bytes and size (same rules as receipts).
 - Preview in the editor with the player's `ImageViewer` (zoom / pan) and "Remplacer / Retirer".
 - Removing or replacing an image doesn't delete the old object at once (sessions and audit may show it); a monthly cron deletes objects no question or case points to anymore (decision C6).
@@ -50,10 +58,10 @@ On the exam page outline (Part 4), blocks (a standalone question or a whole case
 
 ## Architecture
 
-- Services: `src/server/admin/cases.ts` (`createCase`, `updateCase`, `deleteCase`), `src/server/admin/ordering.ts` (`moveBlock`, `moveInCase`, `setPosition`, `moveQuestionToCase`), `src/server/admin/images.ts` (`uploadContentImage`), `src/lib/r2.ts` gains `putContentImage` / `deleteContentImage`.
+- Services (all take `facultyId`): `src/server/admin/cases.ts` (`createCase`, `updateCase`, `deleteCase`), `src/server/admin/ordering.ts` (`moveBlock`, `moveInCase`, `setPosition`, `moveQuestionToCase`), `src/server/admin/images.ts` (`uploadContentImage`, reusing `putPublicObject` and the magic-byte checks of the emblem upload).
 - Pure: `src/lib/admin/ordering.ts` (`reorderBlocks`, `renumber`), with Vitest tests (gaps, moves across cases).
 - Migration (if C4): `questions.image_alt`, `clinical_cases.image_alt`.
-- Cache: any change to published content → `updateTag(STRUCTURE_CACHE_TAG)`.
+- Cache: any change to published content → `contentChanged(facultyId)`.
 - Audit: `clinical_case` create / update / delete; question `UPDATE` with position or case changes.
 
 ## Acceptance checks
@@ -73,4 +81,5 @@ On the exam page outline (Part 4), blocks (a standalone question or a whole case
 | C3 | Images on questions and cases, public R2 bucket (§3) | medium | **yes** |
 | C4 | `imageAlt` field (migration) (§3) | small | yes |
 | C5 | Drag and drop ordering (`@dnd-kit`) | small | optional |
-| C6 | Monthly cleanup of unused images (§3) | small | optional, later |
+| C6 | Monthly cleanup of unused images, `questions/` prefix only (§3) | small | optional, later |
+| C7 | **Image library per faculty**: reuse an image already uploaded in this faculty (same ECG in two exams) from a small picker, instead of uploading it again | small | optional |

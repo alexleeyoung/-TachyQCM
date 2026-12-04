@@ -74,8 +74,8 @@ A student changed university: the admin moves their subscription to the same lev
    - Business Rules 1, 2, 4
    - UI layouts: the logo with the faculty, the faculty picker
    - Project structure: `[faculty]` routes
-2. **`context/features/admin-roadmap.md`:** the shared rules get "every content page is under `/admin/[faculty]`, and services take a `facultyId`", plus the cache tag rule `structureTag(facultyId)`.
-3. **Admin specs 5–14**, one short "Faculty scope" section each:
+2. ✅ **Done 2026-12-04** – **`context/features/admin-roadmap.md`:** the shared rules get "every content page is under `/admin/[faculty]`, and services take a `facultyId`", plus the cache tag rule `structureTag(facultyId)`.
+3. ✅ **Done 2026-12-04** (each spec now has a "Faculty scope" section, plus the public R2 bucket reuse in admin-6 and `audit_logs.faculty_id` in admin-5 / 13) – **Admin specs 5–14**, one short "Faculty scope" section each:
 
 | Spec | Change |
 |---|---|
