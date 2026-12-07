@@ -1,18 +1,33 @@
-# Current Feature
+# Current Feature: One Device at a Time (Single Active Session)
 
-<!-- Feature name and a short description -->
+Replace the device limit (2 devices, `user_devices`, `maxDevices`, `/settings/devices`, 5-minute re-check) with one rule: a student account can be used on only one device at a time. Spec: @context/features/single-session-spec.md.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **Migration `single_session`** (`prisma migrate dev`, dev branch first, never `db push`): add `User.activeSessionId`, `activeSessionAt`, `activeSessionLabel` (snake_case); remove `UserDevice` / `user_devices`, `Platform` enum, `User.maxDevices`. No backfill: every user is logged out once after the deploy.
+- **Session id in the JWT**: at sign-in (credentials or Google) the `jwt` callback creates a random `sid` and a `status` (`"active"` / `"pending"`); `SessionUser` loses `deviceId`, gets `sessionId`. `describeDevice` kept, moved to `src/lib/auth/session-label.ts` for the label.
+- **Claim at login** (one race-safe SQL statement): no active session → claim, normal redirect; another one active → `status: "pending"` → `/login/confirm` (password and Google alike).
+- **`/login/confirm`** (French, mobile first): "Ce compte est déjà connecté sur un autre appareil", label + "connecté depuis …", "Continuer ici" (`takeOverSessionAction`: claim, token → `active`, redirect to `callbackUrl` or `/continue`) / "Annuler" (sign out → `/login`, other device untouched). Pending tokens expire after 10 min (`pendingSince`). The proxy (token only, no DB) allows only `/login/confirm`, sign-out and `/api/auth/*` while pending.
+- **Check Auth.js v5 token update API with Context7 before coding** (`unstable_update` / `update`); fallback: one-time hashed "takeover" ticket + `signIn` again.
+- **Old device logged out (S1: no check on page loads)**: (1) client check `GET /api/session/status` (one PK query, `no-store`) on focus / visible and every 60 s while visible, in the student, player and account shells only; `ok: false` → blocking dialog "Tu as été déconnecté" → `/login?reason=replaced` (login page shows the same sentence). (2) Student writing Server Actions (answer, create / finish session, favorite / note / report, redeem code, upload receipt) compare the token `sid` with `users.active_session_id`, inside an existing query where possible; mismatch → "session ended" → `/login?reason=replaced`.
+- **Roles**: 5-minute role refresh removed; staff pages re-read the role with their existing staff-faculties query.
+- **Logout** clears the claim only if still ours (`WHERE active_session_id = $sid`); **password reset** clears it (replaces "delete every device").
+- **Staff (S2)**: `ADMIN` / `SUB_ADMIN` never claim, never pending, never kicked, actions skip the comparison.
+- **Remove devices UI**: `/settings/devices`, `removeDeviceAction`, `listDevices`, `removeDevice`, "Mes appareils" in `UserMenu`, `deviceId` form field, `useDeviceId`, `DeviceIdField`, `tq_device` cookie, `DeviceLimit` message; `(account)` group deleted if empty (with `isAccountRoute` uses / tests).
+- **Seeds, check scripts and tests** that use devices updated (`prisma/seed-demo/*`, `script/test-db.ts`, `tests/auth/devices.test.ts`, `tests/auth/credentials.test.ts`).
+- **Docs**: overview (Feature F, Business Rule 6, ER diagram, schema copy, deletion rules), `admin-11-spec.md` (devices → "Session active … [Déconnecter]"), README.
+- **Tests**: Vitest (label, claim decision, pending expiry, proxy rule, `reason=replaced`); new `npm run session:check` (dev branch only, temporary users: claim, pending, cancel, takeover, refused actions on the old device, logout / reset clear, two simultaneous takeovers → one wins, staff twice → never pending); no new query on page loads (`dashboard:check`); short browser check (two browsers, desktop + 375px); lint, type-check, build, tests.
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner decisions (2026-12-04): S1 no check on page loads (60 s client check + writing actions); S2 students only; S3 always ask, even for an old session; S4 no takeover email.
+- Ideas I2–I6 (takeover counter / "partage suspect", admin "Déconnecter", cooldown, "Ce n'était pas moi", several tabs) are not in scope unless approved.
+- Out of scope: the admin Users page itself (part 11, only its spec is updated), native apps, limiting devices over time.
+- Closing the browser without logging out keeps the session active: the next login elsewhere sees the confirm screen. Answers and the exam timer are server-side, so a kicked student loses nothing.
 
 ## History
 

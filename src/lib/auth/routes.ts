@@ -1,6 +1,6 @@
 // Route rules shared by the proxy and the auth pages.
 
-import type { Role } from "@/lib/auth/devices";
+import type { Role } from "@/lib/auth/roles";
 import { CONTINUE_PATH, PICKER_PATH, facultyPath, parseStudentPath } from "@/lib/faculty/paths";
 import { isValidFacultySlug } from "@/lib/faculty/slug";
 import { can } from "@/lib/permissions";
@@ -8,8 +8,6 @@ import { can } from "@/lib/permissions";
 export const LOGIN_PATH = "/login";
 export const ADMIN_HOME = "/admin";
 export const EDITOR_HOME = "/redaction";
-/** Account pages: global, outside any faculty (decision R4). */
-export const ACCOUNT_HOME = "/settings";
 
 function matches(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -29,13 +27,9 @@ export function isStudentRoute(pathname: string): boolean {
   return parseStudentPath(pathname) !== null;
 }
 
-export function isAccountRoute(pathname: string): boolean {
-  return matches(pathname, ACCOUNT_HOME);
-}
-
-/** Routes that need a session (student, account and staff areas). The picker and landing pages are public. */
+/** Routes that need a session (student and staff areas). The picker and landing pages are public. */
 export function isProtectedRoute(pathname: string): boolean {
-  return isAdminRoute(pathname) || isEditorRoute(pathname) || isStudentRoute(pathname) || isAccountRoute(pathname);
+  return isAdminRoute(pathname) || isEditorRoute(pathname) || isStudentRoute(pathname);
 }
 
 /** A student's home: the last faculty's dashboard (decision R2), else the server resolves it (`/continue`). */

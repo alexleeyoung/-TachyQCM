@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { safeCallbackUrl, isAdminRoute, isProtectedRoute } from "@/lib/auth/routes";
 
 // requireRole reads the session through @/lib/auth and redirects with next/navigation: both mocked
-const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; deviceId: string } } }));
+const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; sessionId: string; status: string } } }));
 
-vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current) }));
+vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current), signOut: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 // getSessionUser marks the render as per-request; there is no request in tests
 vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
 const { requireRole, requireUser } = await import("@/server/auth");
 
 function signInAs(role: "ADMIN" | "SUB_ADMIN" | "USER" | null) {
-  session.current = role ? { user: { id: "u1", role, deviceId: "d1" } } : null;
+  session.current = role ? { user: { id: "u1", role, sessionId: "s1", status: "active" } } : null;
 }
 
 describe("requireRole", () => {
@@ -40,7 +40,7 @@ describe("requireRole", () => {
 
   it("returns the user when the role is allowed", async () => {
     signInAs("SUB_ADMIN");
-    await expect(requireRole("ADMIN", "SUB_ADMIN")).resolves.toEqual({ id: "u1", role: "SUB_ADMIN", deviceId: "d1" });
+    await expect(requireRole("ADMIN", "SUB_ADMIN")).resolves.toEqual({ id: "u1", role: "SUB_ADMIN", sessionId: "s1" });
   });
 
   it("requireUser returns any signed-in user", async () => {
@@ -53,7 +53,6 @@ describe("route rules", () => {
   it("protects the student area and the admin panel", () => {
     expect(isProtectedRoute("/alger/dashboard")).toBe(true);
     expect(isProtectedRoute("/oran/sessions/abc")).toBe(true);
-    expect(isProtectedRoute("/settings/devices")).toBe(true);
     expect(isProtectedRoute("/admin/users")).toBe(true);
     expect(isAdminRoute("/admin")).toBe(true);
   });

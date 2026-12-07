@@ -5,9 +5,9 @@ import { PERMISSIONS, can, type Permission } from "@/lib/permissions";
 import { decodeLastPath, lastPathCookie, lastPathFor, viewOfPath, workAreaFor } from "@/lib/view";
 import { isWorkNavActive, workNavFor } from "@/lib/work-navigation";
 
-const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; deviceId: string } } }));
+const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; sessionId: string; status: string } } }));
 
-vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current) }));
+vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current), signOut: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 // getSessionUser marks the render as per-request; there is no request in tests
 vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
@@ -15,6 +15,12 @@ vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
     throw new Error(`REDIRECT:${url}`);
   }),
+}));
+
+// Staff pages re-read the role from the database (`dbRole`, defaults to the token's role)
+const dbRole = vi.hoisted(() => ({ current: null as string | null }));
+vi.mock("@/server/staff-faculties", () => ({
+  loadStaffAccess: vi.fn(async () => ({ role: dbRole.current ?? session.current?.user.role, facultyIds: [] })),
 }));
 
 const { requirePermission } = await import("@/server/auth");
@@ -74,7 +80,7 @@ describe("requirePermission", () => {
   });
 
   function signInAs(role: "ADMIN" | "SUB_ADMIN" | "USER") {
-    session.current = { user: { id: "u1", role, deviceId: "d1" } };
+    session.current = { user: { id: "u1", role, sessionId: "s1", status: "active" } };
   }
 
   it("redirects to /login without a session", async () => {
@@ -90,6 +96,21 @@ describe("requirePermission", () => {
   it("sends a student to the dashboard", async () => {
     signInAs("USER");
     await expect(requirePermission("editor.access")).rejects.toThrow("REDIRECT:/continue");
+  });
+
+  it("uses the role from the database on staff pages: a demoted sub admin loses access", async () => {
+    signInAs("SUB_ADMIN");
+    dbRole.current = "USER";
+    try {
+      await expect(requirePermission("editor.access")).rejects.toThrow("REDIRECT:/continue");
+    } finally {
+      dbRole.current = null;
+    }
+  });
+
+  it("treats a login waiting on /login/confirm as signed out", async () => {
+    session.current = { user: { id: "u1", role: "USER", sessionId: "s1", status: "pending" } };
+    await expect(requirePermission("admin.access")).rejects.toThrow("REDIRECT:/login");
   });
 });
 

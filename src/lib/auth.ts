@@ -6,54 +6,39 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import bcrypt from "bcryptjs";
 import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 
 import { authConfig, googleProvider } from "@/lib/auth.config";
 import { verifyCredentials } from "@/lib/auth/credentials";
-import { DEVICE_COOKIE, DEVICE_RECHECK_MS, isValidDeviceId } from "@/lib/auth/devices";
+import { describeSession, isTakeoverRequest, isTokenUsable, statusAfterClaim } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { canSignInFromDevice, findUserWithDevices, registerDevice, revalidateDeviceSession } from "@/server/devices";
+import { claimSessionAtSignIn, findCredentialsUser, takeOverSession } from "@/server/active-session";
 import { clientIp, rateLimit } from "@/server/rate-limit";
-
-/** ?error=CredentialsSignin&code=DeviceLimit, or thrown from signIn() in the login action. */
-export class DeviceLimitError extends CredentialsSignin {
-  code = "DeviceLimit";
-}
 
 export class RateLimitedError extends CredentialsSignin {
   code = "RateLimited";
 }
 
-function cookieValue(cookieHeader: string | null, name: string): string {
-  const match = cookieHeader?.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
-  return match ? decodeURIComponent(match[1]) : "";
+async function sessionLabel(): Promise<string> {
+  return describeSession((await headers()).get("user-agent"));
 }
 
-/** deviceId from the tq_device cookie (Google flow); a new one if missing so the session still gets a device row. */
-async function deviceIdFromCookie(): Promise<string> {
-  const value = (await cookies()).get(DEVICE_COOKIE)?.value;
-  return isValidDeviceId(value) ? value : randomUUID();
-}
-
-export const { auth, handlers, signIn, signOut } = NextAuth({
+export const { auth, handlers, signIn, signOut, unstable_update } = NextAuth({
   ...authConfig,
   adapter: PrismaAdapter(prisma),
   providers: [
     googleProvider,
     Credentials({
-      credentials: { email: {}, password: {}, deviceId: {} },
+      credentials: { email: {}, password: {} },
       async authorize(credentials, request) {
         const email = typeof credentials.email === "string" ? credentials.email.trim().toLowerCase() : "";
         if (!(await rateLimit("login", `${clientIp(request.headers)}:${email}`))) throw new RateLimitedError();
 
-        const cookieDevice = cookieValue(request.headers.get("cookie"), DEVICE_COOKIE);
-        const result = await verifyCredentials(credentials, isValidDeviceId(cookieDevice) ? cookieDevice : "", {
-          findUserByEmail: findUserWithDevices,
+        const result = await verifyCredentials(credentials, {
+          findUserByEmail: findCredentialsUser,
           comparePassword: (password, hash) => bcrypt.compare(password, hash),
         });
-        if (result.ok) return result.user;
-        if (result.reason === "device_limit") throw new DeviceLimitError();
-        return null;
+        return result.ok ? result.user : null;
       },
     }),
   ],
@@ -63,32 +48,33 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
     async signIn({ account, profile }) {
       if (account?.provider !== "google") return true;
       // Only verified Google emails: required for the automatic account linking
-      if (profile?.email_verified !== true || typeof profile.email !== "string") return false;
-      const allowed = await canSignInFromDevice(profile.email.toLowerCase(), await deviceIdFromCookie());
-      return allowed ? true : "/login?error=DeviceLimit";
+      return profile?.email_verified === true && typeof profile.email === "string";
     },
 
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger, session }) {
       const now = Date.now();
 
-      // Sign-in: user is the authorize() result or the adapter's database user (Google)
+      // Sign-in (password or Google): a new session id; a student takes the account only if
+      // nobody holds it, else the token waits on /login/confirm (pending)
       if (user?.id) {
-        const deviceId = user.deviceId || (await deviceIdFromCookie());
-        const userAgent = (await headers()).get("user-agent");
-        // One statement: device limit re-checked with the insert, current role returned
-        const registered = await registerDevice(user.id, deviceId, userAgent);
-        if (!registered) return null;
-        return { ...token, id: user.id, role: registered.role, deviceId, checkedAt: now };
+        const sid = randomUUID();
+        const claim = await claimSessionAtSignIn(user.id, sid, await sessionLabel());
+        if (!claim) return null;
+        const status = statusAfterClaim(claim.role, claim.claimed);
+        return { ...token, id: user.id, role: claim.role, sid, status, pendingSince: status === "pending" ? now : undefined };
       }
 
-      if (!token.id || !token.deviceId) return null;
+      if (!isTokenUsable(token, now)) return null;
 
-      // Every 5 minutes: the device must still exist (removed device → logged out); refresh the role
-      if (!token.checkedAt || now - token.checkedAt > DEVICE_RECHECK_MS) {
-        const check = await revalidateDeviceSession(token.id, token.deviceId);
-        if (!check) return null;
-        return { ...token, role: check.role, checkedAt: now };
+      // "Continuer ici" (takeOverSessionAction → unstable_update): this session takes the account
+      if (trigger === "update" && isTakeoverRequest(session) && token.status === "pending") {
+        const taken = await takeOverSession(token.id!, token.sid!, await sessionLabel());
+        if (!taken) return null;
+        return { ...token, status: "active", pendingSince: undefined };
       }
+
+      // No database read here (decision S1): a replaced token is caught by the client check
+      // and the student's writing actions
       return token;
     },
   },

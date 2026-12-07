@@ -5,10 +5,10 @@ import { editorHomeTarget, facultyAccessRedirect, shapeStaffFacultyIds } from "@
 import { levelNotOpenMessage, planTransfer } from "@/lib/subscriptions/transfer";
 import { lastPathFor } from "@/lib/view";
 
-const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; deviceId: string } } }));
+const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; sessionId: string; status: string } } }));
 const assigned = vi.hoisted(() => ({ ids: [] as string[] }));
 
-vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current) }));
+vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current), signOut: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
 vi.mock("next/navigation", () => ({
@@ -28,6 +28,11 @@ vi.mock("@/server/staff-faculties", () => ({
   loadStaffFacultyIds: vi.fn(async (user: { role: string }) =>
     user.role === "ADMIN" ? ["f-alger", "f-oran"] : user.role === "SUB_ADMIN" ? assigned.ids : [],
   ),
+  // The role is re-read from the database on staff pages: here it matches the token
+  loadStaffAccess: vi.fn(async () => {
+    const role = session.current?.user.role ?? "USER";
+    return { role, facultyIds: role === "ADMIN" ? ["f-alger", "f-oran"] : role === "SUB_ADMIN" ? assigned.ids : [] };
+  }),
 }));
 
 const { requireFacultyAccess } = await import("@/server/auth");
@@ -74,7 +79,7 @@ describe("requireFacultyAccess", () => {
   });
 
   const signInAs = (role: "ADMIN" | "SUB_ADMIN" | "USER") => {
-    session.current = { user: { id: `u-${role}`, role, deviceId: "d1" } };
+    session.current = { user: { id: `u-${role}`, role, sessionId: "s1", status: "active" } };
   };
 
   it("admin: any faculty", async () => {

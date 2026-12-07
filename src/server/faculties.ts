@@ -3,7 +3,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
 
-import type { Role } from "@/lib/auth/devices";
+import type { Role } from "@/lib/auth/roles";
 import { currentPrice } from "@/lib/faculty/price";
 import { prisma } from "@/lib/prisma";
 import { structureTag } from "@/server/structure";

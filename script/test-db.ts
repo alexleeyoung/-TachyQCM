@@ -114,7 +114,7 @@ async function testWriteAndCascade() {
   await inRollback(async (tx) => {
     const year = await tx.facultyYear.findFirstOrThrow({ where: { faculty: { slug: "alger" }, studyYear: { slug: "3a" } }, select: { id: true } });
     const user = await tx.user.create({
-      data: { email: `test-db-${Date.now()}@example.test`, devices: { create: { deviceId: "d1", platform: "WEB" } } },
+      data: { email: `test-db-${Date.now()}@example.test`, accounts: { create: { type: "oidc", provider: "test", providerAccountId: `t-${Date.now()}` } } },
     });
     const mod = await tx.module.create({ data: { facultyYearId: year.id, name: `Test module ${Date.now()}` } });
     const course = await tx.course.create({ data: { moduleId: mod.id, name: "Test course" } });
@@ -136,10 +136,10 @@ async function testWriteAndCascade() {
     assert(question.options.map((o) => o.label).join() === "A,B", "options not saved");
 
     await tx.user.delete({ where: { id: user.id } });
-    const devices = await tx.userDevice.count({ where: { userId: user.id } });
-    assert(devices === 0, "user devices were not cascade-deleted");
+    const accounts = await tx.account.count({ where: { userId: user.id } });
+    assert(accounts === 0, "user accounts were not cascade-deleted");
   });
-  return "user → device cascade, module → course → exam → question → options, rolled back";
+  return "user → account cascade, module → course → exam → question → options, rolled back";
 }
 
 // Each rejected insert aborts its transaction, so each runs in its own one

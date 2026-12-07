@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { Role } from "@/lib/auth/devices";
+import type { Role } from "@/lib/auth/roles";
 import { ADMIN_ROOT, adminFacultyPath, EDITOR_ROOT, editorFacultyPath } from "@/lib/faculty/paths";
 import { can, type Permission } from "@/lib/permissions";
 import type { WorkView } from "@/lib/view";

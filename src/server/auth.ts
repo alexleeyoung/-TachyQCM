@@ -4,34 +4,53 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 
-import { auth } from "@/lib/auth";
-import type { Role } from "@/lib/auth/devices";
-import { hasRole } from "@/lib/auth/roles";
+import { auth, signOut } from "@/lib/auth";
+import { hasRole, type Role } from "@/lib/auth/roles";
 import { homeFor } from "@/lib/auth/routes";
+import { REPLACED_LOGIN_PATH } from "@/lib/auth/session";
+import { isActiveSession } from "@/server/active-session";
 import { CONTINUE_PATH } from "@/lib/faculty/paths";
 import { isValidFacultySlug } from "@/lib/faculty/slug";
 import { facultyAccessRedirect } from "@/lib/faculty/staff";
 import { can, type Permission } from "@/lib/permissions";
 import { getFacultyBySlug, type FacultySummary } from "@/server/faculties";
-import { loadStaffFacultyIds } from "@/server/staff-faculties";
+import { loadStaffAccess } from "@/server/staff-faculties";
 
 export interface SessionUser {
   id: string;
   role: Role;
-  deviceId: string;
+  /** This login's id; a student's must still be the account's `active_session_id` (checked in writing actions). */
+  sessionId: string;
 }
 
+export interface PendingSession {
+  id: string;
+  pendingSince: number;
+}
+
+const readSession = cache(async () => {
+  await connection();
+  return auth();
+});
+
 /**
- * The signed-in user, or null (once per request).
+ * The signed-in user, or null (once per request). A login waiting on /login/confirm counts as
+ * signed out here. Reads the token only: no database query on page loads (decision S1).
  * `connection()` first: Auth.js calls `new Date()` to check the JWT expiry, which Cache Components
  * refuses during a prerender (headers/cookies alone don't mark the render as per-request).
  */
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
-  await connection();
-  const session = await auth();
-  if (!session?.user?.id) return null;
-  return { id: session.user.id, role: session.user.role, deviceId: session.user.deviceId };
+  const session = await readSession();
+  if (!session?.user?.id || session.user.status !== "active") return null;
+  return { id: session.user.id, role: session.user.role, sessionId: session.user.sessionId };
 });
+
+/** A login waiting to take the account from another device (/login/confirm), or null. */
+export async function getPendingSession(): Promise<PendingSession | null> {
+  const session = await readSession();
+  if (!session?.user?.id || session.user.status !== "pending" || !session.user.pendingSince) return null;
+  return { id: session.user.id, pendingSince: session.user.pendingSince };
+}
 
 /** The signed-in user; redirects to /login otherwise. */
 export async function requireUser(): Promise<SessionUser> {
@@ -40,20 +59,56 @@ export async function requireUser(): Promise<SessionUser> {
   return user;
 }
 
-/** The signed-in user allowed to do `permission`; others go to their own home (sub admin → workspace). */
+/**
+ * Writing actions of a student (answer, create a session, redeem a code…): a session replaced by
+ * a login on another device is signed out here (cookie cleared → /login?reason=replaced), so it
+ * can't keep writing while waiting for the 60 s client check. One primary-key read, only on
+ * clicks, never on page loads; none for staff (decision S2).
+ */
+export async function assertActiveSession(user: SessionUser): Promise<void> {
+  if (await isActiveSession(user)) return;
+  await signOut({ redirectTo: REPLACED_LOGIN_PATH });
+  redirect(REPLACED_LOGIN_PATH);
+}
+
+/** `requireUser` + `assertActiveSession`, for a writing action that has nothing to run alongside the check. */
+export async function requireActiveUser(): Promise<SessionUser> {
+  const user = await requireUser();
+  await assertActiveSession(user);
+  return user;
+}
+
+/**
+ * Role and faculties of a staff member, read from the database once per request: staff pages
+ * use the current role, so a demoted sub admin loses access on their next staff page.
+ */
+const getStaffAccess = cache((userId: string) => loadStaffAccess(userId));
+
+/**
+ * The signed-in user allowed to do `permission`; others go to their own home (sub admin → workspace).
+ * A staff token's role is re-read from the database; a student token is not (a promoted student
+ * gets the new role at their next login).
+ */
 export async function requirePermission(permission: Permission): Promise<SessionUser> {
   const user = await requireUser();
-  if (!can(user.role, permission)) redirect(homeFor(user.role));
-  return user;
+  let role = user.role;
+  if (role !== "USER") {
+    const access = await getStaffAccess(user.id);
+    if (!access) redirect("/login");
+    role = access.role;
+  }
+  if (!can(role, permission)) redirect(homeFor(role));
+  return { ...user, role };
 }
 
 /**
  * Faculties this staff member works on (decision F4): every faculty for admins, the
  * `StaffFaculty` rows for sub admins, none for students. Once per request.
  */
-export const getStaffFacultyIds = cache(
-  (userId: string, role: Role): Promise<string[]> => loadStaffFacultyIds({ id: userId, role }),
-);
+export const getStaffFacultyIds = cache(async (userId: string, role: Role): Promise<string[]> => {
+  if (role === "USER") return [];
+  return (await getStaffAccess(userId))?.facultyIds ?? [];
+});
 
 /**
  * A staff page inside a faculty (`/redaction/<slug>/…`): the role must have `permission`
@@ -64,11 +119,12 @@ export async function requireFacultyAccess(
   permission: Permission,
   facultySlug: string,
 ): Promise<{ user: SessionUser; faculty: FacultySummary }> {
-  const user = await requireUser();
+  const session = await requireUser();
   const faculty = isValidFacultySlug(facultySlug) ? await getFacultyBySlug(facultySlug) : null;
   if (!faculty) notFound();
-  const ids = await getStaffFacultyIds(user.id, user.role);
-  const target = facultyAccessRedirect(user.role, permission, faculty.id, ids);
+  const access = session.role === "USER" ? null : await getStaffAccess(session.id);
+  const user = { ...session, role: access?.role ?? session.role };
+  const target = facultyAccessRedirect(user.role, permission, faculty.id, access?.facultyIds ?? []);
   if (target) redirect(target);
   return { user, faculty };
 }

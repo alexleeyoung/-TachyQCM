@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { cookies } from "next/headers";
 import type { Metadata } from "next";
+import { SessionWatch } from "@/components/auth/SessionWatch";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { BottomNav } from "@/components/layout/BottomNav";
@@ -23,9 +24,12 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default function StudentLayout({ children, params }: LayoutProps<"/[faculty]">) {
   return (
-    <Suspense fallback={<ShellSkeleton />}>
-      <StudentShell params={params}>{children}</StudentShell>
-    </Suspense>
+    <>
+      <Suspense fallback={<ShellSkeleton />}>
+        <StudentShell params={params}>{children}</StudentShell>
+      </Suspense>
+      <SessionWatch />
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import type { Role } from "@/lib/auth/devices";
+export type Role = "ADMIN" | "SUB_ADMIN" | "USER";
 
 export const STAFF_ROLES = ["ADMIN", "SUB_ADMIN"] as const satisfies readonly Role[];
 

@@ -26,7 +26,7 @@ import {
   submitQroc,
   updateLastPosition,
 } from "@/server/answers";
-import { requireUser } from "@/server/auth";
+import { assertActiveSession, requireUser } from "@/server/auth";
 import { getQuestionBlock } from "@/server/player";
 import { reportQuestion, saveNote, setFavorite } from "@/server/question-extras";
 import { rateLimit, type RateLimitBucket } from "@/server/rate-limit";
@@ -76,11 +76,15 @@ async function run<S extends z.ZodType, O extends { ok: true } | ServiceFailure,
   bucket: RateLimitBucket,
   service: (userId: string, data: z.infer<S>) => Promise<O>,
   pick: (outcome: Extract<O, { ok: true }>) => D,
+  /** Writes: a session replaced on another device is signed out first (reads skip the check). */
+  writes = true,
 ): Promise<PlayerResult<D>> {
   const user = await requireUser();
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { success: false, code: "invalid", error: parsed.error.issues[0]?.message ?? "Données invalides." };
-  if (!(await rateLimit(bucket, `user:${user.id}`))) return fail("rate-limited");
+  // The session check runs alongside the rate limit: no extra wait on "Valider"
+  const [allowed] = await Promise.all([rateLimit(bucket, `user:${user.id}`), writes ? assertActiveSession(user) : null]);
+  if (!allowed) return fail("rate-limited");
   try {
     const outcome = await service(user.id, parsed.data);
     if (!outcome.ok) {
@@ -97,7 +101,7 @@ async function run<S extends z.ZodType, O extends { ok: true } | ServiceFailure,
 const none = () => null;
 
 export async function getQuestionBlockAction(input: unknown): Promise<PlayerResult<PlayerQuestion[]>> {
-  return run(blockSchema, input, "player", (u, d) => getQuestionBlock(u, d.sessionId, d.from), (o) => o.questions);
+  return run(blockSchema, input, "player", (u, d) => getQuestionBlock(u, d.sessionId, d.from), (o) => o.questions, false);
 }
 
 export async function submitAnswerAction(input: unknown): Promise<PlayerResult<{ correction: Correction; result: MapResult }>> {

@@ -2,7 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
-import type { Role } from "@/lib/auth/devices";
+import type { Role } from "@/lib/auth/roles";
 import { prisma } from "@/lib/prisma";
 import type { ExamPeriod } from "@/lib/sessions/exams";
 import { kindLabel } from "@/lib/sessions/filters";

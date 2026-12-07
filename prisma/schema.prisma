@@ -19,12 +19,6 @@ enum Role {
   USER
 }
 
-enum Platform {
-  ANDROID
-  IOS
-  WEB
-}
-
 enum SubscriptionSource {
   CODE
   PAYMENT // Chargily
@@ -131,7 +125,11 @@ model User {
   passwordHash  String?   @map("password_hash") // null for OAuth-only accounts
   image         String?
   role          Role      @default(USER)
-  maxDevices    Int       @default(2) @map("max_devices")
+  // One device at a time (students only): the session allowed right now. A JWT whose sid
+  // differs was replaced by a later login.
+  activeSessionId    String?   @map("active_session_id")
+  activeSessionAt    DateTime? @map("active_session_at")
+  activeSessionLabel String?   @map("active_session_label") // "Android – Chrome", shown on /login/confirm
   lastFacultyId String?   @map("last_faculty_id") // last faculty opened (also in the tq_faculty cookie)
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
@@ -142,7 +140,6 @@ model User {
   facultyInterests FacultyInterest[]
 
   accounts            Account[]
-  devices             UserDevice[]
   passwordResetTokens PasswordResetToken[]
   subscriptions       Subscription[]
   payments            Payment[]
@@ -212,20 +209,6 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 }
 
-model UserDevice {
-  id         String   @id @default(cuid())
-  userId     String   @map("user_id")
-  deviceId   String   @map("device_id") // random id generated and stored by the client
-  deviceName String?  @map("device_name") // e.g. "Samsung A54 – Chrome"
-  platform   Platform
-  lastSeenAt DateTime @default(now()) @map("last_seen_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, deviceId])
-  @@map("user_devices")
-}
 
 // ============================================
 // FACULTIES, STUDY YEARS & ACCESS

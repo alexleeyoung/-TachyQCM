@@ -1,4 +1,4 @@
-import type { Role } from "@/lib/auth/devices";
+import type { Role } from "@/lib/auth/roles";
 
 /**
  * What each role may do (overview → Roles & Permissions). Fixed per role, so it lives

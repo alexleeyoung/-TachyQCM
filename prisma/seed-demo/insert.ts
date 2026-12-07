@@ -16,14 +16,13 @@ interface DemoData {
 export async function insertAll(prisma: PrismaClient, data: DemoData) {
   const { people, content, sessions, extras } = data;
 
-  console.log("  • users, codes, payments, subscriptions, devices");
+  console.log("  • users, codes, payments, subscriptions");
   await prisma.$transaction([
     prisma.user.createMany({ data: people.users }),
     prisma.approvalCode.createMany({ data: people.codes }),
     prisma.payment.createMany({ data: people.payments }),
     prisma.subscription.createMany({ data: people.subscriptions }),
     prisma.account.createMany({ data: people.accounts }),
-    prisma.userDevice.createMany({ data: people.devices }),
     prisma.staffFaculty.createMany({ data: people.staffFaculties }),
   ]);
 

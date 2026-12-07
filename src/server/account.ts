@@ -120,7 +120,7 @@ export async function getResetTokenStatus(token: string): Promise<ResetTokenStat
   return checkResetToken(row);
 }
 
-/** Sets the new password, marks the token used and signs every device out. */
+/** Sets the new password, marks the token used and frees the account (the device holding it is logged out). */
 export async function resetPassword(token: string, password: string): Promise<ResetTokenStatus> {
   const tokenHash = hashToken(token);
   const row = await prisma.passwordResetToken.findUnique({
@@ -139,8 +139,11 @@ export async function resetPassword(token: string, password: string): Promise<Re
       data: { usedAt: now },
     });
     if (claimed.count !== 1) return "used";
-    await tx.user.update({ where: { id: row.userId }, data: { passwordHash } });
-    await tx.userDevice.deleteMany({ where: { userId: row.userId } });
+    // Frees the account: the device that held it is logged out at its next check
+    await tx.user.update({
+      where: { id: row.userId },
+      data: { passwordHash, activeSessionId: null, activeSessionAt: null, activeSessionLabel: null },
+    });
     return "valid";
   });
 }

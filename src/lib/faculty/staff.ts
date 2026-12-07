@@ -1,7 +1,7 @@
 // Which faculties a staff member works on (decision F4) and where a refused one goes.
 // Pure: the database part is in src/server/staff-faculties.ts, the session part in src/server/auth.ts.
 
-import type { Role } from "@/lib/auth/devices";
+import type { Role } from "@/lib/auth/roles";
 import { ADMIN_HOME, EDITOR_HOME, homeFor } from "@/lib/auth/routes";
 import { can, type Permission } from "@/lib/permissions";
 

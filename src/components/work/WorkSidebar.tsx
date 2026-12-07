@@ -20,7 +20,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
-import type { Role } from "@/lib/auth/devices";
+import type { Role } from "@/lib/auth/roles";
 import { ADMIN_ROOT, adminFacultySlugOfPath, EDITOR_ROOT, editorFacultySlugOfPath } from "@/lib/faculty/paths";
 import type { WorkView } from "@/lib/view";
 import { isWorkNavActive, workNavFor, type WorkBadge, type WorkNavItem } from "@/lib/work-navigation";

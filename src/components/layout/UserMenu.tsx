@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutGrid, LogOut, Settings, Smartphone } from "lucide-react";
+import { LayoutGrid, LogOut, Settings } from "lucide-react";
 
 import { signOutAction } from "@/actions/auth";
 import { useShellData } from "@/components/layout/DashboardShellProvider";
@@ -17,7 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Role } from "@/lib/auth/devices";
+import type { Role } from "@/lib/auth/roles";
 import { ROLE_LABELS, isStaff } from "@/lib/auth/roles";
 import { PICKER_PATH } from "@/lib/faculty/paths";
 import type { ViewSwitch } from "@/lib/view";
@@ -107,11 +107,6 @@ export function UserMenuView({ user, viewSwitch, changeFaculty = false }: UserMe
         <DropdownMenuItem asChild>
           <Link href="/settings">
             <Settings /> Paramètres
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/settings/devices">
-            <Smartphone /> Mes appareils
           </Link>
         </DropdownMenuItem>
         {viewSwitch && target && TargetIcon && (

@@ -15,12 +15,9 @@ const newPassword = z
   .regex(/[A-Za-z]/, { error: "Au moins une lettre." })
   .regex(/\d/, { error: "Au moins un chiffre." });
 
-const deviceId = z.string().trim().max(64).optional().default("");
-
 export const loginSchema = z.object({
   email,
   password: z.string({ error: "Le mot de passe est requis." }).min(1, { error: "Le mot de passe est requis." }).max(128),
-  deviceId,
 });
 
 export const registerSchema = z
@@ -34,7 +31,6 @@ export const registerSchema = z
     password: newPassword,
     confirmPassword: z.string({ error: "Confirme le mot de passe." }),
     acceptTerms: z.literal("on", { error: "Tu dois accepter les conditions d'utilisation." }),
-    deviceId,
   })
   .refine((d) => d.password === d.confirmPassword, {
     path: ["confirmPassword"],

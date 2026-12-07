@@ -3,7 +3,6 @@
 import { useActionState } from "react";
 
 import { registerAction } from "@/actions/auth";
-import { DeviceIdField } from "@/components/auth/DeviceIdField";
 import { FormAlert } from "@/components/auth/FormAlert";
 import { FormField } from "@/components/auth/FormField";
 import { SubmitButton } from "@/components/shared/SubmitButton";
@@ -18,7 +17,6 @@ export function RegisterForm({ faculty }: { faculty?: string }) {
   return (
     <form action={action} className="grid gap-4" noValidate>
       <FormAlert error={state.error} />
-      <DeviceIdField />
       {faculty && <input type="hidden" name="faculty" value={faculty} />}
       <FormField
         name="name"

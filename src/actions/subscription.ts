@@ -8,7 +8,7 @@ import { formatDate } from "@/lib/format";
 import { fieldErrorsOf } from "@/lib/auth/validation";
 import { RECEIPT_REVIEW_DELAY } from "@/lib/constants/payment";
 import { MAX_RECEIPT_BYTES, receiptFormSchema } from "@/lib/subscriptions/receipts";
-import { requireUser } from "@/server/auth";
+import { requireActiveUser } from "@/server/auth";
 import { redeemCode } from "@/server/codes";
 import { submitPaymentProof } from "@/server/payment-proofs";
 import { clientIp, rateLimit } from "@/server/rate-limit";
@@ -29,7 +29,7 @@ async function allowed(bucket: "redeem-code" | "payment-proof", userId: string):
 }
 
 export async function redeemCodeAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireActiveUser();
   const code = text(formData, "code");
   const values = { code };
   if (!(await allowed("redeem-code", user.id))) return { error: RATE_LIMITED, values };
@@ -68,7 +68,7 @@ const PROOF_ERRORS = {
 } as const;
 
 export async function submitProofAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireActiveUser();
   const values = { note: text(formData, "note"), paidOn: text(formData, "paidOn") };
   if (!(await allowed("payment-proof", user.id))) return { error: RATE_LIMITED, values };
 

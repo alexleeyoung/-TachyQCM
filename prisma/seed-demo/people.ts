@@ -27,7 +27,7 @@ const NAMED_USERS: NamedUser[] = [
   { key: "expired", name: "Walid Mansouri", role: "USER", situation: "5A expirée il y a 20 jours (sessions verrouillées)" },
   { key: "residanat", name: "Lina Cherif", role: "USER", situation: "Résidanat active (toutes les années)" },
   { key: "free", name: "Nour Ziani", role: "USER", situation: "Sans abonnement (échantillons gratuits)" },
-  { key: "devices", name: "Rayan Kaci", role: "USER", situation: "2 appareils déjà enregistrés (limite atteinte)" },
+  { key: "devices", name: "Rayan Kaci", role: "USER", situation: "Déjà connecté sur un autre appareil (écran de confirmation)" },
   { key: "google", name: "Imene Saadi", role: "USER", situation: "Compte Google uniquement (sans mot de passe)" },
   { key: "oran", name: "Meriem Belkacem", role: "USER", situation: "Oran uniquement : 3A active" },
   { key: "multi", name: "Yacine Boudiaf", role: "USER", situation: "Alger 3A + Oran Résidanat" },
@@ -57,7 +57,6 @@ export interface People {
   staffFaculties: Prisma.StaffFacultyCreateManyInput[];
   users: Prisma.UserCreateManyInput[];
   accounts: Prisma.AccountCreateManyInput[];
-  devices: Prisma.UserDeviceCreateManyInput[];
   codes: Prisma.ApprovalCodeCreateManyInput[];
   payments: Prisma.PaymentCreateManyInput[];
   subscriptions: Prisma.SubscriptionCreateManyInput[];
@@ -212,20 +211,17 @@ function buildCodeBatches(ctx: SeedContext, access: AccessBuilder) {
   return { valid3A: valid3A[0], valid5A: valid5A[0], expired: expired[0], oran3A: oran3A[0] };
 }
 
-function buildDevicesAndAccounts(ctx: SeedContext, ids: Record<NamedKey, string>) {
-  const device = (userId: string, deviceName: string, platform: "ANDROID" | "WEB", daysAgo: number) => ({
-    id: newId(), userId, deviceId: faker.string.uuid(), deviceName, platform,
-    lastSeenAt: subDays(ctx.now, daysAgo), createdAt: subDays(ctx.now, daysAgo + 30),
-  });
-  const devices: Prisma.UserDeviceCreateManyInput[] = [
-    device(ids.devices, "Samsung A54 – Chrome", "ANDROID", 1),
-    device(ids.devices, "PC – Firefox", "WEB", 2),
-    device(ids.demo, "PC – Chrome", "WEB", 0),
-  ];
-  const accounts: Prisma.AccountCreateManyInput[] = [
-    { id: newId(), userId: ids.google, type: "oidc", provider: "google", providerAccountId: "seed-google-000001" },
-  ];
-  return { devices, accounts };
+function buildAccounts(ids: Record<NamedKey, string>): Prisma.AccountCreateManyInput[] {
+  return [{ id: newId(), userId: ids.google, type: "oidc", provider: "google", providerAccountId: "seed-google-000001" }];
+}
+
+/** devices@ already holds its account on a phone: logging in shows /login/confirm. */
+function holdActiveSession(ctx: SeedContext, users: Prisma.UserCreateManyInput[], userId: string): void {
+  const user = users.find((u) => u.id === userId);
+  if (!user) return;
+  user.activeSessionId = faker.string.uuid();
+  user.activeSessionAt = subDays(ctx.now, 1);
+  user.activeSessionLabel = "Android – Chrome";
 }
 
 export function buildPeople(ctx: SeedContext): People {
@@ -235,10 +231,10 @@ export function buildPeople(ctx: SeedContext): People {
   buildNamedAccess(ctx, ids, access);
   const students = buildStudents(ctx, users, access);
   const testCodes = buildCodeBatches(ctx, access);
-  const { devices, accounts } = buildDevicesAndAccounts(ctx, ids);
+  holdActiveSession(ctx, users, ids.devices);
 
   return {
-    ids, students, logins, testCodes, users, accounts, devices, staffFaculties: buildStaffFaculties(ctx, ids),
+    ids, students, logins, testCodes, users, accounts: buildAccounts(ids), staffFaculties: buildStaffFaculties(ctx, ids),
     codes: access.codes, payments: access.payments, subscriptions: access.subscriptions,
   };
 }

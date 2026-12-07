@@ -4,17 +4,17 @@ import type { People } from "./people";
 
 async function tableCounts(prisma: PrismaClient) {
   const [
-    users, subscriptions, approvalCodes, payments, devices, modules, courses, exams, clinicalCases,
+    users, subscriptions, approvalCodes, payments, modules, courses, exams, clinicalCases,
     questions, options, studySessions, sessionQuestions, userCourseStats, favorites, notes, reports, auditLogs,
   ] = await Promise.all([
     prisma.user.count(), prisma.subscription.count(), prisma.approvalCode.count(), prisma.payment.count(),
-    prisma.userDevice.count(), prisma.module.count(), prisma.course.count(), prisma.exam.count(),
+    prisma.module.count(), prisma.course.count(), prisma.exam.count(),
     prisma.clinicalCase.count(), prisma.question.count(), prisma.option.count(), prisma.studySession.count(),
     prisma.sessionQuestion.count(), prisma.userCourseStat.count(), prisma.favorite.count(),
     prisma.questionNote.count(), prisma.questionReport.count(), prisma.auditLog.count(),
   ]);
   return {
-    users, subscriptions, approval_codes: approvalCodes, payments, user_devices: devices, modules, courses, exams,
+    users, subscriptions, approval_codes: approvalCodes, payments, modules, courses, exams,
     clinical_cases: clinicalCases, questions, options, study_sessions: studySessions, session_questions: sessionQuestions,
     user_course_stats: userCourseStats, favorites, question_notes: notes, question_reports: reports, audit_logs: auditLogs,
   };

@@ -154,14 +154,14 @@ From the dashboard the student sees two entry points.
 - **Bulk import (suggested, high value)**: upload a CSV/Excel file of an exam's questions instead of typing them one by one. The import is validated row by row, and the preview shows errors before saving.
 - **Duplicate detection (suggested)**: warn when a new question statement is very similar to an existing one (Postgres `pg_trgm`).
 - **Approval codes**: generate codes in **batches** (e.g. "200 codes, 3rd year, batch 'Rentrée 2026'"), export as CSV for printing, see which codes are used.
-- **Users**: search, promote to sub admin, delete, view subscriptions, grant a year manually (support/compensation), remove devices.
+- **Users**: search, promote to sub admin, delete, view subscriptions, grant a year manually (support/compensation), see the active session.
 - **Reports inbox**: open reports grouped by question; mark fixed or rejected.
 - **Audit log**: who created, edited, published or deleted what, with before/after values.
 - **Dashboard numbers**: active subscriptions per year, revenue, codes used, open reports.
 
 ### F. Security & anti-sharing
 
-- **Device limit**: each account can be logged in on `maxDevices` devices (default 2). A new device is refused until the user removes an old one from their settings.
+- **One device at a time** (students only): an account is used on one device at a time, whichever device it is. A login while the account is in use elsewhere asks "Continuer ici" / "Annuler"; continuing logs the other device out (within 60 s, or at once when it writes). Staff can be logged in on any number of devices.
 - **Answers are never sent before answering**: the API serves questions without `isCorrect` / `explanation`. The server grades the answer, then returns the correction.
 - **Approval codes are race-condition safe**: two people typing the same code at the same instant → only one succeeds.
 - **Never store card data**: payments go through Chargily Pay. We only store the checkout ID and status.
@@ -225,7 +225,6 @@ erDiagram
 
 ```mermaid
 erDiagram
-    USER ||--o{ USER_DEVICE : "logs in from"
     USER ||--o{ ACCOUNT : "OAuth"
     USER ||--o{ SUBSCRIPTION : has
     FACULTY_YEAR ||--o{ SUBSCRIPTION : unlocks
@@ -243,7 +242,7 @@ erDiagram
         string email UK
         string passwordHash
         enum role "ADMIN, SUB_ADMIN, USER"
-        int maxDevices
+        string activeSessionId "one device at a time"
         string lastFacultyId FK
     }
     SUBSCRIPTION {
@@ -365,7 +364,7 @@ erDiagram
 
 | When this is deleted                    | These are **deleted** (Cascade)                                                                          | These **survive** (SetNull / Restrict)                                                      |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| **User**                                | accounts, devices, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, stats | questions they wrote, codes they created/used, audit logs, **payments** and **payment receipts** (financial records) |
+| **User**                                | accounts, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, stats | questions they wrote, codes they created/used, audit logs, **payments** and **payment receipts** (financial records) |
 | **Study session**                       | its course/exam filters, its session questions and answers                                               | –                                                                                           |
 | **Question**                            | soft delete only (`deletedAt`), so nothing is removed                                                    | sessions that contain it keep working                                                       |
 | **Exam / course / module / faculty year / study year** | –                                                                                         | **Restrict**: cannot be deleted while content or subscriptions point to it                  |
@@ -397,12 +396,6 @@ enum Role {
   ADMIN
   SUB_ADMIN
   USER
-}
-
-enum Platform {
-  ANDROID
-  IOS
-  WEB
 }
 
 enum SubscriptionSource {
@@ -511,7 +504,11 @@ model User {
   passwordHash  String?   @map("password_hash") // null for OAuth-only accounts
   image         String?
   role          Role      @default(USER)
-  maxDevices    Int       @default(2) @map("max_devices")
+  // One device at a time (students only): the session allowed right now. A JWT whose sid
+  // differs was replaced by a later login.
+  activeSessionId    String?   @map("active_session_id")
+  activeSessionAt    DateTime? @map("active_session_at")
+  activeSessionLabel String?   @map("active_session_label") // "Android – Chrome", shown on /login/confirm
   lastFacultyId String?   @map("last_faculty_id") // last faculty opened (also in the tq_faculty cookie)
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
@@ -522,7 +519,6 @@ model User {
   facultyInterests FacultyInterest[]
 
   accounts            Account[]
-  devices             UserDevice[]
   passwordResetTokens PasswordResetToken[]
   subscriptions       Subscription[]
   payments            Payment[]
@@ -590,21 +586,6 @@ model PasswordResetToken {
 
   @@index([userId])
   @@map("password_reset_tokens")
-}
-
-model UserDevice {
-  id         String   @id @default(cuid())
-  userId     String   @map("user_id")
-  deviceId   String   @map("device_id") // random id generated and stored by the client
-  deviceName String?  @map("device_name") // e.g. "Samsung A54 – Chrome"
-  platform   Platform
-  lastSeenAt DateTime @default(now()) @map("last_seen_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, deviceId])
-  @@map("user_devices")
 }
 
 // ============================================
@@ -1291,11 +1272,13 @@ export async function redeemCode(userId: string, rawCode: string) {
 - It then returns the correction and explanation. In `EXAM` timing, corrections are returned only when the session is completed.
 - Grading: QCS is correct when the one selected option is correct. QCM is correct only when the selected set **equals** the correct set (all-or-nothing, as in faculty exams). QROC is self-assessed by the student against `answerText`.
 
-### 6. Device limit
+### 6. One device at a time (single active session)
 
 - Auth.js runs with the **JWT strategy** (required for email/password credentials).
-- The client generates a random `deviceId`, stored locally and sent at login. Login refuses a new device when `count(devices) >= maxDevices`.
-- The `deviceId` is stored in the JWT. The `jwt` callback re-checks that the `UserDevice` row still exists (e.g. every 5 minutes), so removing a device logs it out.
+- Each sign-in (password or Google) gets a random `sid` in the JWT. A student's sign-in claims the account in one statement (`active_session_id = sid` only where it is `NULL`, so two logins at once can't both claim it). When another session holds it, the token is `pending` and the proxy (token only) allows nothing but `/login/confirm`: "Continuer ici" (`takeOverSessionAction` → `unstable_update` → the `jwt` callback writes the claim) or "Annuler" (sign out, the other device keeps the account). A pending token ends after 10 minutes.
+- **No check on page loads** (pages read the token only). The replaced device learns it from the client check (`GET /api/session/status` on tab focus and every 60 s while visible, student and player shells; blocking dialog → `/login?reason=replaced`) and from the student's writing Server Actions (answer, create / finish a session, favorite / note / report, redeem a code, upload a receipt), which compare the token's `sid` with `users.active_session_id` and sign a replaced session out.
+- Logout frees the account only if this session still holds it; a password reset frees it (logs the holding device out).
+- Staff (`ADMIN`, `SUB_ADMIN`) never claim, wait or get replaced. Staff pages re-read the role from the database (with the staff faculties), so a demoted sub admin loses access on their next staff page; a promoted student gets the new role at their next login.
 
 ### 7. Sub admin ownership
 
@@ -1629,7 +1612,6 @@ tachyqcm/
 │   │   │   │   ├── statistics/
 │   │   │   │   └── subscription/    # redeem code, pay, see expiry dates
 │   │   │   └── (player)/sessions/[id]/
-│   │   ├── (account)/settings/      # global: profile, devices
 │   │   ├── continue/                # resolves the last faculty's dashboard
 │   │   ├── (admin)/admin/
 │   │   │   ├── page.tsx             # faculty cards + global block (transfer)
@@ -1671,7 +1653,7 @@ tachyqcm/
 │   │   ├── sessions.ts
 │   │   ├── answers.ts
 │   │   ├── questions.ts
-│   │   ├── devices.ts
+│   │   ├── active-session.ts        # one device at a time
 │   │   └── audit.ts
 │   ├── lib/
 │   │   ├── prisma.ts
@@ -1702,7 +1684,7 @@ tachyqcm/
 2. [ ] Set up Prisma 7 with Neon (pooled + direct URLs, dev and test branches)
 3. [ ] Write the schema, create the first migration, add the raw-SQL constraints
 4. [ ] Seed study levels (faculties come from the admin)
-5. [ ] Configure Auth.js v5 (email/password with JWT, optional Google) + device limit
+5. [ ] Configure Auth.js v5 (email/password with JWT, optional Google) + one device at a time
 6. [ ] Build `getAccessibleFacultyYearIds` and the permission helpers, with tests
 7. [ ] Admin: faculties, faculty years, modules, courses and exams CRUD; sub admins per faculty
 8. [ ] Admin: question editor (options, clinical cases, images to R2, draft → publish)

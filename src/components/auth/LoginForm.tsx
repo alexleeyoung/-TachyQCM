@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useActionState } from "react";
 
 import { loginAction, type FormState } from "@/actions/auth";
-import { DeviceIdField } from "@/components/auth/DeviceIdField";
 import { FormAlert } from "@/components/auth/FormAlert";
 import { FormField } from "@/components/auth/FormField";
 import { SubmitButton } from "@/components/shared/SubmitButton";
@@ -17,7 +16,6 @@ export function LoginForm({ callbackUrl, notice }: { callbackUrl?: string; notic
     <form action={action} className="grid gap-4" noValidate>
       <FormAlert error={shown?.error} message={shown?.message} />
       <input type="hidden" name="callbackUrl" value={callbackUrl ?? ""} />
-      <DeviceIdField />
       <FormField
         name="email"
         label="Email"

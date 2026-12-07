@@ -1,6 +1,6 @@
 // The three views of the app and the "return to where you were" rules of the view switcher.
 
-import type { Role } from "@/lib/auth/devices";
+import type { Role } from "@/lib/auth/roles";
 import {
   ADMIN_HOME,
   EDITOR_HOME,

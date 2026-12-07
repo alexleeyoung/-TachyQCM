@@ -1,5 +1,4 @@
 import { googleSignInAction } from "@/actions/auth";
-import { DeviceIdField } from "@/components/auth/DeviceIdField";
 import { SubmitButton } from "@/components/shared/SubmitButton";
 
 function GoogleLogo() {
@@ -18,8 +17,6 @@ export function GoogleButton({ callbackUrl }: { callbackUrl?: string }) {
   return (
     <form action={googleSignInAction}>
       <input type="hidden" name="callbackUrl" value={callbackUrl ?? ""} />
-      {/* Sets the tq_device cookie before the redirect to Google */}
-      <DeviceIdField />
       <SubmitButton
         variant="outline"
         className="h-11 w-full gap-3 border-[#dadce0] bg-white font-medium text-[#1f1f1f] hover:bg-[#f8f9fa] dark:border-[#8e918f] dark:bg-[#131314] dark:text-[#e3e3e3] dark:hover:bg-[#1f1f20]"

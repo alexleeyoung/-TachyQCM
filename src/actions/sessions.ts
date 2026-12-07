@@ -9,7 +9,7 @@ import {
   questionFiltersSchema,
 } from "@/lib/validations/session";
 import { CONTINUE_PATH, facultyPath } from "@/lib/faculty/paths";
-import { requireUser } from "@/server/auth";
+import { requireActiveUser, requireUser } from "@/server/auth";
 import { getFacultySlugOfYear } from "@/server/faculties";
 import { rateLimit } from "@/server/rate-limit";
 import { createExamMistakesSession, createExamSession, createQcmSession, previewQcmSession } from "@/server/sessions";
@@ -45,7 +45,7 @@ export async function previewQcmSessionAction(input: unknown): Promise<ActionRes
 
 /** Creates the session, then opens it (redirect). Returns only on failure. */
 export async function createQcmSessionAction(input: unknown): Promise<ActionResult<never>> {
-  const user = await requireUser();
+  const user = await requireActiveUser();
   const parsed = createQcmSessionSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Session invalide." };
 
@@ -74,7 +74,7 @@ const EXAM_REFUSED = {
 
 /** "Session par examen": creates the session, then opens it (redirect). Returns only on failure. */
 export async function createExamSessionAction(input: unknown): Promise<ActionResult<never>> {
-  const user = await requireUser();
+  const user = await requireActiveUser();
   const parsed = createExamSessionSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Session invalide." };
 
@@ -102,7 +102,7 @@ const MISTAKES_REFUSED = {
 
 /** "Refaire mes erreurs" of one exam: creates the session, then opens it. Returns only on failure. */
 export async function createExamMistakesSessionAction(input: unknown): Promise<ActionResult<never>> {
-  const user = await requireUser();
+  const user = await requireActiveUser();
   const parsed = examMistakesSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: "Examen invalide." };
 

@@ -1,12 +1,12 @@
 "use server";
 
 import { AuthError } from "next-auth";
-import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { signIn, signOut } from "@/lib/auth";
-import { afterRegisterPath, safeCallbackUrl } from "@/lib/auth/routes";
+import { signIn, signOut, unstable_update } from "@/lib/auth";
+import { LOGIN_PATH, afterRegisterPath, safeCallbackUrl } from "@/lib/auth/routes";
+import { REPLACED_LOGIN_PATH } from "@/lib/auth/session";
 import { isValidFacultySlug } from "@/lib/faculty/slug";
 import {
   fieldErrorsOf,
@@ -23,8 +23,8 @@ import {
   resetPassword,
   startEmailVerification,
 } from "@/server/account";
-import { getSessionUser, requireUser } from "@/server/auth";
-import { removeDevice, removeDeviceById } from "@/server/devices";
+import { releaseSession } from "@/server/active-session";
+import { getPendingSession, getSessionUser, requireUser } from "@/server/auth";
 import { getFacultyBySlug } from "@/server/faculties";
 import { clientIp, rateLimit } from "@/server/rate-limit";
 
@@ -40,8 +40,6 @@ export interface FormState {
 
 const GENERIC_LOGIN_ERROR = "Email ou mot de passe incorrect.";
 const RATE_LIMITED = "Trop de tentatives. Réessaie dans 15 minutes.";
-const DEVICE_LIMIT =
-  "Tu es déjà connecté sur 2 appareils. Déconnecte un appareil depuis ton compte pour continuer.";
 
 function text(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -56,7 +54,6 @@ async function ipKey(email: string): Promise<string> {
 function loginErrorMessage(error: unknown): string {
   if (!(error instanceof AuthError)) throw error;
   const code = "code" in error ? (error as { code?: string }).code : undefined;
-  if (code === "DeviceLimit") return DEVICE_LIMIT;
   if (code === "RateLimited") return RATE_LIMITED;
   if (error.type === "CredentialsSignin") return GENERIC_LOGIN_ERROR;
   return "La connexion a échoué. Réessaie.";
@@ -67,7 +64,6 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   const parsed = loginSchema.safeParse({
     email: values.email,
     password: text(formData, "password"),
-    deviceId: text(formData, "deviceId"),
   });
   if (!parsed.success) return { fieldErrors: fieldErrorsOf(parsed.error), values };
 
@@ -95,11 +91,10 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
     password: text(formData, "password"),
     confirmPassword: text(formData, "confirmPassword"),
     acceptTerms: formData.get("acceptTerms") ?? undefined,
-    deviceId: text(formData, "deviceId"),
   });
   if (!parsed.success) return { fieldErrors: fieldErrorsOf(parsed.error), values };
 
-  const { name, email, password, deviceId } = parsed.data;
+  const { name, email, password } = parsed.data;
   try {
     const created = await createUserWithPassword({ name, email, password });
     if (!created) {
@@ -125,7 +120,7 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
     const slug = text(formData, "faculty");
     const faculty = isValidFacultySlug(slug) ? await getFacultyBySlug(slug) : null;
     const redirectTo = afterRegisterPath(faculty?.isActive ? faculty.slug : null);
-    await signIn("credentials", { email, password, deviceId, redirectTo });
+    await signIn("credentials", { email, password, redirectTo });
   } catch (error) {
     return { error: loginErrorMessage(error), values };
   }
@@ -184,17 +179,31 @@ export async function resendVerificationAction(): Promise<FormState> {
 
 export async function signOutAction(): Promise<void> {
   const user = await getSessionUser();
-  // Frees this device's slot before the session cookie is cleared
-  if (user?.deviceId) await removeDeviceById(user.id, user.deviceId);
-  await signOut({ redirectTo: "/login" });
+  // Frees the account (only if this session still holds it), so the next login isn't asked anything
+  if (user) await releaseSession(user.id, user.sessionId);
+  await signOut({ redirectTo: LOGIN_PATH });
 }
 
-export async function removeDeviceAction(formData: FormData): Promise<void> {
-  const user = await requireUser();
-  const removed = await removeDevice(user.id, text(formData, "id"));
-  if (removed && removed === user.deviceId) {
-    await signOut({ redirectTo: "/login" });
-    return;
-  }
-  revalidatePath("/settings/devices");
+/**
+ * /login/confirm "Continuer ici": this login takes the account (the jwt callback writes the claim
+ * on the update), the other device is logged out at its next check. Returns where to go instead
+ * of redirecting: a redirect would render the next page in a request that still carries the
+ * pending cookie, and the proxy would write that cookie back over the new one. The client does a
+ * full navigation once this response (and its cookie) is in.
+ */
+export async function takeOverSessionAction(formData: FormData): Promise<{ to: string }> {
+  const callbackUrl = safeCallbackUrl(text(formData, "callbackUrl"));
+  if (!(await getPendingSession())) return { to: LOGIN_PATH };
+  const session = await unstable_update({ user: { status: "active" } });
+  return { to: session?.user?.status === "active" ? callbackUrl : LOGIN_PATH };
+}
+
+/** /login/confirm "Annuler": this login is dropped; the other device keeps the account. */
+export async function cancelPendingLoginAction(): Promise<void> {
+  await signOut({ redirectTo: LOGIN_PATH });
+}
+
+/** "Se reconnecter" of the replaced-session dialog: clears this cookie only (the account belongs to the other login). */
+export async function endReplacedSessionAction(): Promise<void> {
+  await signOut({ redirectTo: REPLACED_LOGIN_PATH });
 }
