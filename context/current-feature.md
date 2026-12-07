@@ -1,18 +1,34 @@
-# Current Feature
+# Current Feature: Admin Part 5 – Question editor (standalone questions)
 
-<!-- Feature name and a short description -->
+Fast, keyboard-first editor for standalone QCM / QCS / QROC questions inside a faculty, with a live student preview, built once in `src/components/questions/editor/` and role-aware (admin: everything; sub admin: own questions, no publish). Spec: @context/features/admin-5-spec.md. Rules: @context/features/admin-roadmap.md.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+Owner decision (2026-12-07): the recommended items Q1–Q6 and Q10; Q7, Q8 and Q9 not built.
+
+- **Routes and scope**: `/admin/[faculty]/exams/[id]/questions/new` and `/admin/[faculty]/questions/[id]`; every service takes `facultyId` and checks with `assertExamIn` and a new `assertQuestionIn` (`src/server/admin/scope.ts`, "Introuvable dans cette faculté."); sub admins need `question.create` / `question.editOwn` **and** the faculty in their staff faculties; ownership `role === "ADMIN" || createdById === userId` in the service.
+- **Q1 Editor + rules + preview**: form left, live student preview right from 1280px (player's `QuestionCard` / option components, correction below; tab "Modifier / Aperçu" below 1280px); sticky footer (duplicates, Brouillon / Publié for admins, Enregistrer, Enregistrer et suivante). Type QCM (≥ 1 correct) / QCS (exactly 1) / QROC (no options, model answer required); course combobox of the exam's module only, most used first, "+ Nouveau cours" admins only (`createCourses`, `structure.manage`); statement 10–4000 chars; options 2–5, A–E in order, no gap, no duplicates (accent/case-insensitive); optional explanation; appended at the end of the exam. One Zod schema shared by form and action (`src/lib/validations/admin/question.ts`); switching type keeps compatible data (QCM → QCS with 2 correct asks which to keep). Service refuses a course outside the exam's module.
+- **Q2 Fast entry**: "Enregistrer et suivante" (Ctrl + Enter) keeps type and course, focus on the statement; `Alt + A…E` toggles correct, `Alt + ↓` adds an option; pasting "A. … B. …" into option A splits it; local autosave per exam with "Brouillon local restauré · Ignorer"; header counter "Question 7 · 18 dans l'examen".
+- **Q3 Editing published questions**: footer "Publiée · N réponses d'étudiants"; changing the correction of an answered question asks for confirmation (no regrade); audit stores full before / after; optimistic lock refuses a stale save with "Recharger".
+- **Q4 Formatting**: `**gras**` / `_italique_` via a tiny safe renderer `src/lib/text/format.ts`, used by the preview **and the player**.
+- **Q5 Duplicates**: debounced 600 ms, ≥ 30 chars, `pg_trgm` `similarity > 0.5` in the same module, up to 3, popover with links; never blocks saving.
+- **Q6 Soft delete**: ⋮ → Supprimer sets `deletedAt`, confirmation with the number of sessions containing it.
+- **Q10 Audit faculty**: migration adds nullable `audit_logs.faculty_id` (no FK, index `(faculty_id, created_at)`); `writeAudit` takes optional `facultyId`; question rows carry it.
+- **Publishing**: admin "Publié" sets `Exam.publishedAt` when null in the same transaction; `contentChanged(facultyId)` when a published question is created / edited / published / deleted; audit `CREATE` / `UPDATE` / `DELETE` / `PUBLISH question` with options.
+- **Exam page**: "+ Question" active, outline rows open the editor.
+- **Architecture**: services `src/server/admin/questions.ts` (`getQuestionForEdit`, `createQuestion`, `updateQuestion`, `softDeleteQuestion`, `findSimilarQuestions`); actions `src/actions/admin/questions.ts` via `facultyAction`; pure `src/lib/admin/question-form.ts` (`splitPastedOptions`, `normalizeOptions`, `convertType`, `validateCorrectSet`) with Vitest; UI `QuestionEditor`, `OptionsField`, `CoursePicker`, `StudentPreview`, `SimilarQuestions`, `EditorFooter`.
+- **Checks**: invalid sets impossible; course always in the exam's module; other-faculty ids refused, `publishedAt` set once; 10 questions typed without the mouse; preview matches the player; students never get `isCorrect` / `explanation` before answering; lint, tests, build; new `script/check-admin-questions.ts` passes on the dev branch.
 
 ## Notes
 
-<!-- any extra notes-->
+- Not built unless approved: Q7 regrade past answers (not recommended), Q8 typing progress per exam (`exams.expected_questions` migration), Q9 exam scan beside the form (private R2).
+- Clinical cases, images and reordering come in Part 6; restore / trash in Part 7. The sub admin workspace mounts the same editor at `/redaction/[faculty]/…` later.
+- Preview header uses `examLabel` ("QCM · Cardiologie 2024 · P2 · Externat"), no city.
+- Since single sessions: staff are never limited; sub admin access must be re-checked with the faculty (`requireFacultyAccess` / `facultyAction`).
 
 ## History
 

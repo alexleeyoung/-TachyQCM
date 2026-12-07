@@ -6,6 +6,7 @@ import { normalizeSearch, searchTerms } from "@/lib/sessions/exam-filters";
 import { compareKinds, comparePeriods, PERIOD_ORDER, periodLabel, type ExamPeriod } from "@/lib/sessions/exams";
 import { kindLabel, SOURCE_KINDS, type SourceKind } from "@/lib/sessions/filters";
 import { first, oneOf, type Params } from "@/lib/sessions/url";
+import { plainText } from "@/lib/text/format";
 import type { AdminExamPage, AdminExamRow, CoverageGrid, FacetOption } from "@/types/admin-exams";
 
 export const MIN_EXAM_YEAR = 1990;
@@ -262,7 +263,7 @@ export function orderExamContent<Q extends { id: string; position: number; caseI
 
 /** First characters of a statement, on one line. */
 export function excerpt(text: string, max = 120): string {
-  const flat = text.replace(/\s+/g, " ").trim();
+  const flat = plainText(text).replace(/\s+/g, " ").trim();
   return flat.length <= max ? flat : `${flat.slice(0, max - 1).trimEnd()}…`;
 }
 

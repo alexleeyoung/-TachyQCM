@@ -31,6 +31,16 @@ export async function assertExamIn(db: Db, facultyId: string, examId: string): P
   if (!found) throw new AdminError(NOT_IN_FACULTY);
 }
 
+/** A question (not soft-deleted) of an exam of this faculty, with its exam and module. */
+export async function assertQuestionIn(db: Db, facultyId: string, questionId: string): Promise<{ examId: string; moduleId: string }> {
+  const found = await db.question.findFirst({
+    where: { id: questionId, deletedAt: null, exam: { module: { facultyYear: { facultyId } } } },
+    select: { examId: true, exam: { select: { moduleId: true } } },
+  });
+  if (!found) throw new AdminError(NOT_IN_FACULTY);
+  return { examId: found.examId, moduleId: found.exam.moduleId };
+}
+
 /** Prisma filter: rows of modules of this faculty. */
 export function inFaculty(facultyId: string) {
   return { facultyYear: { facultyId } } as const;

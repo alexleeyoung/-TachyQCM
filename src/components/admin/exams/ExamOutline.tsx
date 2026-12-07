@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FileQuestion, FileWarning, Flag, Plus, Stethoscope } from "lucide-react";
 
 import { StatusBadge } from "@/components/admin/kit/StatusBadge";
@@ -10,7 +11,7 @@ import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { OutlineItem, OutlineQuestion } from "@/types/admin-exams";
 
-/** "+ Question" / "+ Cas": the question editor comes in Parts 5 and 6. */
+/** "+ Cas": clinical cases come in Part 6. */
 function SoonButton({ label }: { label: string }) {
   return (
     <Button variant="outline" size="sm" disabled aria-label={`${label} (bientôt)`}>
@@ -22,18 +23,20 @@ function SoonButton({ label }: { label: string }) {
   );
 }
 
-function QuestionRow({ q, number }: { q: OutlineQuestion; number: number }) {
+function QuestionRow({ q, number, href }: { q: OutlineQuestion; number: number; href: string }) {
   const meta = TYPE_FILTER_META[q.type];
   return (
-    <li className="flex flex-col gap-1.5 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3">
+    <li className="relative flex flex-col gap-1.5 px-4 py-2.5 hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-3">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <span className="w-6 shrink-0 text-right text-sm text-muted-foreground tabular-nums">{number}</span>
         <Badge variant="outline" className={cn("w-14 shrink-0 justify-center gap-1", meta.text)}>
           {q.type}
         </Badge>
-        <span className="min-w-0 flex-1 truncate text-sm" title={q.excerpt}>
+        {/* The whole row opens the editor (the link's box covers it) */}
+        <Link href={href} className="min-w-0 flex-1 truncate text-sm outline-none after:absolute after:inset-0 focus-visible:underline" title={q.excerpt}>
+          <span className="sr-only">Question {number} : </span>
           {q.excerpt}
-        </span>
+        </Link>
       </div>
       <div className="flex flex-wrap items-center gap-2 pl-9 sm:pl-0">
         <span className="max-w-40 truncate text-xs text-muted-foreground">{q.courseName}</span>
@@ -55,8 +58,17 @@ function QuestionRow({ q, number }: { q: OutlineQuestion; number: number }) {
   );
 }
 
-/** Questions and clinical cases in exam order, as students get them. Numbers follow that order. */
-export function ExamOutline({ items, deleted }: { items: OutlineItem[]; deleted: number }) {
+interface ExamOutlineProps {
+  items: OutlineItem[];
+  deleted: number;
+  /** The editor of a new question in this exam. */
+  newQuestionHref: string;
+  /** Prefix of a question's editor: `${questionBase}${id}`. */
+  questionBase: string;
+}
+
+/** Questions and clinical cases in exam order, as students get them. Numbers follow that order; a row opens the editor. */
+export function ExamOutline({ items, deleted, newQuestionHref, questionBase }: ExamOutlineProps) {
   const ordered = items.flatMap((item) => (item.kind === "question" ? [item.question] : item.questions));
   const numbers = new Map(ordered.map((q, i) => [q.id, i + 1]));
   return (
@@ -64,7 +76,11 @@ export function ExamOutline({ items, deleted }: { items: OutlineItem[]; deleted:
       <CardHeader className="border-b py-4">
         <CardTitle>Contenu</CardTitle>
         <CardAction className="flex gap-2">
-          <SoonButton label="Question" />
+          <Button size="sm" asChild>
+            <Link href={newQuestionHref}>
+              <Plus aria-hidden="true" /> Question
+            </Link>
+          </Button>
           <SoonButton label="Cas" />
         </CardAction>
       </CardHeader>
@@ -76,14 +92,14 @@ export function ExamOutline({ items, deleted }: { items: OutlineItem[]; deleted:
                 <FileQuestion aria-hidden="true" />
               </EmptyMedia>
               <EmptyTitle>Aucune question pour l&apos;instant</EmptyTitle>
-              <EmptyDescription>La saisie des questions et des cas cliniques arrive avec l&apos;éditeur de questions.</EmptyDescription>
+              <EmptyDescription>Ajoute la première avec « + Question » (les cas cliniques arrivent bientôt).</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
           <ol className="divide-y" aria-label="Contenu de l'examen">
             {items.map((item) =>
               item.kind === "question" ? (
-                <QuestionRow key={item.question.id} q={item.question} number={numbers.get(item.question.id)!} />
+                <QuestionRow key={item.question.id} q={item.question} number={numbers.get(item.question.id)!} href={`${questionBase}${item.question.id}`} />
               ) : (
                 <li key={item.id} className="p-2">
                   <div className="rounded-xl border border-l-4 border-l-cas-clinique">
@@ -99,7 +115,7 @@ export function ExamOutline({ items, deleted }: { items: OutlineItem[]; deleted:
                     ) : (
                       <ol className="divide-y border-t">
                         {item.questions.map((q) => (
-                          <QuestionRow key={q.id} q={q} number={numbers.get(q.id)!} />
+                          <QuestionRow key={q.id} q={q} number={numbers.get(q.id)!} href={`${questionBase}${q.id}`} />
                         ))}
                       </ol>
                     )}

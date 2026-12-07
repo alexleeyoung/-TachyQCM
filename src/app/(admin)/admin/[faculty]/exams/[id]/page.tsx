@@ -72,7 +72,12 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
         </span>
       </p>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <ExamOutline items={outline.items} deleted={exam.deleted} />
+        <ExamOutline
+          items={outline.items}
+          deleted={exam.deleted}
+          newQuestionHref={adminFacultyPath(faculty.slug, `/exams/${exam.id}/questions/new`)}
+          questionBase={adminFacultyPath(faculty.slug, "/questions/")}
+        />
         <CourseCoverageCard moduleName={exam.moduleName} courses={outline.courses} />
       </div>
     </AdminPage>

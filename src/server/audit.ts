@@ -9,6 +9,8 @@ export interface AuditEntry {
   /** "study_year", "source", "payment_proof", … (snake_case, like the table names). */
   entityType: string;
   entityId: string;
+  /** Faculty the action worked in (the admin URL's); the audit log filters on it. */
+  facultyId?: string | null;
   before?: Prisma.InputJsonValue | null;
   after?: Prisma.InputJsonValue | null;
 }
@@ -19,6 +21,7 @@ function toRow(entry: AuditEntry) {
     action: entry.action,
     entityType: entry.entityType,
     entityId: entry.entityId,
+    facultyId: entry.facultyId ?? null,
     before: entry.before ?? undefined,
     after: entry.after ?? undefined,
   };

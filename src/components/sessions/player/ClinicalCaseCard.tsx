@@ -5,7 +5,9 @@ import { useState } from "react";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { QuestionImage } from "@/components/sessions/player/ImageViewer";
+import { FormattedText } from "@/components/shared/FormattedText";
 import type { CaseInfo } from "@/lib/sessions/map";
+import { plainText } from "@/lib/text/format";
 import { cn } from "@/lib/utils";
 
 interface ClinicalCaseCardProps {
@@ -37,7 +39,7 @@ export function ClinicalCaseCard({ statement, imageUrl, info, textClass }: Clini
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="eyebrow text-cas-clinique">Cas clinique {info.caseNumber}</span>
           <span className="truncate text-sm text-muted-foreground">
-            {open ? `Question ${info.index} / ${info.total} du cas` : statement}
+            {open ? `Question ${info.index} / ${info.total} du cas` : plainText(statement)}
           </span>
         </span>
         <CaseDots info={info} />
@@ -48,7 +50,9 @@ export function ClinicalCaseCard({ statement, imageUrl, info, textClass }: Clini
         <span className="sr-only">{open ? "Réduire l'énoncé du cas" : "Afficher l'énoncé du cas"}</span>
       </CollapsibleTrigger>
       <CollapsibleContent className="grid gap-3 px-4 pb-4">
-        <p className={cn("leading-relaxed whitespace-pre-line text-pretty", textClass)}>{statement}</p>
+        <p className={cn("leading-relaxed text-pretty", textClass)}>
+          <FormattedText text={statement} />
+        </p>
         {imageUrl && <QuestionImage src={imageUrl} alt={`Image du cas clinique ${info.caseNumber}`} />}
       </CollapsibleContent>
     </Collapsible>

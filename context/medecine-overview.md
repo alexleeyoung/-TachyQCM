@@ -1078,6 +1078,8 @@ model AuditLog {
   action     AuditAction
   entityType String      @map("entity_type") // "question", "exam", "user", "approval_code", …
   entityId   String      @map("entity_id")
+  // Faculty the action worked in (admin part 5+); no foreign key: audit rows outlive a deleted faculty
+  facultyId  String?     @map("faculty_id")
   before     Json?
   after      Json?
   createdAt  DateTime    @default(now()) @map("created_at")
@@ -1086,6 +1088,7 @@ model AuditLog {
 
   @@index([entityType, entityId])
   @@index([actorId, createdAt])
+  @@index([facultyId, createdAt])
   @@map("audit_logs")
 }
 ```

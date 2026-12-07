@@ -296,6 +296,7 @@ export async function publishExamDrafts(
           action: "PUBLISH" as const,
           entityType: "question",
           entityId: questionId,
+          facultyId,
           before: { status: "DRAFT" },
           after: { status: "PUBLISHED" },
         })),

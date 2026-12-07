@@ -2,6 +2,7 @@
 
 import { Check, X } from "lucide-react";
 
+import { FormattedText } from "@/components/shared/FormattedText";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { QROC_MAX } from "@/lib/validations/player";
@@ -57,7 +58,9 @@ export function QrocAnswer(props: QrocAnswerProps) {
       {correction && (
         <div className="grid gap-1 rounded-xl border border-correct/30 bg-correct/6 p-3 motion-safe:animate-rise-in">
           <p className="eyebrow text-correct">Réponse attendue</p>
-          <p className={cn("whitespace-pre-line", textClass)}>{correction.modelAnswer ?? "Réponse attendue non renseignée."}</p>
+          <p className={textClass}>
+            <FormattedText text={correction.modelAnswer ?? "Réponse attendue non renseignée."} />
+          </p>
         </div>
       )}
 

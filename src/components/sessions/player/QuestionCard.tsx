@@ -11,6 +11,7 @@ import { QuestionImage } from "@/components/sessions/player/ImageViewer";
 import { OptionItem, type OptionLook } from "@/components/sessions/player/OptionItem";
 import { QrocAnswer } from "@/components/sessions/player/QrocAnswer";
 import { TEXT_CLASSES } from "@/components/sessions/player/use-text-size";
+import { FormattedText } from "@/components/shared/FormattedText";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import type { CaseInfo } from "@/lib/sessions/map";
 import { optionState } from "@/lib/sessions/reveal";
@@ -29,6 +30,8 @@ interface QuestionCardProps {
   dirty: boolean;
   textSize: number;
   assessing: boolean;
+  /** Moves focus to the statement on mount (player); the editor preview turns it off. */
+  focusOnMount?: boolean;
   onToggle: (label: string) => void;
   onEliminate: (label: string) => void;
   onConfidence: (level: ConfidenceLevel | null) => void;
@@ -47,15 +50,15 @@ function lookOf(q: PlayerQuestion, label: string): OptionLook {
 
 /** One question: eyebrow, clinical case, statement, image, answer area and correction. */
 export function QuestionCard(props: QuestionCardProps) {
-  const { question: q, total, caseInfo, editable, exam, completed, textSize } = props;
+  const { question: q, total, caseInfo, editable, exam, completed, textSize, focusOnMount = true } = props;
   const text = TEXT_CLASSES[textSize] ?? TEXT_CLASSES[0];
   const meta = TYPE_FILTER_META[caseInfo ? "CAS_CLINIQUE" : q.type];
   const title = useRef<HTMLHeadingElement>(null);
 
   // Screen readers: move to the new question
   useEffect(() => {
-    title.current?.focus({ preventScroll: true });
-  }, []);
+    if (focusOnMount) title.current?.focus({ preventScroll: true });
+  }, [focusOnMount]);
 
   const showConfidence = q.type !== "QROC" && editable && q.answer.selected.length > 0;
 
@@ -85,7 +88,7 @@ export function QuestionCard(props: QuestionCardProps) {
 
         <div className="grid gap-1.5">
           <h1 ref={title} tabIndex={-1} className={cn("font-semibold leading-snug tracking-tight text-pretty outline-none", text.statement)}>
-            {q.statement}
+            <FormattedText text={q.statement} />
           </h1>
           <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
             <span>{HINTS[q.type]}</span>

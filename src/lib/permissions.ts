@@ -32,3 +32,9 @@ export const PERMISSIONS = Object.keys(RULES) as Permission[];
 export function can(role: Role | null | undefined, permission: Permission): boolean {
   return role != null && (RULES[permission] as readonly Role[]).includes(role);
 }
+
+/** Edit / delete a question: admins any, sub admins their own (overview → Business Rule 7). */
+export function canEditQuestion(user: { id: string; role: Role }, createdById: string | null): boolean {
+  if (can(user.role, "question.editAny")) return true;
+  return can(user.role, "question.editOwn") && createdById !== null && createdById === user.id;
+}

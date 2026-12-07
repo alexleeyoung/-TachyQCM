@@ -3,6 +3,7 @@
 import { Ban, CircleCheck, CircleDashed, CircleX } from "lucide-react";
 import { useRef, type MouseEvent, type PointerEvent } from "react";
 
+import { FormattedText } from "@/components/shared/FormattedText";
 import { Button } from "@/components/ui/button";
 import type { OptionState } from "@/lib/sessions/reveal";
 import { cn } from "@/lib/utils";
@@ -130,9 +131,7 @@ export function OptionItem(props: OptionItemProps) {
           {label}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-1.5 pt-1">
-          <span className={cn("leading-snug text-pretty", textClass, eliminated && "text-muted-foreground line-through")}>
-            {text}
-          </span>
+          <FormattedText text={text} className={cn("leading-snug text-pretty", textClass, eliminated && "text-muted-foreground line-through")} />
           {look === "missed" && <span className="text-xs font-semibold text-correct">Bonne réponse</span>}
           {share !== null && <ShareBar share={share} look={look} />}
         </span>

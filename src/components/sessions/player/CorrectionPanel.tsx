@@ -1,5 +1,6 @@
 import { CircleCheck, CircleHelp, CircleX, Flag, NotebookPen, TriangleAlert } from "lucide-react";
 
+import { FormattedText } from "@/components/shared/FormattedText";
 import { Button } from "@/components/ui/button";
 import { revealDetail, revealSummary } from "@/lib/sessions/reveal";
 import { cn } from "@/lib/utils";
@@ -64,7 +65,9 @@ export function CorrectionPanel({ type, correction, selected, confidence, textCl
       <div className="grid gap-1.5 border-t pt-3">
         <p className="eyebrow">Explication</p>
         {correction.explanation ? (
-          <p className={cn("leading-relaxed whitespace-pre-line text-pretty", textClass)}>{correction.explanation}</p>
+          <p className={cn("leading-relaxed text-pretty", textClass)}>
+            <FormattedText text={correction.explanation} />
+          </p>
         ) : (
           <p className="text-sm text-muted-foreground">Pas encore d&apos;explication pour cette question.</p>
         )}
