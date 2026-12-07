@@ -97,7 +97,7 @@ export interface OutlineQuestion {
 
 export type OutlineItem =
   | { kind: "question"; question: OutlineQuestion }
-  | { kind: "case"; id: string; number: number; position: number; excerpt: string; questions: OutlineQuestion[] };
+  | { kind: "case"; id: string; number: number; position: number; excerpt: string; hasImage: boolean; questions: OutlineQuestion[] };
 
 export interface ExamCourseCoverage {
   id: string;
@@ -124,6 +124,7 @@ export interface PreviewQuestion {
   type: QuestionType;
   statement: string;
   imageUrl: string | null;
+  imageAlt: string | null;
   courseName: string;
   status: OutlineStatus;
   options: { label: string; text: string }[];
@@ -131,7 +132,7 @@ export interface PreviewQuestion {
 
 export type PreviewItem =
   | { kind: "question"; question: PreviewQuestion }
-  | { kind: "case"; id: string; number: number; statement: string; imageUrl: string | null; questions: PreviewQuestion[] };
+  | { kind: "case"; id: string; number: number; statement: string; imageUrl: string | null; imageAlt: string | null; questions: PreviewQuestion[] };
 
 export interface ExamPreview {
   exam: AdminExamRow;

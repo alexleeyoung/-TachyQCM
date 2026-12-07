@@ -3,7 +3,7 @@ import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { AdminError } from "@/lib/admin/action-result";
 import { examAdminLabel, excerpt, orderExamContent } from "@/lib/admin/exams";
-import { appendPosition, correctionChanged, formFromSaved, type EditorQuestionType, type SavedOption } from "@/lib/admin/question-form";
+import { correctionChanged, formFromSaved, type EditorQuestionType, type SavedOption } from "@/lib/admin/question-form";
 import type { Role } from "@/lib/auth/roles";
 import { can, canEditQuestion } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -11,7 +11,11 @@ import { examLabel } from "@/lib/sessions/exams";
 import type { QuestionSave } from "@/lib/validations/admin/question";
 import { writeAudit, type AuditEntry } from "@/server/audit";
 import { getExamRow } from "@/server/admin/exams";
-import { assertExamIn, assertQuestionIn, NOT_IN_FACULTY } from "@/server/admin/scope";
+import { assertImageUrl } from "@/server/admin/images";
+import { appendPlace, compactExam, lockExam } from "@/server/admin/ordering";
+import { assertCaseIn, assertExamIn, assertQuestionIn, NOT_IN_FACULTY } from "@/server/admin/scope";
+import type { EditorCase } from "@/types/admin-cases";
+import type { AdminExamRow } from "@/types/admin-exams";
 import type { EditorCourse, EditorExam, QuestionEditorData, SaveQuestionResult, SimilarQuestion } from "@/types/admin-questions";
 
 type Tx = Prisma.TransactionClient;
@@ -37,7 +41,10 @@ export const SIMILAR_THRESHOLD = 0.5;
 
 async function loadEditorExam(facultyId: string, examId: string): Promise<EditorExam | null> {
   const exam = await getExamRow(facultyId, examId);
-  if (!exam) return null;
+  return exam ? editorExamFrom(exam) : null;
+}
+
+export function editorExamFrom(exam: AdminExamRow): EditorExam {
   return {
     id: exam.id,
     moduleId: exam.moduleId,
@@ -61,36 +68,81 @@ async function loadModuleCourses(moduleId: string): Promise<EditorCourse[]> {
     .sort((a, b) => b.questionsCount - a.questionsCount); // stable: ties keep the module's order
 }
 
-/** Question ids in the order students get them, and the case number of each case question. */
-async function loadExamOrder(examId: string): Promise<{ ids: string[]; caseNumber: Map<string, number> }> {
+interface ExamOrder {
+  /** Question ids in the order students get them. */
+  ids: string[];
+  /** Case number of each case question. */
+  caseNumber: Map<string, number>;
+  /** Each live case: its number and its question ids in order. */
+  cases: Map<string, { number: number; questionIds: string[]; statuses: string[]; nextNumber: number }>;
+}
+
+async function loadExamOrder(examId: string): Promise<ExamOrder> {
   const [questions, cases] = await Promise.all([
-    prisma.question.findMany({ where: { examId, deletedAt: null }, select: { id: true, position: true, clinicalCaseId: true } }),
-    prisma.clinicalCase.findMany({ where: { examId }, select: { id: true, position: true } }),
+    prisma.question.findMany({ where: { examId, deletedAt: null }, select: { id: true, position: true, clinicalCaseId: true, status: true } }),
+    prisma.clinicalCase.findMany({ where: { examId, deletedAt: null }, select: { id: true, position: true } }),
   ]);
-  const rows = questions.map((q) => ({ id: q.id, position: q.position, caseId: q.clinicalCaseId }));
-  const ids: string[] = [];
-  const caseNumber = new Map<string, number>();
+  const rows = questions.map((q) => ({ id: q.id, position: q.position, caseId: q.clinicalCaseId, status: q.status }));
+  const order: ExamOrder = { ids: [], caseNumber: new Map(), cases: new Map() };
   for (const slot of orderExamContent(rows, cases)) {
-    if (slot.kind === "question") ids.push(slot.question.id);
-    else
-      for (const q of slot.questions) {
-        ids.push(q.id);
-        caseNumber.set(q.id, slot.number);
-      }
+    if (slot.kind === "question") {
+      order.ids.push(slot.question.id);
+      continue;
+    }
+    for (const q of slot.questions) {
+      order.ids.push(q.id);
+      order.caseNumber.set(q.id, slot.number);
+    }
+    order.cases.set(slot.case.id, {
+      number: slot.number,
+      questionIds: slot.questions.map((q) => q.id),
+      statuses: slot.questions.map((q) => q.status),
+      nextNumber: order.ids.length + 1,
+    });
   }
-  return { ids, caseNumber };
+  return order;
+}
+
+/** The case a question is typed into, as the editor shows it above the form. */
+async function loadEditorCase(caseId: string, order: ExamOrder): Promise<EditorCase | null> {
+  const inOrder = order.cases.get(caseId);
+  if (!inOrder) return null;
+  const row = await prisma.clinicalCase.findUnique({ where: { id: caseId }, select: { statement: true, imageUrl: true, imageAlt: true } });
+  if (!row) return null;
+  return {
+    id: caseId,
+    number: inOrder.number,
+    ...row,
+    questionsCount: inOrder.questionIds.length,
+    nextNumber: inOrder.nextNumber,
+    mixed: inOrder.statuses.includes("PUBLISHED") && inOrder.statuses.includes("DRAFT"),
+  };
 }
 
 function permissionsOf(actor: Actor) {
   return { canPublish: can(actor.role, "question.publish"), canCreateCourse: can(actor.role, "structure.manage") };
 }
 
-/** A new question in this exam (null when the exam isn't in this faculty). */
-export async function getNewQuestionEditor(actor: Actor, facultyId: string, examId: string): Promise<QuestionEditorData | null> {
-  const exam = await loadEditorExam(facultyId, examId);
+/**
+ * A new question in this exam, or at the end of one of its cases (null when the exam or
+ * the case isn't in this faculty).
+ */
+export async function getNewQuestionEditor(actor: Actor, facultyId: string, examId: string, caseId: string | null = null): Promise<QuestionEditorData | null> {
+  const [exam, order] = await Promise.all([loadEditorExam(facultyId, examId), caseId ? loadExamOrder(examId) : null]);
   if (!exam) return null;
+  const clinicalCase = caseId && order ? await loadEditorCase(caseId, order) : null;
+  if (caseId && !clinicalCase) return null;
   const courses = await loadModuleCourses(exam.moduleId);
-  return { exam, courses, question: null, canEdit: can(actor.role, "question.create"), ...permissionsOf(actor) };
+  return { exam, courses, question: null, clinicalCase, canEdit: can(actor.role, "question.create"), ...permissionsOf(actor) };
+}
+
+/** The exam an existing case belongs to (null when the case isn't in this faculty). */
+export async function findCaseExamId(facultyId: string, caseId: string): Promise<string | null> {
+  const row = await prisma.clinicalCase.findFirst({
+    where: { id: caseId, deletedAt: null, exam: { module: { facultyYear: { facultyId } } } },
+    select: { examId: true },
+  });
+  return row?.examId ?? null;
 }
 
 /** An existing question of this faculty (null when unknown, soft-deleted or elsewhere). */
@@ -105,7 +157,10 @@ export async function getQuestionForEdit(actor: Actor, facultyId: string, id: st
       statement: true,
       answerText: true,
       explanation: true,
+      imageUrl: true,
+      imageAlt: true,
       status: true,
+      clinicalCaseId: true,
       createdById: true,
       updatedAt: true,
       createdBy: { select: { name: true, email: true } },
@@ -121,23 +176,31 @@ export async function getQuestionForEdit(actor: Actor, facultyId: string, id: st
     prisma.sessionQuestion.count({ where: { questionId: id } }),
   ]);
   if (!exam) return null;
-  const courses = await loadModuleCourses(exam.moduleId);
+  const [courses, clinicalCase] = await Promise.all([
+    loadModuleCourses(exam.moduleId),
+    q.clinicalCaseId ? loadEditorCase(q.clinicalCaseId, order) : null,
+  ]);
   const index = order.ids.indexOf(id);
+  // "Enregistrer et suivante" stays inside the case: its next question, else a new one in it
+  const inCase = clinicalCase ? (order.cases.get(clinicalCase.id)?.questionIds ?? []) : null;
+  const caseIndex = inCase ? inCase.indexOf(id) : -1;
 
   return {
     exam,
     courses,
+    clinicalCase,
     question: {
       id: q.id,
       values: formFromSaved({ ...q, type: q.questionType }),
       status: q.status,
       number: index + 1,
       caseNumber: order.caseNumber.get(id) ?? null,
+      numberInCase: inCase ? caseIndex + 1 : null,
       updatedAt: q.updatedAt.toISOString(),
       createdByName: q.createdBy?.name ?? q.createdBy?.email ?? null,
       answersCount,
       sessionsCount: sessions, // one row per session containing it
-      nextQuestionId: order.ids[index + 1] ?? null,
+      nextQuestionId: inCase ? (inCase[caseIndex + 1] ?? null) : (order.ids[index + 1] ?? null),
     },
     canEdit: canEditQuestion(actor, q.createdById),
     ...permissionsOf(actor),
@@ -155,6 +218,8 @@ function snapshot(q: {
   statement: string;
   answerText: string | null;
   explanation: string | null;
+  imageUrl: string | null;
+  imageAlt: string | null;
   status: string;
   options: readonly SavedOption[];
 }) {
@@ -164,6 +229,8 @@ function snapshot(q: {
     statement: q.statement,
     answerText: q.answerText,
     explanation: q.explanation,
+    imageUrl: q.imageUrl,
+    imageAlt: q.imageAlt,
     status: q.status,
     options: q.options.map((o) => ({ label: o.label, text: o.text, isCorrect: o.isCorrect })),
   };
@@ -184,8 +251,9 @@ function publishAudit(actorId: string, facultyId: string, questionId: string): A
 }
 
 /**
- * A standalone question appended at the end of the exam. Sub admins always create drafts;
- * the course must belong to the exam's module.
+ * A question appended at the end of the exam, or at the end of one of its clinical cases
+ * (`caseId`). Sub admins always create drafts; the course must belong to the exam's module
+ * (a case's questions may use different courses of it).
  */
 export async function createQuestion(
   actor: Actor,
@@ -193,27 +261,32 @@ export async function createQuestion(
   examId: string,
   values: QuestionSave,
   now: Date = new Date(),
+  caseId: string | null = null,
 ): Promise<SaveQuestionResult> {
   if (!can(actor.role, "question.create")) throw new AdminError(NOT_YOURS);
+  assertImageUrl(facultyId, values.imageUrl, null);
   const status = can(actor.role, "question.publish") ? values.status : "DRAFT";
   return prisma.$transaction(async (tx) => {
     await assertExamIn(tx, facultyId, examId);
+    if (caseId && (await assertCaseIn(tx, facultyId, caseId)).examId !== examId) throw new AdminError(NOT_IN_FACULTY);
     const exam = await tx.exam.findUniqueOrThrow({ where: { id: examId }, select: { moduleId: true } });
     await assertCourseInModule(tx, values.courseId, exam.moduleId);
 
-    const standalone = await tx.question.aggregate({ where: { examId, clinicalCaseId: null }, _max: { position: true } });
-    const cases = await tx.clinicalCase.aggregate({ where: { examId }, _max: { position: true } });
-    const position = appendPosition([standalone._max.position ?? 0], [cases._max.position ?? 0]);
+    await lockExam(tx, examId);
+    const position = await appendPlace(tx, examId, caseId);
 
     const created = await tx.question.create({
       data: {
         examId,
+        clinicalCaseId: caseId,
         courseId: values.courseId,
         questionType: values.type,
         position,
         statement: values.statement,
         answerText: values.answerText,
         explanation: values.explanation,
+        imageUrl: values.imageUrl,
+        imageAlt: values.imageAlt,
         status,
         createdById: actor.id,
         updatedById: actor.id,
@@ -230,7 +303,7 @@ export async function createQuestion(
       action: "CREATE",
       entityType: "question",
       entityId: created.id,
-      after: { examId, position, ...snapshot({ ...values, status }) },
+      after: { examId, clinicalCaseId: caseId, position, ...snapshot({ ...values, status }) },
     });
     if (published) await writeAudit(tx, publishAudit(actor.id, facultyId, created.id));
     return { ok: true, id: created.id, updatedAt: created.updatedAt.toISOString(), published, wasPublished: false };
@@ -262,6 +335,8 @@ export async function updateQuestion(
         statement: true,
         answerText: true,
         explanation: true,
+        imageUrl: true,
+        imageAlt: true,
         status: true,
         createdById: true,
         updatedAt: true,
@@ -271,6 +346,7 @@ export async function updateQuestion(
     if (!canEditQuestion(actor, before.createdById)) throw new AdminError(NOT_YOURS);
     if (before.updatedAt.getTime() !== expectedUpdatedAt.getTime()) return { ok: false, reason: "stale" };
     await assertCourseInModule(tx, values.courseId, moduleId);
+    assertImageUrl(facultyId, values.imageUrl, before.imageUrl);
 
     const status = can(actor.role, "question.publish") ? values.status : before.status;
     if (correctionChanged({ type: before.questionType, options: before.options }, values) && !confirmCorrection) {
@@ -286,6 +362,8 @@ export async function updateQuestion(
         statement: values.statement,
         answerText: values.answerText,
         explanation: values.explanation,
+        imageUrl: values.imageUrl,
+        imageAlt: values.imageAlt,
         status,
         updatedById: actor.id,
         updatedAt: now,
@@ -313,8 +391,18 @@ export async function updateQuestion(
   }, TX);
 }
 
-/** Soft delete: sessions that already contain it keep working (restore comes with the trash, part 7). */
-export async function softDeleteQuestion(actor: Actor, facultyId: string, id: string, now: Date = new Date()): Promise<{ wasPublished: boolean; examId: string }> {
+export interface DeleteQuestionResult {
+  wasPublished: boolean;
+  examId: string;
+  /** The case it was in, when it was the case's last question ("Supprimer aussi le cas ?"). */
+  emptiedCaseId: string | null;
+}
+
+/**
+ * Soft delete: sessions that already contain it keep working (restore comes with the
+ * trash, part 7). The exam (or its case) is renumbered so positions stay 1…n.
+ */
+export async function softDeleteQuestion(actor: Actor, facultyId: string, id: string, now: Date = new Date()): Promise<DeleteQuestionResult> {
   return prisma.$transaction(async (tx) => {
     const { examId } = await assertQuestionIn(tx, facultyId, id);
     const q = await tx.question.findUniqueOrThrow({
@@ -325,23 +413,29 @@ export async function softDeleteQuestion(actor: Actor, facultyId: string, id: st
         statement: true,
         answerText: true,
         explanation: true,
+        imageUrl: true,
+        imageAlt: true,
         status: true,
+        clinicalCaseId: true,
         createdById: true,
         options: { orderBy: { label: "asc" }, select: { label: true, text: true, isCorrect: true } },
       },
     });
     if (!canEditQuestion(actor, q.createdById)) throw new AdminError(NOT_YOURS);
+    await lockExam(tx, examId);
     const deleted = await tx.question.updateMany({ where: { id, deletedAt: null }, data: { deletedAt: now, updatedById: actor.id } });
     if (deleted.count !== 1) throw new AdminError(NOT_IN_FACULTY);
+    await compactExam(tx, examId);
     await writeAudit(tx, {
       actorId: actor.id,
       facultyId,
       action: "DELETE",
       entityType: "question",
       entityId: id,
-      before: snapshot({ ...q, type: q.questionType }),
+      before: { clinicalCaseId: q.clinicalCaseId, ...snapshot({ ...q, type: q.questionType }) },
     });
-    return { wasPublished: q.status === "PUBLISHED", examId };
+    const left = q.clinicalCaseId ? await tx.question.count({ where: { clinicalCaseId: q.clinicalCaseId, deletedAt: null } }) : 1;
+    return { wasPublished: q.status === "PUBLISHED", examId, emptiedCaseId: left === 0 ? q.clinicalCaseId : null };
   }, TX);
 }
 

@@ -31,6 +31,10 @@ export interface QuestionFormValues {
   answerText: string;
   explanation: string;
   status: EditorStatus;
+  /** Public URL of the image ("" = none). */
+  imageUrl: string;
+  /** Screen-reader text of the image (optional). */
+  imageAlt: string;
 }
 
 export interface SavedOption {
@@ -57,6 +61,8 @@ export function emptyForm(keep: Partial<Pick<QuestionFormValues, "type" | "cours
     answerText: "",
     explanation: "",
     status: keep.status ?? "DRAFT",
+    imageUrl: "",
+    imageAlt: "",
   };
 }
 
@@ -247,6 +253,8 @@ export function formFromSaved(q: {
   answerText: string | null;
   explanation: string | null;
   status: EditorStatus;
+  imageUrl?: string | null;
+  imageAlt?: string | null;
 }): QuestionFormValues {
   const options = q.options.map((o) => ({ text: o.text, isCorrect: o.isCorrect }));
   const padded = q.type === "QROC" && options.length === 0 ? emptyOptions() : [...options, ...emptyOptions(Math.max(0, MIN_OPTIONS - options.length))];
@@ -258,6 +266,8 @@ export function formFromSaved(q: {
     answerText: q.answerText ?? "",
     explanation: q.explanation ?? "",
     status: q.status,
+    imageUrl: q.imageUrl ?? "",
+    imageAlt: q.imageAlt ?? "",
   };
 }
 
@@ -268,5 +278,11 @@ export function sameForm(a: QuestionFormValues, b: QuestionFormValues): boolean 
 
 /** Nothing typed yet (an empty new form is never kept as a local draft). */
 export function isBlankForm(v: QuestionFormValues): boolean {
-  return v.statement.trim() === "" && v.explanation.trim() === "" && v.answerText.trim() === "" && v.options.every((o) => o.text.trim() === "");
+  return (
+    v.statement.trim() === "" &&
+    v.explanation.trim() === "" &&
+    v.answerText.trim() === "" &&
+    v.imageUrl === "" &&
+    v.options.every((o) => o.text.trim() === "")
+  );
 }

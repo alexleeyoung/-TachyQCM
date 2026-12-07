@@ -26,6 +26,7 @@ const question = (position: number, over: Partial<PlayerQuestion> = {}): PlayerQ
   type: "QCM",
   statement: "…",
   imageUrl: null,
+  imageAlt: null,
   options: ["A", "B", "C", "D", "E"].map((label) => ({ label, text: label })),
   courseName: "HTA",
   examLabel: "Cardiologie 2024 · P2 · Externat",

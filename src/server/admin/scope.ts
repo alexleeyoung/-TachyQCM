@@ -41,6 +41,16 @@ export async function assertQuestionIn(db: Db, facultyId: string, questionId: st
   return { examId: found.examId, moduleId: found.exam.moduleId };
 }
 
+/** A clinical case (not deleted) of an exam of this faculty, with its exam and module. */
+export async function assertCaseIn(db: Db, facultyId: string, caseId: string): Promise<{ examId: string; moduleId: string }> {
+  const found = await db.clinicalCase.findFirst({
+    where: { id: caseId, deletedAt: null, exam: { module: { facultyYear: { facultyId } } } },
+    select: { examId: true, exam: { select: { moduleId: true } } },
+  });
+  if (!found) throw new AdminError(NOT_IN_FACULTY);
+  return { examId: found.examId, moduleId: found.exam.moduleId };
+}
+
 /** Prisma filter: rows of modules of this faculty. */
 export function inFaculty(facultyId: string) {
   return { facultyYear: { facultyId } } as const;

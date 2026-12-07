@@ -1,29 +1,165 @@
-import Link from "next/link";
-import { FileQuestion, FileWarning, Flag, Plus, Stethoscope } from "lucide-react";
+"use client";
 
+import Link from "next/link";
+import { ArrowRightFromLine, FileQuestion, FileWarning, Flag, FolderInput, Image as ImageIcon, ListOrdered, Plus, Stethoscope, TriangleAlert } from "lucide-react";
+
+import { MoveToPositionDialog } from "@/components/admin/cases/MoveToPositionDialog";
+import { useOrdering, type Ordering } from "@/components/admin/cases/use-ordering";
+import { ReorderButtons, RowMenu } from "@/components/admin/kit/RowControls";
 import { StatusBadge } from "@/components/admin/kit/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { OutlineItem, OutlineQuestion } from "@/types/admin-exams";
 
-/** "+ Cas": clinical cases come in Part 6. */
-function SoonButton({ label }: { label: string }) {
+export interface OutlinePaths {
+  /** The editor of a new question in this exam. */
+  newQuestion: string;
+  /** Prefix of a question's editor: `${questionBase}${id}`. */
+  questionBase: string;
+  /** A new clinical case in this exam. */
+  newCase: string;
+  /** Prefix of a case page: `${caseBase}${id}`. */
+  caseBase: string;
+}
+
+interface ExamOutlineProps {
+  examId: string;
+  items: OutlineItem[];
+  deleted: number;
+  paths: OutlinePaths;
+  /** May add cases and reorder. */
+  canEdit: boolean;
+}
+
+type CaseItem = Extract<OutlineItem, { kind: "case" }>;
+
+/** Some questions published, some drafts: students get the case without the drafts. */
+export function isMixedCase(questions: Pick<OutlineQuestion, "status">[]): boolean {
+  return questions.some((q) => q.status === "PUBLISHED") && questions.some((q) => q.status === "DRAFT");
+}
+
+function caseLabel(c: CaseItem): string {
+  return `Cas clinique ${c.number}`;
+}
+
+/**
+ * Questions and clinical cases in exam order, as students get them. Numbers follow that
+ * order; a row opens the editor. Blocks (a standalone question or a whole case) and the
+ * questions inside a case move with ↑ / ↓ or "Déplacer en position…".
+ */
+export function ExamOutline({ examId, items, deleted, paths, canEdit }: ExamOutlineProps) {
+  const ordering = useOrdering();
+  const ordered = items.flatMap((item) => (item.kind === "question" ? [item.question] : item.questions));
+  const numbers = new Map(ordered.map((q, i) => [q.id, i + 1]));
+  const cases = items.filter((i): i is CaseItem => i.kind === "case");
+
   return (
-    <Button variant="outline" size="sm" disabled aria-label={`${label} (bientôt)`}>
-      <Plus aria-hidden="true" /> {label}
-      <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">
-        Bientôt
-      </Badge>
-    </Button>
+    <Card className="gap-0 py-0">
+      <CardHeader className="border-b py-4">
+        <CardTitle>Contenu</CardTitle>
+        <CardAction className="flex gap-2">
+          <Button size="sm" asChild>
+            <Link href={paths.newQuestion}>
+              <Plus aria-hidden="true" /> Question
+            </Link>
+          </Button>
+          {canEdit && (
+            <Button size="sm" variant="outline" asChild>
+              <Link href={paths.newCase}>
+                <Plus aria-hidden="true" /> Cas
+              </Link>
+            </Button>
+          )}
+        </CardAction>
+      </CardHeader>
+      <CardContent className="px-0">
+        {items.length === 0 ? (
+          <Empty className="py-10">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <FileQuestion aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>Aucune question pour l&apos;instant</EmptyTitle>
+              <EmptyDescription>Ajoute la première avec « + Question », ou un cas clinique avec « + Cas ».</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <ol className="divide-y" aria-label="Contenu de l'examen" aria-busy={ordering.pending || undefined}>
+            {items.map((item, index) =>
+              item.kind === "question" ? (
+                <QuestionRow
+                  key={item.question.id}
+                  q={item.question}
+                  number={numbers.get(item.question.id)!}
+                  href={`${paths.questionBase}${item.question.id}`}
+                  controls={
+                    canEdit && (
+                      <BlockControls
+                        ordering={ordering}
+                        examId={examId}
+                        block={{ kind: "question", id: item.question.id }}
+                        name={`la question ${numbers.get(item.question.id)}`}
+                        index={index}
+                        count={items.length}
+                      >
+                        <MoveIntoCaseMenu ordering={ordering} questionId={item.question.id} cases={cases} />
+                      </BlockControls>
+                    )
+                  }
+                />
+              ) : (
+                <CaseBlock
+                  key={item.id}
+                  item={item}
+                  numbers={numbers}
+                  paths={paths}
+                  controls={
+                    canEdit && (
+                      <BlockControls ordering={ordering} examId={examId} block={{ kind: "case", id: item.id }} name={`le ${caseLabel(item).toLowerCase()}`} index={index} count={items.length}>
+                        <DropdownMenuItem asChild>
+                          <Link href={`${paths.caseBase}${item.id}/questions/new`}>
+                            <Plus /> Question dans ce cas
+                          </Link>
+                        </DropdownMenuItem>
+                      </BlockControls>
+                    )
+                  }
+                  questionControls={(q, i) =>
+                    canEdit && (
+                      <CaseQuestionControls ordering={ordering} caseItem={item} questionId={q.id} name={`la question ${numbers.get(q.id)}`} index={i} cases={cases} />
+                    )
+                  }
+                />
+              ),
+            )}
+          </ol>
+        )}
+        {deleted > 0 && (
+          <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">
+            {deleted > 1
+              ? `${deleted} questions supprimées ne sont pas affichées (gardées pour les sessions qui les contiennent).`
+              : "1 question supprimée n'est pas affichée (gardée pour les sessions qui la contiennent)."}
+          </p>
+        )}
+      </CardContent>
+      <MoveToPositionDialog target={ordering.target} pending={ordering.pending} onClose={ordering.closeTarget} onMove={ordering.moveTargetTo} />
+    </Card>
   );
 }
 
-function QuestionRow({ q, number, href }: { q: OutlineQuestion; number: number; href: string }) {
+export function QuestionRow({ q, number, href, controls }: { q: OutlineQuestion; number: number; href: string; controls?: React.ReactNode }) {
   const meta = TYPE_FILTER_META[q.type];
   return (
     <li className="relative flex flex-col gap-1.5 px-4 py-2.5 hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-3">
@@ -53,86 +189,161 @@ function QuestionRow({ q, number, href }: { q: OutlineQuestion; number: number; 
           </span>
         )}
         <StatusBadge status={q.status === "PUBLISHED" ? "published" : "draft"} />
+        {/* Above the row's link box */}
+        {controls && <div className="relative z-10 ml-auto flex items-center sm:ml-0">{controls}</div>}
       </div>
     </li>
   );
 }
 
-interface ExamOutlineProps {
-  items: OutlineItem[];
-  deleted: number;
-  /** The editor of a new question in this exam. */
-  newQuestionHref: string;
-  /** Prefix of a question's editor: `${questionBase}${id}`. */
-  questionBase: string;
+interface CaseBlockProps {
+  item: CaseItem;
+  numbers: Map<string, number>;
+  paths: OutlinePaths;
+  controls: React.ReactNode;
+  questionControls: (q: OutlineQuestion, index: number) => React.ReactNode;
 }
 
-/** Questions and clinical cases in exam order, as students get them. Numbers follow that order; a row opens the editor. */
-export function ExamOutline({ items, deleted, newQuestionHref, questionBase }: ExamOutlineProps) {
-  const ordered = items.flatMap((item) => (item.kind === "question" ? [item.question] : item.questions));
-  const numbers = new Map(ordered.map((q, i) => [q.id, i + 1]));
+function CaseBlock({ item, numbers, paths, controls, questionControls }: CaseBlockProps) {
+  const mixed = isMixedCase(item.questions);
   return (
-    <Card className="gap-0 py-0">
-      <CardHeader className="border-b py-4">
-        <CardTitle>Contenu</CardTitle>
-        <CardAction className="flex gap-2">
-          <Button size="sm" asChild>
-            <Link href={newQuestionHref}>
-              <Plus aria-hidden="true" /> Question
-            </Link>
-          </Button>
-          <SoonButton label="Cas" />
-        </CardAction>
-      </CardHeader>
-      <CardContent className="px-0">
-        {items.length === 0 ? (
-          <Empty className="py-10">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <FileQuestion aria-hidden="true" />
-              </EmptyMedia>
-              <EmptyTitle>Aucune question pour l&apos;instant</EmptyTitle>
-              <EmptyDescription>Ajoute la première avec « + Question » (les cas cliniques arrivent bientôt).</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+    <li className="p-2">
+      <div className="rounded-xl border border-l-4 border-l-cas-clinique">
+        <div className="relative flex flex-wrap items-center gap-2 px-3 py-2 hover:bg-muted/40">
+          <Stethoscope className="size-4 shrink-0 text-cas-clinique" aria-hidden="true" />
+          <Link href={`${paths.caseBase}${item.id}`} className="shrink-0 text-sm font-semibold outline-none after:absolute after:inset-0 focus-visible:underline">
+            {caseLabel(item)}
+          </Link>
+          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={item.excerpt}>
+            · {item.excerpt}
+          </span>
+          {item.hasImage && (
+            <span title="Avec image">
+              <ImageIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              <span className="sr-only">Avec image</span>
+            </span>
+          )}
+          {mixed && (
+            <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" title="Le cas sera servi incomplet (brouillons non publiés)">
+              <TriangleAlert className="size-3.5" aria-hidden="true" />
+              <span className="max-sm:sr-only">Incomplet</span>
+            </span>
+          )}
+          {controls && <div className="relative z-10 flex items-center">{controls}</div>}
+        </div>
+        {item.questions.length === 0 ? (
+          <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">Aucune question dans ce cas.</p>
         ) : (
-          <ol className="divide-y" aria-label="Contenu de l'examen">
-            {items.map((item) =>
-              item.kind === "question" ? (
-                <QuestionRow key={item.question.id} q={item.question} number={numbers.get(item.question.id)!} href={`${questionBase}${item.question.id}`} />
-              ) : (
-                <li key={item.id} className="p-2">
-                  <div className="rounded-xl border border-l-4 border-l-cas-clinique">
-                    <div className="flex items-center gap-2 px-3 py-2">
-                      <Stethoscope className="size-4 shrink-0 text-cas-clinique" aria-hidden="true" />
-                      <span className="shrink-0 text-sm font-semibold">Cas clinique {item.number}</span>
-                      <span className="min-w-0 truncate text-sm text-muted-foreground" title={item.excerpt}>
-                        · {item.excerpt}
-                      </span>
-                    </div>
-                    {item.questions.length === 0 ? (
-                      <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">Aucune question dans ce cas.</p>
-                    ) : (
-                      <ol className="divide-y border-t">
-                        {item.questions.map((q) => (
-                          <QuestionRow key={q.id} q={q} number={numbers.get(q.id)!} href={`${questionBase}${q.id}`} />
-                        ))}
-                      </ol>
-                    )}
-                  </div>
-                </li>
-              ),
-            )}
+          <ol className="divide-y border-t">
+            {item.questions.map((q, i) => (
+              <QuestionRow key={q.id} q={q} number={numbers.get(q.id)!} href={`${paths.questionBase}${q.id}`} controls={questionControls(q, i)} />
+            ))}
           </ol>
         )}
-        {deleted > 0 && (
-          <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">
-            {deleted > 1
-              ? `${deleted} questions supprimées ne sont pas affichées (gardées pour les sessions qui les contiennent).`
-              : "1 question supprimée n'est pas affichée (gardée pour les sessions qui la contiennent)."}
-          </p>
-        )}
-      </CardContent>
-    </Card>
+      </div>
+    </li>
+  );
+}
+
+interface BlockControlsProps {
+  ordering: Ordering;
+  examId: string;
+  block: { kind: "question" | "case"; id: string };
+  /** "la question 3", "le cas clinique 2". */
+  name: string;
+  index: number;
+  count: number;
+  children?: React.ReactNode;
+}
+
+/** ↑ / ↓ and ⋮ of a block of the exam. */
+function BlockControls({ ordering, examId, block, name, index, count, children }: BlockControlsProps) {
+  return (
+    <>
+      <ReorderButtons
+        name={name}
+        isFirst={index === 0}
+        isLast={index === count - 1}
+        disabled={ordering.pending}
+        onMove={(dir) => ordering.moveBlock(examId, block, dir === "up" ? index : index + 2)}
+      />
+      <RowMenu name={name}>
+        <DropdownMenuItem
+          disabled={ordering.pending || count < 2}
+          onSelect={() => ordering.askPosition({ kind: "block", examId, block, name, current: index + 1, count, where: "dans l'examen" })}
+        >
+          <ListOrdered /> Déplacer en position…
+        </DropdownMenuItem>
+        {children}
+      </RowMenu>
+    </>
+  );
+}
+
+/** "Mettre dans un cas…": the cases of this exam (none: disabled with its reason). */
+function MoveIntoCaseMenu({ ordering, questionId, cases, exceptId }: { ordering: Ordering; questionId: string; cases: CaseItem[]; exceptId?: string }) {
+  const targets = cases.filter((c) => c.id !== exceptId);
+  if (targets.length === 0) {
+    return (
+      <DropdownMenuItem disabled>
+        <FolderInput /> {exceptId ? "Aucun autre cas" : "Mettre dans un cas… (aucun cas)"}
+      </DropdownMenuItem>
+    );
+  }
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger disabled={ordering.pending}>
+        <FolderInput /> {exceptId ? "Mettre dans un autre cas…" : "Mettre dans un cas…"}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="max-w-72">
+        {targets.map((c) => (
+          <DropdownMenuItem key={c.id} onSelect={() => ordering.moveToCase(questionId, c.id, caseLabel(c).toLowerCase())}>
+            <span className="truncate">
+              {caseLabel(c)} · {c.excerpt}
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
+interface CaseQuestionControlsProps {
+  ordering: Ordering;
+  caseItem: CaseItem;
+  questionId: string;
+  name: string;
+  index: number;
+  cases: CaseItem[];
+}
+
+/** ↑ / ↓ inside the case, "Déplacer en position…", "Sortir du cas", another case. */
+export function CaseQuestionControls({ ordering, caseItem, questionId, name, index, cases }: CaseQuestionControlsProps) {
+  const count = caseItem.questions.length;
+  return (
+    <>
+      <ReorderButtons
+        name={name}
+        isFirst={index === 0}
+        isLast={index === count - 1}
+        disabled={ordering.pending}
+        onMove={(dir) => ordering.moveInCase(caseItem.id, questionId, dir === "up" ? index : index + 2)}
+      />
+      <RowMenu name={name}>
+        <DropdownMenuItem
+          disabled={ordering.pending || count < 2}
+          onSelect={() =>
+            ordering.askPosition({ kind: "inCase", caseId: caseItem.id, questionId, name, current: index + 1, count, where: `dans le ${caseLabel(caseItem).toLowerCase()}` })
+          }
+        >
+          <ListOrdered /> Déplacer en position…
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={ordering.pending} onSelect={() => ordering.moveToCase(questionId, null, "")}>
+          <ArrowRightFromLine /> Sortir du cas
+        </DropdownMenuItem>
+        <MoveIntoCaseMenu ordering={ordering} questionId={questionId} cases={cases} exceptId={caseItem.id} />
+      </RowMenu>
+    </>
   );
 }

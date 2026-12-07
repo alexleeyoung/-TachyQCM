@@ -36,7 +36,9 @@ export function readLocalDraft(key: string, base: string | null): QuestionFormVa
   try {
     const stored = JSON.parse(window.localStorage.getItem(key) ?? "null") as StoredDraft | null;
     if (!stored || stored.base !== base || !isFormValues(stored.values)) return null;
-    return stored.values;
+    // Drafts typed before images existed (admin part 6) have no image fields
+    const { imageUrl, imageAlt } = stored.values as Partial<QuestionFormValues>;
+    return { ...stored.values, imageUrl: typeof imageUrl === "string" ? imageUrl : "", imageAlt: typeof imageAlt === "string" ? imageAlt : "" };
   } catch {
     return null;
   }

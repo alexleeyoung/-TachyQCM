@@ -1,18 +1,32 @@
-# Current Feature
+# Current Feature: Admin Part 6 – Clinical cases, images and exam ordering
 
-<!-- Feature name and a short description -->
+Completes the question editor so a whole exam can be typed as it was printed: clinical cases, images (ECG, X-ray, histology) and the order of blocks in the exam (spec: @context/features/admin-6-spec.md; rules: @context/features/admin-roadmap.md; needs Part 5).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+Owner decision: `start` run without changing the choice, so C1–C4 (recommended) are built; C5, C6, C7 are not.
+
+- **C1 – Clinical case editor**: routes `/admin/[faculty]/exams/[id]/cases/new` and `/admin/[faculty]/cases/[id]`; required statement, optional image, questions in order; "+ Question" opens the Part 5 editor inside the case (case statement shown above the form, collapsible, and in the student preview like `ClinicalCaseCard`); "Enregistrer et suivante" stays in the case; questions may use different courses of the module; delete a case only when empty, deleting its last question asks "Supprimer aussi le cas ?"; warning "Le cas sera servi incomplet" when a case mixes drafts and published questions.
+- **C2 – Exam ordering**: on the exam outline, reorder blocks (standalone question or whole case) and questions inside a case with ↑ / ↓ and "Déplacer en position…"; positions rewritten 1…n in one transaction (`Question.position`, `ClinicalCase.position`); "Sortir du cas" / "Mettre dans un cas…" (cases of the same exam only); existing `SessionQuestion.position` never changes.
+- **C3 – Images**: on questions and cases; drag & drop, paste (Ctrl + V), file picker; JPEG / PNG / WebP compressed in the browser (`compress-image.ts`, max 1600 px, WebP, ≤ 1 MB); server checks magic bytes and size; public R2 bucket (`putPublicObject`), key `questions/<facultyId>/<yyyy>/<random>.webp`, full URL stored in `imageUrl`; without the bucket the button says so; preview with the player's `ImageViewer`, "Remplacer / Retirer"; old objects are not deleted at once.
+- **C4 – `imageAlt`**: migration adding `questions.image_alt` and `clinical_cases.image_alt`, field in the editor, used by the player.
+- Services take `facultyId`: `src/server/admin/cases.ts` (`createCase`, `updateCase`, `deleteCase`), `src/server/admin/ordering.ts` (`moveBlock`, `moveInCase`, `setPosition`, `moveQuestionToCase`), `src/server/admin/images.ts` (`uploadContentImage`); `assertExamIn` + new `assertCaseIn`.
+- Pure `src/lib/admin/ordering.ts` (`reorderBlocks`, `renumber`) with Vitest tests (gaps, moves across cases).
+- `contentChanged(facultyId)` after any change to published content; audit `clinical_case` create / update / delete and question `UPDATE` for position or case changes (with `facultyId`).
+- Acceptance: a whole exam with cases can be typed and is served to students in order, cases whole; positions stay 1…n after any move; existing sessions unchanged by a reorder; images upload from paste / drop / picker, render in the player, refused when not an image; lint, tests, build pass; `script/check-admin-cases.ts` passes on the dev branch.
 
 ## Notes
 
-<!-- any extra notes-->
+- Optional items, not in the goals unless chosen: C5 drag and drop (`@dnd-kit`), C6 monthly cleanup cron of unused images (`questions/` prefix only, never `faculties/`), C7 image library per faculty.
+- Faculty scope: "Mettre dans un cas…" lists only cases of the same exam; later also mounted under `/redaction/[faculty]/…` (keep links as props like `EditorPaths`).
+- Images share the public bucket of faculty spaces 4.2 (`R2_PUBLIC_BUCKET`, `NEXT_PUBLIC_R2_PUBLIC_URL`); no second content bucket. It is not configured in dev yet, so the upload end to end may only be checkable once it is.
+- Part 5 already opens case questions in the editor labelled "Cas clinique N"; "+ Cas" on the exam page is still "Bientôt".
+- Migration (C4): write SQL by hand / `migrate deploy` on the dev branch as in Part 5 (`migrate diff` needs a shadow database).
+- Browser check (2026-12-07, dev branch, admin): desktop new case → "Créer et ajouter une question" → question saved in the case → case moved ↑ above Q2 (numbers rewritten, order kept after reload); 375px exam page with no overflow; no console errors. Bug found and fixed: deleting a case's last question re-rendered the page as a 404 under "Supprimer aussi le cas ?" (the action's `refresh()`), so the question is now asked before deleting and both deletes run in one transition ending with a navigation. Test case, questions and audit rows removed afterwards. Not checked: image upload (no public bucket), dark mode.
 
 ## History
 

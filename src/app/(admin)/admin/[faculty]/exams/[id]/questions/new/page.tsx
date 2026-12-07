@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { QuestionEditorClient, QuestionEditorSkeleton } from "@/components/questions/editor/QuestionEditor";
 import { adminFacultyPath } from "@/lib/faculty/paths";
+import { contentImagesEnabled } from "@/server/admin/images";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { getNewQuestionEditor } from "@/server/admin/questions";
 import { requirePermission } from "@/server/auth";
@@ -28,6 +29,7 @@ async function NewQuestionContent({ params }: { params: Promise<{ faculty: strin
     <QuestionEditorClient
       data={data}
       faculty={faculty.slug}
+      imagesEnabled={contentImagesEnabled()}
       paths={{
         exam: adminFacultyPath(faculty.slug, `/exams/${id}`),
         newQuestion: adminFacultyPath(faculty.slug, `/exams/${id}/questions/new`),

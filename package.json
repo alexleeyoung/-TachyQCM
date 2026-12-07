@@ -19,6 +19,7 @@
     "admin-modules:check": "tsx --conditions=react-server script/check-admin-modules.ts",
     "admin-exams:check": "tsx --conditions=react-server script/check-admin-exams.ts",
     "admin-questions:check": "tsx --conditions=react-server script/check-admin-questions.ts",
+    "admin-cases:check": "tsx --conditions=react-server script/check-admin-cases.ts",
     "admin-faculties:check":"tsx --conditions=react-server script/check-admin-faculties.ts",
     "faculty:check": "tsx --conditions=react-server script/check-faculty.ts",
     "session:check": "tsx --conditions=react-server script/check-session.ts",

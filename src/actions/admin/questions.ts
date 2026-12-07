@@ -18,7 +18,7 @@ function afterSave(facultyId: string, touchedPublished: boolean): void {
 }
 
 export const createQuestionAction = facultyAction("question.create", createQuestionSchema, async (input, user, faculty) => {
-  const result = await createQuestion(user, faculty.id, input.examId, input.values);
+  const result = await createQuestion(user, faculty.id, input.examId, input.values, new Date(), input.caseId ?? null);
   if (result.ok) afterSave(faculty.id, result.published);
   return result;
 });

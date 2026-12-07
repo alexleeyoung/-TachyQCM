@@ -7,6 +7,7 @@ import { QuestionCard } from "@/components/sessions/player/QuestionCard";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { correctLabels, normalizeOptions, type QuestionFormValues } from "@/lib/admin/question-form";
+import type { CaseInfo } from "@/lib/sessions/map";
 import type { PlayerQuestion } from "@/types/player";
 
 interface StudentPreviewProps {
@@ -16,6 +17,8 @@ interface StudentPreviewProps {
   courseName: string;
   /** "Cardiologie 2024 · P2 · Externat" */
   examLabel: string;
+  /** The case above the question, as the player shows it (null: standalone). */
+  clinicalCase?: { id: string; statement: string; imageUrl: string | null; imageAlt: string | null; info: CaseInfo } | null;
 }
 
 const NOOP = () => {};
@@ -29,11 +32,14 @@ function toPlayerQuestion(p: StudentPreviewProps, withCorrection: boolean): Play
     questionId: "preview",
     type: values.type,
     statement: values.statement.trim() || "L'énoncé apparaîtra ici.",
-    imageUrl: null,
+    imageUrl: values.imageUrl || null,
+    imageAlt: values.imageAlt.trim() || null,
     options: options.map((o) => ({ label: o.label, text: o.text })),
     courseName: p.courseName,
     examLabel: p.examLabel,
-    clinicalCase: null,
+    clinicalCase: p.clinicalCase
+      ? { id: p.clinicalCase.id, statement: p.clinicalCase.statement, imageUrl: p.clinicalCase.imageUrl, imageAlt: p.clinicalCase.imageAlt }
+      : null,
     favorite: false,
     note: null,
     answer: { selected: [], text: "", eliminated: [], confidence: null, answered: false },
@@ -71,7 +77,7 @@ export function StudentPreview(props: StudentPreviewProps) {
         <QuestionCard
           question={toPlayerQuestion(props, withCorrection)}
           total={props.total}
-          caseInfo={null}
+          caseInfo={props.clinicalCase?.info ?? null}
           editable={false}
           exam
           completed={false}

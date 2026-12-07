@@ -12,6 +12,7 @@ import { OptionItem, type OptionLook } from "@/components/sessions/player/Option
 import { QrocAnswer } from "@/components/sessions/player/QrocAnswer";
 import { TEXT_CLASSES } from "@/components/sessions/player/use-text-size";
 import { FormattedText } from "@/components/shared/FormattedText";
+import { defaultImageAlt } from "@/lib/admin/content-image";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import type { CaseInfo } from "@/lib/sessions/map";
 import { optionState } from "@/lib/sessions/reveal";
@@ -65,7 +66,13 @@ export function QuestionCard(props: QuestionCardProps) {
   return (
     <article className="grid gap-4 motion-safe:animate-rise-in">
       {q.clinicalCase && caseInfo && (
-        <ClinicalCaseCard statement={q.clinicalCase.statement} imageUrl={q.clinicalCase.imageUrl} info={caseInfo} textClass={text.body} />
+        <ClinicalCaseCard
+          statement={q.clinicalCase.statement}
+          imageUrl={q.clinicalCase.imageUrl}
+          imageAlt={q.clinicalCase.imageAlt}
+          info={caseInfo}
+          textClass={text.body}
+        />
       )}
 
       <div className="grid gap-4 rounded-2xl border bg-card p-4 shadow-card sm:p-6">
@@ -101,7 +108,7 @@ export function QuestionCard(props: QuestionCardProps) {
           </p>
         </div>
 
-        {q.imageUrl && <QuestionImage src={q.imageUrl} alt={`Image de la question ${q.position}`} />}
+        {q.imageUrl && <QuestionImage src={q.imageUrl} alt={q.imageAlt ?? defaultImageAlt("question", q.position)} />}
 
         {q.type === "QROC" ? (
           <QrocAnswer

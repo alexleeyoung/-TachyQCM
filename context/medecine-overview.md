@@ -855,8 +855,10 @@ model ClinicalCase {
   id        String  @id @default(cuid())
   examId    String  @map("exam_id")
   position  Int
-  statement String  @db.Text
-  imageUrl  String? @map("image_url")
+  statement String    @db.Text
+  imageUrl  String?   @map("image_url")
+  imageAlt  String?   @map("image_alt") // text alternative of the image (player)
+  deletedAt DateTime? @map("deleted_at") // soft delete when deleted questions still point to it
 
   exam      Exam       @relation(fields: [examId], references: [id], onDelete: Restrict)
   questions Question[]
@@ -874,6 +876,7 @@ model Question {
   position       Int // order inside the exam (or inside the clinical case)
   statement      String         @db.Text
   imageUrl       String?        @map("image_url")
+  imageAlt       String?        @map("image_alt") // text alternative of the image (player)
   explanation    String?        @db.Text
   answerText     String?        @map("answer_text") @db.Text // model answer for QROC
   status         QuestionStatus @default(DRAFT)

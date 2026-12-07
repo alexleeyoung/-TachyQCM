@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { examAdminLabel } from "@/lib/admin/exams";
 import { adminFacultyPath } from "@/lib/faculty/paths";
 import { plural } from "@/lib/format";
+import { can } from "@/lib/permissions";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { getExamFormOptions, getExamOutline } from "@/server/admin/exams";
 import { requirePermission } from "@/server/auth";
@@ -28,7 +29,7 @@ export default function ExamPage({ params }: PageProps<"/admin/[faculty]/exams/[
 }
 
 async function ExamContent({ params }: { params: Promise<{ faculty: string; id: string }> }) {
-  const [, { faculty: slug, id }] = await Promise.all([requirePermission("structure.manage"), params]);
+  const [user, { faculty: slug, id }] = await Promise.all([requirePermission("structure.manage"), params]);
   const faculty = await resolveAdminFaculty(slug);
   // An exam of another faculty is not found here
   const [outline, options] = await Promise.all([getExamOutline(faculty.id, id), getExamFormOptions(faculty.id)]);
@@ -73,10 +74,16 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
       </p>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <ExamOutline
+          examId={exam.id}
           items={outline.items}
           deleted={exam.deleted}
-          newQuestionHref={adminFacultyPath(faculty.slug, `/exams/${exam.id}/questions/new`)}
-          questionBase={adminFacultyPath(faculty.slug, "/questions/")}
+          canEdit={can(user.role, "question.create")}
+          paths={{
+            newQuestion: adminFacultyPath(faculty.slug, `/exams/${exam.id}/questions/new`),
+            questionBase: adminFacultyPath(faculty.slug, "/questions/"),
+            newCase: adminFacultyPath(faculty.slug, `/exams/${exam.id}/cases/new`),
+            caseBase: adminFacultyPath(faculty.slug, "/cases/"),
+          }}
         />
         <CourseCoverageCard moduleName={exam.moduleName} courses={outline.courses} />
       </div>

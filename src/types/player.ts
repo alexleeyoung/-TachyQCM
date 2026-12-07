@@ -69,11 +69,13 @@ export interface PlayerQuestion {
   type: PlayerQuestionType;
   statement: string;
   imageUrl: string | null;
+  /** Screen-reader text of the image (null: a generic "Image de la question N"). */
+  imageAlt: string | null;
   options: { label: string; text: string }[];
   courseName: string;
   /** "Cardiologie 2024 · P2 · Externat" */
   examLabel: string;
-  clinicalCase: { id: string; statement: string; imageUrl: string | null } | null;
+  clinicalCase: { id: string; statement: string; imageUrl: string | null; imageAlt: string | null } | null;
   favorite: boolean;
   note: string | null;
   answer: PlayerAnswer;

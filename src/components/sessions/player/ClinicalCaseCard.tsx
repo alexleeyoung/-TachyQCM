@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { QuestionImage } from "@/components/sessions/player/ImageViewer";
 import { FormattedText } from "@/components/shared/FormattedText";
+import { defaultImageAlt } from "@/lib/admin/content-image";
 import type { CaseInfo } from "@/lib/sessions/map";
 import { plainText } from "@/lib/text/format";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,8 @@ import { cn } from "@/lib/utils";
 interface ClinicalCaseCardProps {
   statement: string;
   imageUrl: string | null;
+  /** Screen-reader text of the image (null: "Image du cas clinique N"). */
+  imageAlt?: string | null;
   info: CaseInfo;
   textClass: string;
 }
@@ -21,7 +24,7 @@ interface ClinicalCaseCardProps {
  * Shared statement of a clinical case, above each of its questions. Open on the
  * case's first question, then collapsed to one line (sticky under the top bar on mobile).
  */
-export function ClinicalCaseCard({ statement, imageUrl, info, textClass }: ClinicalCaseCardProps) {
+export function ClinicalCaseCard({ statement, imageUrl, imageAlt = null, info, textClass }: ClinicalCaseCardProps) {
   const [open, setOpen] = useState(info.first);
   return (
     <Collapsible
@@ -53,7 +56,7 @@ export function ClinicalCaseCard({ statement, imageUrl, info, textClass }: Clini
         <p className={cn("leading-relaxed text-pretty", textClass)}>
           <FormattedText text={statement} />
         </p>
-        {imageUrl && <QuestionImage src={imageUrl} alt={`Image du cas clinique ${info.caseNumber}`} />}
+        {imageUrl && <QuestionImage src={imageUrl} alt={imageAlt ?? defaultImageAlt("case", info.caseNumber)} />}
       </CollapsibleContent>
     </Collapsible>
   );

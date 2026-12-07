@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { IMAGE_ALT_MAX } from "@/lib/admin/content-image";
 import {
   ANSWER_MAX,
   EXPLANATION_MAX,
@@ -16,6 +17,20 @@ import {
 } from "@/lib/admin/question-form";
 
 const id = z.string().trim().min(1).max(40);
+
+const IMAGE_URL_MAX = 1000;
+
+/** "" → null; the alt text only goes with an image. */
+export function imageFields(v: { imageUrl: string; imageAlt: string }): { imageUrl: string | null; imageAlt: string | null } {
+  const imageUrl = v.imageUrl === "" ? null : v.imageUrl;
+  return { imageUrl, imageAlt: imageUrl && v.imageAlt !== "" ? v.imageAlt : null };
+}
+
+/** Image of a question or a case, as the forms send it. */
+export const imageInputSchema = {
+  imageUrl: z.string().trim().max(IMAGE_URL_MAX).default(""),
+  imageAlt: z.string().trim().max(IMAGE_ALT_MAX, `Le texte de l'image fait au plus ${IMAGE_ALT_MAX} caractères.`).default(""),
+};
 
 /**
  * The editor's fields, shared by the form (client) and the actions (server). Parsing also
@@ -36,6 +51,8 @@ export const questionFieldsSchema = z
     answerText: z.string().trim().max(ANSWER_MAX, `La réponse modèle fait au plus ${ANSWER_MAX} caractères.`),
     explanation: z.string().trim().max(EXPLANATION_MAX, `L'explication fait au plus ${EXPLANATION_MAX} caractères.`),
     status: z.enum(["DRAFT", "PUBLISHED"]),
+    // The URL is checked against the faculty's uploads by the service (isAllowedImageUrl)
+    ...imageInputSchema,
   })
   .superRefine((v, ctx) => {
     if (v.type === "QROC") {
@@ -52,12 +69,14 @@ export const questionFieldsSchema = z
     answerText: v.type === "QROC" ? v.answerText : null,
     explanation: v.explanation === "" ? null : v.explanation,
     status: v.status,
+    ...imageFields(v),
   }));
 
 export type QuestionSave = z.output<typeof questionFieldsSchema>;
 export type { SavedOption };
 
-export const createQuestionSchema = z.object({ examId: id, values: questionFieldsSchema });
+/** `caseId`: the question goes at the end of this clinical case (of the same exam). */
+export const createQuestionSchema = z.object({ examId: id, caseId: id.optional(), values: questionFieldsSchema });
 
 /**
  * `expectedUpdatedAt`: the version the form loaded (optimistic lock).

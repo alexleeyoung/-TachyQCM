@@ -4,11 +4,12 @@ import { StatusBadge } from "@/components/admin/kit/StatusBadge";
 import { QuestionImage } from "@/components/sessions/player/ImageViewer";
 import { FormattedText } from "@/components/shared/FormattedText";
 import { Badge } from "@/components/ui/badge";
+import { defaultImageAlt } from "@/lib/admin/content-image";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import { cn } from "@/lib/utils";
 import type { PreviewItem, PreviewQuestion } from "@/types/admin-exams";
 
-const HINTS = { QCM: "Plusieurs réponses possibles", QCS: "Une seule réponse", QROC: "Réponse courte" } as const;
+const HINTS = { QCM: "Plusieurs rÃ©ponses possibles", QCS: "Une seule rÃ©ponse", QROC: "RÃ©ponse courte" } as const;
 
 /** One question as the player shows it before an answer: statement, image, options (no correction). */
 function PreviewCard({ q, total, inCase }: { q: PreviewQuestion; total: number; inCase: boolean }) {
@@ -36,10 +37,10 @@ function PreviewCard({ q, total, inCase }: { q: PreviewQuestion; total: number; 
           <span className="text-xs">{q.courseName}</span>
         </p>
       </div>
-      {q.imageUrl && <QuestionImage src={q.imageUrl} alt={`Image de la question ${q.number}`} />}
+      {q.imageUrl && <QuestionImage src={q.imageUrl} alt={q.imageAlt ?? defaultImageAlt("question", q.number)} />}
       {q.type === "QROC" ? (
         <div className="min-h-20 rounded-xl border border-dashed bg-muted/30 px-3 py-3 text-sm text-muted-foreground">
-          Zone de réponse libre de l&apos;étudiant
+          Zone de rÃ©ponse libre de l&apos;Ã©tudiant
         </div>
       ) : q.options.length === 0 ? (
         <p className="text-sm text-amber-700 dark:text-amber-400">Aucune option saisie.</p>
@@ -82,7 +83,7 @@ export function ExamPreviewList({ items }: { items: PreviewItem[] }) {
               <p className="leading-relaxed text-pretty">
                 <FormattedText text={item.statement} />
               </p>
-              {item.imageUrl && <QuestionImage src={item.imageUrl} alt={`Image du cas clinique ${item.number}`} />}
+              {item.imageUrl && <QuestionImage src={item.imageUrl} alt={item.imageAlt ?? defaultImageAlt("case", item.number)} />}
             </div>
             <div className="grid gap-4 border-l-2 border-cas-clinique/30 pl-3 sm:pl-5">
               {item.questions.length === 0 ? (

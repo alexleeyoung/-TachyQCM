@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { QuestionEditorClient, QuestionEditorSkeleton } from "@/components/questions/editor/QuestionEditor";
 import { adminFacultyPath } from "@/lib/faculty/paths";
+import { contentImagesEnabled } from "@/server/admin/images";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { getQuestionForEdit } from "@/server/admin/questions";
 import { requirePermission } from "@/server/auth";
@@ -25,16 +26,20 @@ async function EditQuestionContent({ params }: { params: Promise<{ faculty: stri
   const data = await getQuestionForEdit(user, faculty.id, id);
   if (!data?.question) notFound();
   const examId = data.exam.id;
+  const caseId = data.clinicalCase?.id;
   return (
     // A new version (saved here or by someone else, then refreshed) remounts the editor on it
     <QuestionEditorClient
       key={data.question.updatedAt}
       data={data}
       faculty={faculty.slug}
+      imagesEnabled={contentImagesEnabled()}
       paths={{
         exam: adminFacultyPath(faculty.slug, `/exams/${examId}`),
-        newQuestion: adminFacultyPath(faculty.slug, `/exams/${examId}/questions/new`),
+        // Inside a case, "Enregistrer et suivante" stays in the case
+        newQuestion: caseId ? adminFacultyPath(faculty.slug, `/cases/${caseId}/questions/new`) : adminFacultyPath(faculty.slug, `/exams/${examId}/questions/new`),
         questionBase: adminFacultyPath(faculty.slug, "/questions/"),
+        clinicalCase: caseId ? adminFacultyPath(faculty.slug, `/cases/${caseId}`) : undefined,
       }}
     />
   );

@@ -3,17 +3,32 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, EllipsisVertical, History, Lock, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from "react";
 import { toast } from "sonner";
 
+import { deleteCaseAction } from "@/actions/admin/cases";
 import { createQuestionAction, deleteQuestionAction, updateQuestionAction } from "@/actions/admin/questions";
+import { MixedCaseWarning } from "@/components/admin/cases/MixedCaseWarning";
 import { ConfirmDialog } from "@/components/admin/kit/ConfirmDialog";
 import { CoursePicker } from "@/components/questions/editor/CoursePicker";
 import { EditorFooter } from "@/components/questions/editor/EditorFooter";
+import { ImageField } from "@/components/questions/editor/ImageField";
 import { clearLocalDraft, localDraftKey, readLocalDraft, writeLocalDraft } from "@/components/questions/editor/local-draft";
 import { OptionsField } from "@/components/questions/editor/OptionsField";
 import { StudentPreview } from "@/components/questions/editor/StudentPreview";
+import { pastedImage, useImageUpload } from "@/components/questions/editor/use-image-upload";
 import { useSimilarQuestions } from "@/components/questions/editor/use-similar-questions";
+import { ClinicalCaseCard } from "@/components/sessions/player/ClinicalCaseCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -47,19 +62,24 @@ import {
   type EditorQuestionType,
   type QuestionFormValues,
 } from "@/lib/admin/question-form";
+import { defaultImageAlt } from "@/lib/admin/content-image";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import { plural } from "@/lib/format";
+import type { CaseInfo } from "@/lib/sessions/map";
 import { cn } from "@/lib/utils";
 import { questionFieldsSchema, questionFormErrors } from "@/lib/validations/admin/question";
+import type { EditorCase } from "@/types/admin-cases";
 import type { EditorCourse, QuestionEditorData, SaveQuestionResult } from "@/types/admin-questions";
 
 export interface EditorPaths {
   /** The exam page. */
   exam: string;
-  /** A new question in this exam. */
+  /** A new question in this exam (in the case, for a case question). */
   newQuestion: string;
   /** Prefix of a question's editor: `${questionBase}${id}`. */
   questionBase: string;
+  /** The case page, for a case question. */
+  clinicalCase?: string;
 }
 
 interface QuestionEditorProps {
@@ -67,6 +87,8 @@ interface QuestionEditorProps {
   /** Slug of the URL's faculty (every action is scoped to it). */
   faculty: string;
   paths: EditorPaths;
+  /** Public storage configured: images can be uploaded. */
+  imagesEnabled: boolean;
 }
 
 const LETTER_CODES = ["KeyA", "KeyB", "KeyC", "KeyD", "KeyE"];
@@ -103,10 +125,11 @@ export function QuestionEditorSkeleton() {
 
 type Pending = { next: boolean; answers: number };
 
-function QuestionEditor({ data, faculty, paths }: QuestionEditorProps) {
-  const { exam, question, canEdit, canPublish } = data;
+function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorProps) {
+  const { exam, question, canEdit, canPublish, clinicalCase } = data;
   const router = useRouter();
-  const draftKey = localDraftKey(exam.id, question?.id ?? null);
+  // A new question of a case keeps its own local draft (not the exam's new standalone one)
+  const draftKey = localDraftKey(exam.id, question?.id ?? (clinicalCase ? `new-in-${clinicalCase.id}` : null));
   const base = question?.updatedAt ?? null;
   const initial = useMemo(() => question?.values ?? emptyForm(), [question]);
 
@@ -118,8 +141,13 @@ function QuestionEditor({ data, faculty, paths }: QuestionEditorProps) {
   const [choose, setChoose] = useState<string[] | null>(null);
   const [confirm, setConfirm] = useState<Pending | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // The case's last question: "Supprimer aussi le cas ?" is asked before anything is deleted,
+  // because the action's refresh would re-render this page as a 404 under the dialog.
+  const [askCase, setAskCase] = useState(false);
+  const lastInCase = question !== null && clinicalCase !== null && clinicalCase.questionsCount === 1;
   const [saving, startSave] = useTransition();
   const [removing, startRemove] = useTransition();
+  const image = useImageUpload(faculty);
 
   const statement = useRef<HTMLTextAreaElement>(null);
   const explanation = useRef<HTMLTextAreaElement>(null);
@@ -144,10 +172,25 @@ function QuestionEditor({ data, faculty, paths }: QuestionEditorProps) {
   const errors = showErrors ? questionFormErrors(values) : {};
   const issues = showErrors ? optionIssues(values.type, values.options) : [];
   const course = courses.find((c) => c.id === values.courseId);
-  const number = question?.number ?? exam.questionsCount + 1;
+  const number = question?.number ?? clinicalCase?.nextNumber ?? exam.questionsCount + 1;
   const total = question ? exam.questionsCount : exam.questionsCount + 1;
+  const caseInfo = clinicalCase ? caseInfoOf(clinicalCase, question?.numberInCase ?? null) : null;
 
   const update = (patch: Partial<QuestionFormValues>) => setValues((v) => ({ ...v, ...patch }));
+
+  async function addImage(file: File) {
+    const url = await image.upload(file);
+    if (url) update({ imageUrl: url });
+  }
+
+  /** Ctrl + V of a screenshot anywhere in the form adds it as the question's image. */
+  function onPaste(e: ClipboardEvent<HTMLDivElement>) {
+    const file = pastedImage(e.clipboardData);
+    if (!file || !canEdit) return;
+    e.preventDefault();
+    if (!imagesEnabled) return void toast.error("Envoi d'images indisponible : le stockage public n'est pas configuré.");
+    void addImage(file);
+  }
 
   function changeType(to: EditorQuestionType) {
     const result = convertType(values, to);
@@ -215,7 +258,7 @@ function QuestionEditor({ data, faculty, paths }: QuestionEditorProps) {
     startSave(async () => {
       const res = question
         ? await updateQuestionAction({ faculty, id: question.id, values, expectedUpdatedAt: question.updatedAt, confirmCorrection })
-        : await createQuestionAction({ faculty, examId: exam.id, values });
+        : await createQuestionAction({ faculty, examId: exam.id, caseId: clinicalCase?.id, values });
       if (!res.success) return void toast.error(res.error);
       const result = res.data;
       if (result.ok) return afterSaved(result, next);
@@ -234,20 +277,44 @@ function QuestionEditor({ data, faculty, paths }: QuestionEditorProps) {
     });
   }
 
-  function remove() {
+  /** One transition ending with a navigation, so the deleted question's page is never shown. */
+  function remove(alsoCase: boolean) {
     if (!question) return;
     startRemove(async () => {
       const res = await deleteQuestionAction({ faculty, id: question.id });
       if (!res.success) return void toast.error(res.error);
       clearLocalDraft(draftKey);
+      // The server decides whether the case is empty now (another question may have been added meanwhile)
+      if (alsoCase && res.data.emptiedCaseId) {
+        const deleted = await deleteCaseAction({ faculty, id: res.data.emptiedCaseId });
+        if (!deleted.success) {
+          toast.error(deleted.error);
+          return router.push(paths.clinicalCase ?? paths.exam);
+        }
+        toast.success("Question et cas clinique supprimés.");
+        return router.push(paths.exam);
+      }
       toast.success("Question supprimée.");
-      router.push(paths.exam);
+      router.push(paths.clinicalCase ?? paths.exam);
     });
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-7xl gap-5" onKeyDown={onKeyDown}>
+    <div className="mx-auto grid w-full max-w-7xl gap-5" onKeyDown={onKeyDown} onPaste={onPaste}>
       <EditorHeader data={data} number={number} paths={paths} onDelete={() => setDeleting(true)} />
+
+      {clinicalCase && caseInfo && (
+        <div className="grid gap-2">
+          <ClinicalCaseCard
+            statement={clinicalCase.statement}
+            imageUrl={clinicalCase.imageUrl}
+            imageAlt={clinicalCase.imageAlt}
+            info={caseInfo}
+            textClass="text-sm"
+          />
+          {clinicalCase.mixed && <MixedCaseWarning />}
+        </div>
+      )}
 
       {restored && (
         <Alert>
@@ -355,6 +422,20 @@ function QuestionEditor({ data, faculty, paths }: QuestionEditorProps) {
               )}
             </div>
 
+            <ImageField
+              label="Image"
+              url={values.imageUrl}
+              alt={values.imageAlt}
+              defaultAlt={defaultImageAlt("question", number)}
+              enabled={imagesEnabled}
+              disabled={!canEdit}
+              uploading={image.uploading}
+              altError={errors.imageAlt}
+              onFile={(file) => void addImage(file)}
+              onAlt={(imageAlt) => update({ imageAlt })}
+              onRemove={() => update({ imageUrl: "", imageAlt: "" })}
+            />
+
             {values.type === "QROC" ? (
               <div className="grid gap-1.5">
                 <Label htmlFor="question-answer">Réponse modèle</Label>
@@ -400,7 +481,14 @@ function QuestionEditor({ data, faculty, paths }: QuestionEditorProps) {
         </form>
 
         <aside className={cn("xl:sticky xl:top-20", tab === "edit" && "hidden xl:block")}>
-          <StudentPreview values={values} number={number} total={total} courseName={course?.name ?? "Cours"} examLabel={exam.studentLabel} />
+          <StudentPreview
+            values={values}
+            number={number}
+            total={total}
+            courseName={course?.name ?? "Cours"}
+            examLabel={exam.studentLabel}
+            clinicalCase={clinicalCase && caseInfo ? { ...clinicalCase, info: caseInfo } : null}
+          />
         </aside>
       </div>
 
@@ -459,11 +547,43 @@ function QuestionEditor({ data, faculty, paths }: QuestionEditorProps) {
           confirmLabel="Supprimer"
           destructive
           pending={removing}
-          onConfirm={remove}
+          onConfirm={() => {
+            if (!lastInCase) return remove(false);
+            setDeleting(false);
+            setAskCase(true);
+          }}
         />
       )}
+      <AlertDialog open={askCase} onOpenChange={(open) => !open && !removing && setAskCase(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Supprimer aussi le cas ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              C&apos;est la dernière question du cas clinique {clinicalCase?.number}. Un cas sans question n&apos;est jamais proposé aux étudiants.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button variant="ghost" disabled={removing} onClick={() => setAskCase(false)}>
+              Annuler
+            </Button>
+            <Button variant="outline" disabled={removing} onClick={() => remove(false)}>
+              Garder le cas
+            </Button>
+            <Button variant="destructive" loading={removing} onClick={() => remove(true)}>
+              Supprimer le cas
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
+}
+
+/** Where the question sits in its case (a new question goes at the end). */
+function caseInfoOf(c: EditorCase, numberInCase: number | null): CaseInfo {
+  const total = numberInCase ? c.questionsCount : c.questionsCount + 1;
+  const index = numberInCase ?? total;
+  return { caseNumber: c.number, index, total, first: true, last: index === total };
 }
 
 function FormatHint() {
@@ -475,21 +595,31 @@ function FormatHint() {
 }
 
 function EditorHeader({ data, number, paths, onDelete }: { data: QuestionEditorData; number: number; paths: EditorPaths; onDelete: () => void }) {
-  const { exam, question } = data;
+  const { exam, question, clinicalCase } = data;
   return (
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="grid min-w-0 gap-1">
-        <nav aria-label="Fil d'Ariane" className="text-xs text-muted-foreground">
+        <nav aria-label="Fil d'Ariane" className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
           <Link href={paths.exam} className="inline-flex items-center gap-1 hover:text-foreground hover:underline">
             <ArrowLeft className="size-3" aria-hidden="true" /> {exam.adminLabel}
           </Link>
+          {clinicalCase && paths.clinicalCase && (
+            <>
+              <span aria-hidden="true">›</span>
+              <Link href={paths.clinicalCase} className="hover:text-foreground hover:underline">
+                Cas clinique {clinicalCase.number}
+              </Link>
+            </>
+          )}
         </nav>
         <h1 className="text-2xl font-bold tracking-tight">
           {question ? `Question ${number}` : "Nouvelle question"}
-          {question?.caseNumber && <span className="text-muted-foreground"> · Cas clinique {question.caseNumber}</span>}
+          {clinicalCase && <span className="text-muted-foreground"> · Cas clinique {clinicalCase.number}</span>}
         </h1>
         <p className="text-sm text-muted-foreground tabular-nums">
-          Question {number} · {plural(exam.questionsCount, "question")} dans l&apos;examen · {exam.studyYearName}
+          Question {number}
+          {clinicalCase && ` · ${question?.numberInCase ?? clinicalCase.questionsCount + 1}ᵉ du cas`} · {plural(exam.questionsCount, "question")}{" "}
+          dans l&apos;examen · {exam.studyYearName}
         </p>
       </div>
       {question && data.canEdit && (

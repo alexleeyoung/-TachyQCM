@@ -50,7 +50,7 @@ async function loadExamRows(where: Prisma.Sql = Prisma.empty): Promise<AdminExam
            COALESCE(q.published, 0)::int AS "published",
            COALESCE(q.drafts, 0)::int AS "drafts",
            COALESCE(q.deleted, 0)::int AS "deleted",
-           (SELECT COUNT(*) FROM clinical_cases cc WHERE cc.exam_id = e.id)::int AS "cases"
+           (SELECT COUNT(*) FROM clinical_cases cc WHERE cc.exam_id = e.id AND cc.deleted_at IS NULL)::int AS "cases"
     FROM exams e
     JOIN modules m ON m.id = e.module_id
     JOIN faculty_years fy ON fy.id = m.faculty_year_id
@@ -330,7 +330,7 @@ export async function getExamOutline(facultyId: string, id: string): Promise<Exa
         _count: { select: { reports: { where: { status: "OPEN" } } } },
       },
     }),
-    prisma.clinicalCase.findMany({ where: { examId: id }, select: { id: true, position: true, statement: true } }),
+    prisma.clinicalCase.findMany({ where: { examId: id, deletedAt: null }, select: { id: true, position: true, statement: true, imageUrl: true } }),
     prisma.course.findMany({ where: { moduleId: exam.moduleId }, orderBy: ORDER, select: { id: true, name: true } }),
     prisma.sessionExam.count({ where: { examId: id } }),
   ]);
@@ -360,6 +360,7 @@ export async function getExamOutline(facultyId: string, id: string): Promise<Exa
           number: slot.number,
           position: slot.case.position,
           excerpt: excerpt(slot.case.statement),
+          hasImage: slot.case.imageUrl !== null,
           questions: slot.questions.map((q) => q.outline),
         },
   );
@@ -392,6 +393,7 @@ export async function getExamPreview(facultyId: string, id: string): Promise<Exa
         questionType: true,
         statement: true,
         imageUrl: true,
+        imageAlt: true,
         status: true,
         clinicalCaseId: true,
         course: { select: { name: true } },
@@ -399,7 +401,7 @@ export async function getExamPreview(facultyId: string, id: string): Promise<Exa
         options: { orderBy: { label: "asc" }, select: { label: true, text: true } },
       },
     }),
-    prisma.clinicalCase.findMany({ where: { examId: id }, select: { id: true, position: true, statement: true, imageUrl: true } }),
+    prisma.clinicalCase.findMany({ where: { examId: id, deletedAt: null }, select: { id: true, position: true, statement: true, imageUrl: true, imageAlt: true } }),
   ]);
 
   let number = 0;
@@ -409,6 +411,7 @@ export async function getExamPreview(facultyId: string, id: string): Promise<Exa
     type: q.questionType,
     statement: q.statement,
     imageUrl: q.imageUrl,
+    imageAlt: q.imageAlt,
     courseName: q.course.name,
     status: q.status,
     options: q.options,
@@ -424,6 +427,7 @@ export async function getExamPreview(facultyId: string, id: string): Promise<Exa
           number: slot.number,
           statement: slot.case.statement,
           imageUrl: slot.case.imageUrl,
+          imageAlt: slot.case.imageAlt,
           questions: slot.questions.map((r) => toPreview(r.q)),
         },
   );

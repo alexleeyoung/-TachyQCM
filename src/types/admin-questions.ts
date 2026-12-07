@@ -1,4 +1,5 @@
 import type { EditorStatus, QuestionFormValues } from "@/lib/admin/question-form";
+import type { EditorCase } from "@/types/admin-cases";
 
 /** The exam a question is typed into. */
 export interface EditorExam {
@@ -28,8 +29,10 @@ export interface EditorQuestion {
   status: EditorStatus;
   /** Number in exam order (1 = first question students get). */
   number: number;
-  /** Set when the question belongs to a clinical case (edited here; cases themselves come in part 6). */
+  /** Set when the question belongs to a clinical case. */
   caseNumber: number | null;
+  /** Its place inside its case (1 = first), null when standalone. */
+  numberInCase: number | null;
   /** ISO: the version the form loaded (optimistic lock). */
   updatedAt: string;
   createdByName: string | null;
@@ -37,7 +40,7 @@ export interface EditorQuestion {
   answersCount: number;
   /** Study sessions that contain it (delete confirmation). */
   sessionsCount: number;
-  /** Next question in exam order, for "Enregistrer et suivante". */
+  /** Next question in exam order (inside its case for a case question), for "Enregistrer et suivante". */
   nextQuestionId: string | null;
 }
 
@@ -46,6 +49,8 @@ export interface QuestionEditorData {
   courses: EditorCourse[];
   /** null: a new question. */
   question: EditorQuestion | null;
+  /** The clinical case the question is (or will be) in; null for a standalone question. */
+  clinicalCase: EditorCase | null;
   /** May set Brouillon / Publié. */
   canPublish: boolean;
   /** May save (sub admins: their own questions only). */
