@@ -3,6 +3,16 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 
 import { Prisma } from "@/generated/prisma/client";
+import {
+  monthRange,
+  shapeRevenue,
+  shiftMonth,
+  type HistorySort,
+  type HistoryState,
+  type HistoryStatus,
+} from "@/lib/admin/payments";
+import { algiersDayEnd, algiersDayStart, likeContains } from "@/lib/admin/question-bank";
+import { pageWindow } from "@/lib/admin/table-url";
 import { levelShort } from "@/lib/faculty/labels";
 import { currentPrice } from "@/lib/faculty/price";
 import { prisma } from "@/lib/prisma";
@@ -13,6 +23,7 @@ import { isEmailVerified } from "@/server/account";
 import { writeAudit } from "@/server/audit";
 import { sendReceiptApprovedEmail, sendReceiptRejectedEmail } from "@/server/email";
 import { grantYear } from "@/server/subscriptions";
+import type { PaymentFaculty, ProofDetail, ProofHistoryResult, RevenueSummary } from "@/types/admin-payments";
 import type { PendingProof } from "@/types/subscription";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -113,23 +124,26 @@ export async function countPendingProofs(): Promise<number> {
   return prisma.paymentProof.count({ where: { status: "PENDING" } });
 }
 
-/** Pending receipts per faculty (filter chips of the queue), in picker order. */
-export async function countPendingProofsByFaculty(): Promise<{ slug: string; name: string; count: number }[]> {
+/** Every faculty (hidden ones too) with its pending receipts: the chips of the payments page, in picker order. */
+export async function listPaymentFaculties(): Promise<PaymentFaculty[]> {
   const [faculties, groups] = await Promise.all([
-    prisma.faculty.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, slug: true, name: true } }),
+    prisma.faculty.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      select: { id: true, slug: true, name: true, color: true, isActive: true },
+    }),
     prisma.$queryRaw<{ faculty_id: string; count: number }[]>`
       SELECT fy.faculty_id, COUNT(*)::int AS count
       FROM payment_proofs p JOIN faculty_years fy ON fy.id = p.faculty_year_id
       WHERE p.status = 'PENDING'
       GROUP BY fy.faculty_id`,
   ]);
-  return faculties.map((f) => ({ slug: f.slug, name: f.name, count: groups.find((g) => g.faculty_id === f.id)?.count ?? 0 }));
+  return faculties.map((f) => ({ ...f, pending: groups.find((g) => g.faculty_id === f.id)?.count ?? 0 }));
 }
 
-/** The queue, oldest first; `facultySlug` keeps one faculty's receipts. */
-export async function listPendingProofs(facultySlug?: string): Promise<PendingProof[]> {
+/** The queue, oldest first; `facultyId` keeps one faculty's receipts. */
+export async function listPendingProofs(facultyId?: string): Promise<PendingProof[]> {
   const proofs = await prisma.paymentProof.findMany({
-    where: { status: "PENDING", ...(facultySlug ? { facultyYear: { faculty: { slug: facultySlug } } } : {}) },
+    where: { status: "PENDING", ...(facultyId ? { facultyYear: { facultyId } } : {}) },
     orderBy: { createdAt: "asc" },
     take: 100,
     select: {
@@ -147,7 +161,7 @@ export async function listPendingProofs(facultySlug?: string): Promise<PendingPr
           priceDzd: true,
           promoPriceDzd: true,
           promoEndsAt: true,
-          faculty: { select: { name: true } },
+          faculty: { select: { name: true, isActive: true } },
           studyYear: { select: { name: true, slug: true } },
         },
       },
@@ -168,7 +182,9 @@ export async function listPendingProofs(facultySlug?: string): Promise<PendingPr
     id: p.id,
     studentName: p.user?.name ?? null,
     studentEmail: p.user?.email ?? null,
-    yearName: `${levelShort(p.facultyYear.studyYear)} · ${p.facultyYear.faculty.name}`,    amountDzd: p.amountDzd,
+    yearName: `${levelShort(p.facultyYear.studyYear)} · ${p.facultyYear.faculty.name}`,
+    facultyHidden: !p.facultyYear.faculty.isActive,
+    amountDzd: p.amountDzd,
     currentPriceDzd: currentPrice(p.facultyYear, now).price,
     reference: p.reference,
     paidOn: p.paidOn?.toISOString().slice(0, 10) ?? null,
@@ -185,6 +201,205 @@ export async function getProofImageUrl(proofId: string): Promise<string | null> 
   const proof = await prisma.paymentProof.findUnique({ where: { id: proofId }, select: { imageKey: true } });
   if (!proof?.imageKey || !isReceiptStorageConfigured()) return null;
   return receiptUrl(proof.imageKey);
+}
+
+// ------------------------------------------------------------
+// Admin: history, detail, revenue (admin part 10)
+// ------------------------------------------------------------
+
+interface HistorySqlRow {
+  id: string;
+  created_at: Date;
+  reviewed_at: Date;
+  student_name: string | null;
+  student_email: string | null;
+  faculty_name: string;
+  faculty_color: string;
+  faculty_active: boolean;
+  level_slug: string;
+  level_name: string;
+  amount_dzd: number;
+  status: "APPROVED" | "REJECTED";
+  reviewer_name: string | null;
+  reviewer_email: string | null;
+  total: number;
+}
+
+const HISTORY_ORDER: Record<HistorySort, Prisma.Sql> = {
+  recent: Prisma.sql`p.reviewed_at DESC, p.id`,
+  oldest: Prisma.sql`p.reviewed_at ASC, p.id`,
+  amount: Prisma.sql`p.amount_dzd DESC, p.reviewed_at DESC, p.id`,
+};
+
+const STATUS_SQL: Record<HistoryStatus, string> = { approved: "APPROVED", rejected: "REJECTED" };
+
+function historyWhere(state: HistoryState, facultyId: string | null): Prisma.Sql {
+  const where: Prisma.Sql[] = [Prisma.sql`p.status <> 'PENDING'`, Prisma.sql`p.reviewed_at IS NOT NULL`];
+  if (facultyId) where.push(Prisma.sql`fy.faculty_id = ${facultyId}`);
+  const { level, status, reviewer } = state.filters;
+  if (level.length > 0) where.push(Prisma.sql`fy.study_year_id IN (${Prisma.join(level)})`);
+  if (status.length > 0) where.push(Prisma.sql`p.status::text IN (${Prisma.join(status.map((s) => STATUS_SQL[s as HistoryStatus]))})`);
+  if (reviewer.length > 0) where.push(Prisma.sql`p.reviewed_by_id IN (${Prisma.join(reviewer)})`);
+  if (state.from) where.push(Prisma.sql`p.reviewed_at >= ${algiersDayStart(state.from)}`);
+  if (state.to) where.push(Prisma.sql`p.reviewed_at < ${algiersDayEnd(state.to)}`);
+  // Every word in the student's name or email, accents and case ignored
+  for (const term of state.q.split(/\s+/).filter(Boolean)) {
+    where.push(
+      Prisma.sql`unaccent(lower(coalesce(u.name, '') || ' ' || coalesce(u.email, ''))) LIKE unaccent(lower(${likeContains(term)}))`,
+    );
+  }
+  return Prisma.join(where, " AND ");
+}
+
+async function readHistoryPage(state: HistoryState, facultyId: string | null, skip: number): Promise<HistorySqlRow[]> {
+  return prisma.$queryRaw<HistorySqlRow[]>`
+    SELECT p.id, p.created_at, p.reviewed_at, u.name AS student_name, u.email AS student_email,
+           f.name AS faculty_name, f.color AS faculty_color, f.is_active AS faculty_active,
+           sy.slug AS level_slug, sy.name AS level_name, p.amount_dzd, p.status::text AS status,
+           r.name AS reviewer_name, r.email AS reviewer_email, COUNT(*) OVER ()::int AS total
+    FROM payment_proofs p
+    JOIN faculty_years fy ON fy.id = p.faculty_year_id
+    JOIN faculties f ON f.id = fy.faculty_id
+    JOIN study_years sy ON sy.id = fy.study_year_id
+    LEFT JOIN users u ON u.id = p.user_id
+    LEFT JOIN users r ON r.id = p.reviewed_by_id
+    WHERE ${historyWhere(state, facultyId)}
+    ORDER BY ${HISTORY_ORDER[state.sort]}
+    LIMIT ${state.size} OFFSET ${skip}`;
+}
+
+/** Reviewed receipts, newest review first by default; one query per page (two when the page was past the end). */
+export async function listProofHistory(state: HistoryState, facultyId: string | null): Promise<ProofHistoryResult> {
+  const [firstTry, levels, reviewers] = await Promise.all([
+    readHistoryPage(state, facultyId, (state.page - 1) * state.size),
+    prisma.studyYear.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, slug: true, name: true } }),
+    prisma.$queryRaw<{ id: string; name: string | null; email: string }[]>`
+      SELECT u.id, u.name, u.email FROM users u
+      WHERE u.id IN (SELECT DISTINCT reviewed_by_id FROM payment_proofs WHERE reviewed_by_id IS NOT NULL)
+      ORDER BY u.name NULLS LAST, u.email`,
+  ]);
+  let rows = firstTry;
+  let total = rows[0]?.total ?? 0;
+  if (rows.length === 0 && state.page > 1) {
+    // Past the last page (filters narrowed the list): count, then read the last page
+    const [{ count }] = await prisma.$queryRaw<{ count: number }[]>`
+      SELECT COUNT(*)::int AS count
+      FROM payment_proofs p
+      JOIN faculty_years fy ON fy.id = p.faculty_year_id
+      LEFT JOIN users u ON u.id = p.user_id
+      WHERE ${historyWhere(state, facultyId)}`;
+    total = count;
+    if (total > 0) rows = await readHistoryPage(state, facultyId, pageWindow(total, state.page, state.size).skip);
+  }
+
+  return {
+    rows: rows.map((r) => ({
+      id: r.id,
+      createdAt: r.created_at.toISOString(),
+      reviewedAt: r.reviewed_at.toISOString(),
+      studentName: r.student_name,
+      studentEmail: r.student_email,
+      facultyName: r.faculty_name,
+      facultyColor: r.faculty_color,
+      facultyHidden: !r.faculty_active,
+      level: levelShort({ slug: r.level_slug, name: r.level_name }),
+      amountDzd: r.amount_dzd,
+      method: "RECEIPT",
+      status: r.status,
+      reviewerName: r.reviewer_name ?? r.reviewer_email,
+    })),
+    total,
+    window: pageWindow(total, state.page, state.size),
+    levels: levels.map((l) => ({ id: l.id, label: levelShort(l) })),
+    reviewers: reviewers.map((r) => ({ id: r.id, label: r.name ?? r.email })),
+  };
+}
+
+/** One receipt for the detail sheet, with a fresh image link when the image still exists. */
+export async function getProofDetail(proofId: string): Promise<ProofDetail | null> {
+  const p = await prisma.paymentProof.findUnique({
+    where: { id: proofId },
+    select: {
+      id: true,
+      status: true,
+      amountDzd: true,
+      reference: true,
+      paidOn: true,
+      note: true,
+      createdAt: true,
+      reviewedAt: true,
+      rejectionReason: true,
+      imageKey: true,
+      imagePurgedAt: true,
+      user: { select: { name: true, email: true } },
+      reviewedBy: { select: { name: true, email: true } },
+      subscription: { select: { startsAt: true, expiresAt: true } },
+      facultyYear: { select: { faculty: { select: { name: true, isActive: true } }, studyYear: { select: { name: true, slug: true } } } },
+    },
+  });
+  if (!p) return null;
+  const imageUrl = p.imageKey && isReceiptStorageConfigured() ? await receiptUrl(p.imageKey) : null;
+  return {
+    id: p.id,
+    status: p.status,
+    studentName: p.user?.name ?? null,
+    studentEmail: p.user?.email ?? null,
+    yearName: `${levelShort(p.facultyYear.studyYear)} · ${p.facultyYear.faculty.name}`,
+    facultyHidden: !p.facultyYear.faculty.isActive,
+    amountDzd: p.amountDzd,
+    reference: p.reference,
+    paidOn: p.paidOn?.toISOString().slice(0, 10) ?? null,
+    note: p.note,
+    createdAt: p.createdAt.toISOString(),
+    reviewedAt: p.reviewedAt?.toISOString() ?? null,
+    reviewerName: p.reviewedBy ? (p.reviewedBy.name ?? p.reviewedBy.email) : null,
+    rejectionReason: p.rejectionReason,
+    imageUrl,
+    imagePurgedAt: p.imagePurgedAt?.toISOString() ?? null,
+    subscription: p.subscription
+      ? { startsAt: p.subscription.startsAt.toISOString(), expiresAt: p.subscription.expiresAt.toISOString() }
+      : null,
+  };
+}
+
+/**
+ * Approved receipts of `month` and the month before, by approval date in Algiers time.
+ * Amounts are what the student paid (`amountDzd`, launch price included), never today's price.
+ * Only receipts today: Chargily payments (`payments`, PAID) join here when online payment lands.
+ */
+export async function getRevenueSummary(month: string, facultyId: string | null): Promise<RevenueSummary> {
+  const { start: previousStart } = monthRange(shiftMonth(month, -1));
+  const { start, end } = monthRange(month);
+  const [rows, faculties, levels] = await Promise.all([
+    prisma.$queryRaw<{ faculty_id: string; study_year_id: string; amount: bigint; count: number; previous_amount: bigint; previous_count: number }[]>`
+      SELECT fy.faculty_id, fy.study_year_id,
+             COALESCE(SUM(p.amount_dzd) FILTER (WHERE p.reviewed_at >= ${start}), 0)::bigint AS amount,
+             COUNT(*) FILTER (WHERE p.reviewed_at >= ${start})::int AS count,
+             COALESCE(SUM(p.amount_dzd) FILTER (WHERE p.reviewed_at < ${start}), 0)::bigint AS previous_amount,
+             COUNT(*) FILTER (WHERE p.reviewed_at < ${start})::int AS previous_count
+      FROM payment_proofs p JOIN faculty_years fy ON fy.id = p.faculty_year_id
+      WHERE p.status = 'APPROVED' AND p.reviewed_at >= ${previousStart} AND p.reviewed_at < ${end}
+      GROUP BY fy.faculty_id, fy.study_year_id`,
+    prisma.faculty.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, color: true, isActive: true },
+    }),
+    prisma.studyYear.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, slug: true, name: true } }),
+  ]);
+  return shapeRevenue(
+    month,
+    rows.map((r) => ({
+      facultyId: r.faculty_id,
+      studyYearId: r.study_year_id,
+      amount: Number(r.amount),
+      count: r.count,
+      previousAmount: Number(r.previous_amount),
+      previousCount: r.previous_count,
+    })),
+    faculties,
+    levels.map((l) => ({ id: l.id, label: levelShort(l) })),
+    facultyId,
+  );
 }
 
 async function studentContact(proofId: string) {
