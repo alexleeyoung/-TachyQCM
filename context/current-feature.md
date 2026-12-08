@@ -1,18 +1,31 @@
-# Current Feature
+# Current Feature: Admin Part 11 – Users
 
-<!-- Feature name and a short description -->
+Users list and user detail page in the "Toutes les facultés" section (`/admin/users`, `/admin/users/[id]`) for support work: subscriptions per faculty year, grants, ending periods, active session, role changes and account deletion. Spec: @context/features/admin-11-spec.md. Rules: @context/features/admin-roadmap.md.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **U1 – Users list** `/admin/users`: `DataTable` with user (avatar, name, email), role badge, active years as "3A · Oran" chips, status (Abonné / Expiré / Jamais abonné), email verified, connected now, last activity, created; search by name or email; filters role, faculty (active subscription there, or assigned for sub admins), level, status, email verified, created date, "inactif depuis 30 jours"; sorts newest / last activity / name; header counts "4 812 utilisateurs · 1 290 abonnés actifs". Sidebar "Utilisateurs" ready.
+- **U2 – User page** `/admin/users/[id]`: header (name, email, role, email verified, created, last activity, "Dernière faculté"), subscriptions grouped by faculty with every period (future renewals too), source (code → batch link, receipt → link, admin grant with reason, transfer, online payment), start / end; activity (answers, success rate, sessions per faculty + total, global streak); payments & codes.
+- **U3 – Offrir une année / Terminer**: grant (faculty → level open there, 1 year / 1 month / custom end date, required reason) through `grantYear` (renewal from current expiry; hidden faculty year allowed with a warning); end / shorten a period by setting `expiresAt` (never delete), reason required; both audited.
+- **U4 – Session active**: `activeSessionLabel` / `activeSessionAt` or "Aucune session active"; "Déconnecter" clears `activeSessionId` (audited).
+- **U5 – Roles**: Étudiant ↔ Sous-admin from the ⋮ menu with confirmation; becoming Sous-admin requires at least one faculty in the same dialog; becoming Étudiant removes `StaffFaculty` rows (questions stay theirs); no admin promotion in the UI; guards: no self role change / self delete, last admin can't be demoted; audited with before / after.
+- **U6 – Delete account**: `ConfirmDialog` with the email typed, lists what is deleted and what stays (payments, receipts, used codes, audit logs, questions); audit `DELETE user` with email and counts only.
+- **U9 – Faculty scope**: faculty filter, "3A · Oran" chips everywhere, grants per faculty year, "Transférer" entry point opening the existing `transferSubscription` dialog, sub admin faculties (add / remove via `assignStaff` / `unassignStaff`).
+- ⋮ menu also: "Envoyer un lien de réinitialisation", "Renvoyer l'email de vérification" (existing emails, rate-limited).
+- Acceptance: a grant extends an active faculty year from its expiry and shows on the student's `/<faculty>/subscription`; a grant in Oran never changes Alger; a new sub admin always has ≥ 1 faculty; ending a period locks sessions without deleting payments; self-demotion, self-delete and last-admin demotion refused; deleting a user keeps payments and their questions; lint, tests, build pass; `script/check-admin-users.ts` passes on the dev branch with temporary accounts.
 
 ## Notes
 
-<!-- any extra notes-->
+- **Owner decision needed before `start`**: pick items from the spec table. Recommended: U1, U2, U3, U4, U5, U9 (required), U6 (yes). Optional: U7 suspend account (needs a `suspendedAt` migration), U10 shared-account signal. Not recommended: U8 impersonation. The goals above assume the recommended set.
+- Architecture: services `src/server/admin/users.ts` (`listUsersAdmin`, `getUserDetail`, `grantSubscription`, `endSubscription`, `clearActiveSession`, `setRole`, `deleteUser`, `sendResetLink`); pure guards and status in `src/lib/admin/users.ts` with Vitest tests; UI in `src/components/admin/users/` (`UserTable`, `UserHeader`, `SubscriptionTimeline`, `GrantYearSheet`, `ActiveSessionCard`, `DeleteUserDialog`).
+- Reuse: `grantYear` (advisory locks), `transferSubscription` + `TransferSubscriptionDialog` (faculty spaces 5), `assignStaff` / `unassignStaff`, `adminAction`, `writeAudit`, kit (`AdminPage`, `DataTable`, `TableToolbar`, `FormSheet`, `ConfirmDialog`, `UrlTabs`), code batch links from part 9 (`batchPath`), receipt detail from part 10.
+- Spec is partly outdated on role refresh: §3 says a role change takes effect at the "5-minute session re-check", but since the single-session feature staff pages re-read the role from the database on each load, and a promoted student gets the new role at their next login (U4 "Déconnecter" forces it). The page text should say that instead.
+- An `ADMIN_GRANT` has no reason column: the reason lives in the audit row (`after.reason`), and the user page reads it from there (unless the owner wants a migration).
+- Code links from part 9 can now link "Activé par" to `/admin/users/[id]`.
 
 ## History
 

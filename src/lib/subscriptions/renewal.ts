@@ -10,12 +10,37 @@ export function addOneYear(date: Date): Date {
   return next;
 }
 
+export function addOneMonth(date: Date): Date {
+  const next = new Date(date);
+  next.setUTCMonth(next.getUTCMonth() + 1);
+  return next;
+}
+
+/** How long a new period lasts: codes and receipts give a year; an admin grant may give less (admin part 11). */
+export type GrantLength = { kind: "year" } | { kind: "month" } | { kind: "until"; end: Date };
+
+/** Where a new period of a faculty year starts: at its current expiry while it runs (no day lost), else now. */
+export function grantStart(latestExpiresAt: Date | null, now: Date): Date {
+  return latestExpiresAt && latestExpiresAt.getTime() > now.getTime() ? new Date(latestExpiresAt) : new Date(now);
+}
+
 /**
- * Window of a new subscription for one study year.
+ * Window of a new subscription for one faculty year, or null when a custom end date falls
+ * before the start. `latestExpiresAt` is the latest expiry of the user's periods for that year.
+ */
+export function grantWindow(latestExpiresAt: Date | null, now: Date, length: GrantLength): { startsAt: Date; expiresAt: Date } | null {
+  const startsAt = grantStart(latestExpiresAt, now);
+  if (length.kind === "year") return { startsAt, expiresAt: addOneYear(startsAt) };
+  if (length.kind === "month") return { startsAt, expiresAt: addOneMonth(startsAt) };
+  return length.end.getTime() > startsAt.getTime() ? { startsAt, expiresAt: new Date(length.end) } : null;
+}
+
+/**
+ * Window of a new one-year subscription for one study year.
  * `latestExpiresAt` is the latest expiry of the user's subscriptions for that same year.
  */
 export function computeGrantWindow(latestExpiresAt: Date | null, now: Date): { startsAt: Date; expiresAt: Date } {
-  const startsAt = latestExpiresAt && latestExpiresAt.getTime() > now.getTime() ? new Date(latestExpiresAt) : new Date(now);
+  const startsAt = grantStart(latestExpiresAt, now);
   return { startsAt, expiresAt: addOneYear(startsAt) };
 }
 

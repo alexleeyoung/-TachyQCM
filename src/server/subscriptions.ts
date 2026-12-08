@@ -4,19 +4,33 @@ import type { Prisma, SubscriptionSource } from "@/generated/prisma/client";
 import { currentPrice, launchPriceLabel } from "@/lib/faculty/price";
 import { prisma } from "@/lib/prisma";
 import { isReceiptStorageConfigured } from "@/lib/r2";
-import { computeGrantWindow, coverageStatus, daysLeft } from "@/lib/subscriptions/renewal";
+import { coverageStatus, daysLeft, grantStart, grantWindow, type GrantLength } from "@/lib/subscriptions/renewal";
 import type { OtherFaculty, SubscriptionPageData, SubscriptionYearRow } from "@/types/subscription";
 
 type Tx = Prisma.TransactionClient;
 
 export type GrantReference =
   | { source: "CODE"; approvalCodeId: string }
-  | { source: "RECEIPT"; paymentProofId: string };
+  | { source: "RECEIPT"; paymentProofId: string }
+  | { source: "ADMIN_GRANT"; grantedById: string };
+
+/** A custom end date before the start of the new period (admin grant). */
+export class GrantEndTooEarlyError extends Error {
+  constructor(readonly startsAt: Date) {
+    super("Grant end before its start");
+  }
+}
+
+/** Serializes every change of one user's periods in one faculty year (grants, ends, transfers). */
+export async function lockGrant(tx: Tx, userId: string, facultyYearId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`grant:${userId}:${facultyYearId}`}))`;
+}
 
 /**
  * The only place that creates subscriptions. A renewal starts at the current expiry of the
  * same faculty year (no day lost). The advisory lock serializes two grants for the same user
  * and faculty year (e.g. a code and an approved receipt at the same moment).
+ * Codes and receipts give one year; an admin grant may give a month or end on a chosen day.
  */
 export async function grantYear(
   tx: Tx,
@@ -24,29 +38,32 @@ export async function grantYear(
   facultyYearId: string,
   ref: GrantReference,
   now: Date = new Date(),
-): Promise<{ startsAt: Date; expiresAt: Date }> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`grant:${userId}:${facultyYearId}`}))`;
+  length: GrantLength = { kind: "year" },
+): Promise<{ id: string; startsAt: Date; expiresAt: Date }> {
+  await lockGrant(tx, userId, facultyYearId);
 
   const latest = await tx.subscription.findFirst({
     where: { userId, facultyYearId },
     orderBy: { expiresAt: "desc" },
     select: { expiresAt: true },
   });
-  const window = computeGrantWindow(latest?.expiresAt ?? null, now);
+  const window = grantWindow(latest?.expiresAt ?? null, now, length);
+  if (!window) throw new GrantEndTooEarlyError(grantStart(latest?.expiresAt ?? null, now));
 
-  await tx.subscription.create({
+  const created = await tx.subscription.create({
     data: {
       userId,
       facultyYearId,
       source: ref.source satisfies SubscriptionSource,
       approvalCodeId: ref.source === "CODE" ? ref.approvalCodeId : null,
       paymentProofId: ref.source === "RECEIPT" ? ref.paymentProofId : null,
+      grantedById: ref.source === "ADMIN_GRANT" ? ref.grantedById : null,
       startsAt: window.startsAt,
       expiresAt: window.expiresAt,
     },
     select: { id: true },
   });
-  return window;
+  return { id: created.id, ...window };
 }
 
 const SOURCE_LABELS: Record<SubscriptionSource, string> = {
