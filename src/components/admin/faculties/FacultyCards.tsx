@@ -157,7 +157,7 @@ export function GlobalAdminLinks({ pendingReceipts }: { pendingReceipts: number 
     { icon: Building2, label: "Facultés", description: "Liste des facultés et niveaux", href: `${ADMIN_ROOT}/faculties` },
     { icon: CreditCard, label: "Paiements", description: "Reçus de toutes les facultés", href: `${ADMIN_ROOT}/payments`, badge: pendingReceipts },
     { icon: Layers, label: "Niveaux", description: "1A … 6A, Résidanat", href: `${ADMIN_ROOT}/faculties?tab=levels` },
-    { icon: Users, label: "Utilisateurs", description: "Comptes, rôles et appareils" },
+    { icon: Users, label: "Utilisateurs", description: "Comptes, abonnements et rôles", href: `${ADMIN_ROOT}/users` },
     { icon: ScrollText, label: "Journal d'audit", description: "Qui a changé quoi" },
   ];
   return (

@@ -26,16 +26,30 @@ import type { TransferPreview, TransferSearchResult, TransferableSubscription } 
 const subscriptionText = (s: TransferableSubscription) =>
   s.upcoming ? `${s.label}, commence le ${formatShortDate(s.startsAt)}` : `${s.label}, expire le ${formatShortDate(s.expiresAt)}`;
 
+interface TransferSubscriptionDialogProps {
+  /**
+   * From the user page (admin part 11): the student and the subscription are already known,
+   * so the email step is skipped. The parent opens it (`open` / `onOpenChange`) and remounts
+   * it with a `key` per subscription.
+   */
+  preset?: { result: TransferSearchResult; subscriptionId: string };
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
+
 /**
  * "Transférer un abonnement" (I5): a student changed university. Search by email, pick a
  * running or upcoming subscription, pick the target faculty (the same level must be open
  * there), confirm with the days kept.
  */
-export function TransferSubscriptionDialog() {
-  const [open, setOpen] = useState(false);
+export function TransferSubscriptionDialog({ preset, open: controlledOpen, onOpenChange }: TransferSubscriptionDialogProps = {}) {
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : ownOpen;
+  const setOpen = (next: boolean) => (controlled ? onOpenChange?.(next) : setOwnOpen(next));
   const [email, setEmail] = useState("");
-  const [result, setResult] = useState<TransferSearchResult | null>(null);
-  const [subscriptionId, setSubscriptionId] = useState("");
+  const [result, setResult] = useState<TransferSearchResult | null>(preset?.result ?? null);
+  const [subscriptionId, setSubscriptionId] = useState(preset?.subscriptionId ?? "");
   const [targetId, setTargetId] = useState("");
   const [preview, setPreview] = useState<TransferPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,8 +64,8 @@ export function TransferSubscriptionDialog() {
 
   function reset() {
     setEmail("");
-    setResult(null);
-    setSubscriptionId("");
+    setResult(preset?.result ?? null);
+    setSubscriptionId(preset?.subscriptionId ?? "");
     setTargetId("");
     setPreview(null);
     setError(null);
@@ -112,11 +126,13 @@ export function TransferSubscriptionDialog() {
         if (!next) reset();
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline">
-          <ArrowRightLeft /> Transférer un abonnement
-        </Button>
-      </DialogTrigger>
+      {!controlled && (
+        <DialogTrigger asChild>
+          <Button variant="outline">
+            <ArrowRightLeft /> Transférer un abonnement
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Transférer un abonnement</DialogTitle>
@@ -124,6 +140,12 @@ export function TransferSubscriptionDialog() {
         </DialogHeader>
 
         <div className="grid gap-5">
+          {preset ? (
+            <p className="text-sm">
+              <span className="text-muted-foreground">Étudiant : </span>
+              <span className="font-medium">{preset.result.student?.name ?? preset.result.student?.email}</span>
+            </p>
+          ) : (
           <form onSubmit={search} className="grid gap-2">
             <Label htmlFor={emailId}>1. Email de l&apos;étudiant</Label>
             <div className="flex gap-2">
@@ -146,6 +168,7 @@ export function TransferSubscriptionDialog() {
               <p className="text-sm text-muted-foreground">Aucun abonnement en cours ou à venir pour {student.name ?? student.email}.</p>
             )}
           </form>
+          )}
 
           {student && student.subscriptions.length > 0 && (
             <fieldset className="grid gap-2">

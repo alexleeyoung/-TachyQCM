@@ -26,6 +26,13 @@ export const STATUS_META = {
   proofPending: { label: "En attente", tone: "orange" },
   proofApproved: { label: "Approuvé", tone: "green" },
   proofRejected: { label: "Refusé", tone: "red" },
+  // Users and their subscription periods (admin part 11)
+  userSubscribed: { label: "Abonné", tone: "green" },
+  userExpired: { label: "Expiré", tone: "orange" },
+  userNever: { label: "Jamais abonné", tone: "grey" },
+  periodActive: { label: "Active", tone: "green" },
+  periodUpcoming: { label: "À venir", tone: "orange" },
+  periodEnded: { label: "Terminée", tone: "grey" },
 } as const satisfies Record<string, { label: string; tone: StatusTone }>;
 
 export type AdminStatus = keyof typeof STATUS_META;

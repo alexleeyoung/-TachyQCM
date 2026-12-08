@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CODE_BADGE, NO_LABEL_NAME, batchPath, lastDayText } from "@/lib/admin/codes";
+import { userPath } from "@/lib/admin/users";
 import { formatDateTime, formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CodeLookup, CodeSearchResult } from "@/types/admin-codes";
@@ -119,10 +120,10 @@ function LookupCard({ lookup }: { lookup: CodeLookup }) {
                 <span className="text-muted-foreground">Compte supprimé</span>
               ) : (
                 <span className="flex min-w-0 items-center gap-1">
-                  <span className="truncate">
+                  <Link href={userPath(lookup.usedBy!.id)} className="truncate underline-offset-4 hover:underline">
                     {lookup.usedBy!.name ? `${lookup.usedBy!.name} · ` : ""}
                     {lookup.usedBy!.email}
-                  </span>
+                  </Link>
                   <CopyButton value={lookup.usedBy!.email} label="l'email" />
                 </span>
               )}
