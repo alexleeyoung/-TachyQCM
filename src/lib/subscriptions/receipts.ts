@@ -57,6 +57,7 @@ export const REJECTION_REASONS = [
   "Paiement introuvable",
   "Autre",
 ] as const;
+export type RejectionReason = (typeof REJECTION_REASONS)[number];
 
 export const rejectReceiptSchema = z.object({
   proofId: z.string().trim().min(1).max(40),

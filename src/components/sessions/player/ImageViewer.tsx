@@ -44,7 +44,7 @@ export function QuestionImage({ src, alt }: { src: string; alt: string }) {
  * Full-screen image with zoom (pinch, wheel, buttons, double tap) and pan.
  * The transform is written on the element directly: it changes on every pointer move.
  */
-function ImageViewer({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+export function ImageViewer({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
   const layer = useRef<HTMLDivElement>(null);
   const view = useRef<View>({ scale: 1, x: 0, y: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());

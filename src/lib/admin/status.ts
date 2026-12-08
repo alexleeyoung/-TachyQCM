@@ -22,6 +22,10 @@ export const STATUS_META = {
   batchRunning: { label: "En cours", tone: "green" },
   batchExhausted: { label: "Épuisé", tone: "grey" },
   batchExpired: { label: "Expiré", tone: "orange" },
+  // Payment receipts (admin part 10)
+  proofPending: { label: "En attente", tone: "orange" },
+  proofApproved: { label: "Approuvé", tone: "green" },
+  proofRejected: { label: "Refusé", tone: "red" },
 } as const satisfies Record<string, { label: string; tone: StatusTone }>;
 
 export type AdminStatus = keyof typeof STATUS_META;

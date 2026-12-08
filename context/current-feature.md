@@ -1,18 +1,31 @@
-# Current Feature
+# Current Feature: Admin Part 10 – Payments, history and search
 
-<!-- Feature name and a short description -->
+`/admin/payments` becomes the full payments page: the pending-receipt queue stays first, and the admin can find any past receipt, see what was approved or rejected, and follow revenue (spec: @context/features/admin-10-spec.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+**Owner decision (2026-12-08): P1, P2, P3 built; P4 and P5 not built (no migration).**
+
+- **P1 – Queue (À vérifier)**: tabs "À vérifier (n)" · "Historique" with summary chips ("3 en attente · 41 approuvés ce mois · 184 500 DA ce mois"); master / detail on desktop (list: student, "3A · Oran", amount, date; receipt large on the right with `ImageViewer` zoom); keyboard `J` / `K` / `A` / `R` (R focuses the reason); reject reason chips ("Montant incorrect", "Reçu illisible", "Reçu déjà utilisé", "Autre…"); same approve-once / reject-with-reason / emails as today.
+- **P2 – Historique**: `DataTable` (date, student, faculty, level, amount, method Reçu / Code / En ligne later, status Approuvé / Refusé, reviewed by, reviewed at); filters faculty, level (global levels), status, date range, reviewer; search by student name or email; row → detail sheet (receipt image or "Image supprimée le …", rejection reason, subscription created and its dates).
+- **P3 – Revenue strip**: this month vs last month (Africa/Algiers), per faculty (horizontal bars, faculty colors), per level when one faculty is selected, receipt counts; amounts = `PaymentProof.amountDzd` (never the current price); `RECEIPT` only today, `PAYMENT` joins later; codes have no amount.
+- **P4 (optional)**: price per code batch (migration) to count code revenue.
+- **P5 (optional)**: "Approuver pour une autre faculté…" (same level, open there) for a receipt sent to the wrong faculty.
+- Faculty scope kept: page stays global; faculty chips with pending counts (`countPendingProofsByFaculty`, `?faculty=<slug>`) on both tabs; "3A · Oran" labels (`levelShort`); hidden faculty's old receipts tagged "Masquée"; faculty home receipts card still links to `/admin/payments?faculty=<slug>`.
+- Corrections: no "unapprove" (receipt stays approved, subscription shortened from the user page in Part 11); a wrongly rejected student just sends a new receipt.
+- Acceptance: queue works as before with keyboard and master / detail; any reviewed receipt found by name or email; monthly amounts match the sum of approved receipts in Algiers time (script check); lint, tests, build pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- Architecture: `src/server/payment-proofs.ts` gains `listProofHistory` (paginated; filters incl. `facultyId`, `studyYearId`), `getProofDetail`, `getRevenueSummary(month, facultyId?)`; queue functions stay. UI in `src/components/admin/payments/` (`ProofQueue`, `ProofHistoryTable`, `ProofDetailSheet`, `RevenueStrip`); `ProofReviewCard` split into list item + detail. Pure: reject reason presets and Algiers month ranges in `src/lib/admin/payments.ts`.
+- Reuse the kit (`AdminPage`, `DataTable`, `TableToolbar`, `use-table-params`, `Pagination`, `UrlTabs`, `StatusBadge`), the review-queue pattern of Part 7 (`ReviewQueue`, pure `reviewKeyAction`), `ImageViewer` from the player, `formatDateTime` / `RelativeTime`.
+- Student link in the history points to Part 11 (users), not built yet: plain text until then (same as "Activé par" in Part 9).
+- Receipt images are purged 90 days after review (`imagePurgedAt`); presigned URLs last 5 min.
+- Without P4 there is no migration (P5 needs none either).
 
 ## History
 

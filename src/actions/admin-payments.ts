@@ -3,60 +3,46 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 
-import type { FormState } from "@/actions/auth";
-import { fieldErrorsOf } from "@/lib/auth/validation";
+import { adminAction } from "@/actions/admin/action";
+import { AdminError } from "@/lib/admin/action-result";
 import { rejectReceiptSchema, rejectionMessage } from "@/lib/subscriptions/receipts";
-import { requireRole } from "@/server/auth";
-import { approvePaymentProof, getProofImageUrl, rejectPaymentProof } from "@/server/payment-proofs";
+import { requirePermission } from "@/server/auth";
+import { approvePaymentProof, getProofDetail, getProofImageUrl, rejectPaymentProof } from "@/server/payment-proofs";
+
+// Receipts are money: admins only (sub admins are sent to their workspace by the permission check)
 
 const proofIdSchema = z.string().trim().min(1).max(40);
 
-/** Receipts are money: admins only (sub admins can't review them). */
-export async function approveProofAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const admin = await requireRole("ADMIN");
-  const id = proofIdSchema.safeParse(formData.get("proofId"));
-  if (!id.success) return { error: "Reçu introuvable." };
-  try {
-    const approved = await approvePaymentProof(id.data, admin.id);
-    if (!approved) return { error: "Ce reçu a déjà été traité." };
-    refresh();
-    return { message: "Reçu approuvé : l'année est activée." };
-  } catch (error) {
-    console.error("[admin-payments] approve failed", error);
-    return { error: "L'approbation a échoué. Réessaie." };
-  }
-}
+const ALREADY_HANDLED = "Ce reçu a déjà été traité.";
 
-export async function rejectProofAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const admin = await requireRole("ADMIN");
-  const parsed = rejectReceiptSchema.safeParse({
-    proofId: formData.get("proofId"),
-    reason: formData.get("reason"),
-    details: formData.get("details") ?? "",
-  });
-  if (!parsed.success) return { fieldErrors: fieldErrorsOf(parsed.error) };
-  if (parsed.data.reason === "Autre" && !parsed.data.details) {
-    return { fieldErrors: { details: ["Précise le motif."] } };
-  }
-  try {
-    const rejected = await rejectPaymentProof(
-      parsed.data.proofId,
-      admin.id,
-      rejectionMessage(parsed.data.reason, parsed.data.details),
-    );
-    if (!rejected) return { error: "Ce reçu a déjà été traité." };
-    refresh();
-    return { message: "Reçu refusé. L'étudiant a été prévenu." };
-  } catch (error) {
-    console.error("[admin-payments] reject failed", error);
-    return { error: "Le refus a échoué. Réessaie." };
-  }
-}
+export const approveProofAction = adminAction("payments.review", z.object({ proofId: proofIdSchema }), async ({ proofId }, admin) => {
+  if (!(await approvePaymentProof(proofId, admin.id))) throw new AdminError(ALREADY_HANDLED);
+  refresh();
+  return null;
+});
+
+const rejectSchema = rejectReceiptSchema.refine((v) => v.reason !== "Autre" || v.details !== "", {
+  path: ["details"],
+  error: "Précise le motif.",
+});
+
+export const rejectProofAction = adminAction("payments.review", rejectSchema, async ({ proofId, reason, details }, admin) => {
+  if (!(await rejectPaymentProof(proofId, admin.id, rejectionMessage(reason, details)))) throw new AdminError(ALREADY_HANDLED);
+  refresh();
+  return null;
+});
 
 /** Short-lived (5 min) URL of a receipt image, generated only after the admin check. */
 export async function proofImageUrlAction(proofId: string): Promise<string | null> {
-  await requireRole("ADMIN");
+  await requirePermission("payments.review");
   const id = proofIdSchema.safeParse(proofId);
   if (!id.success) return null;
   return getProofImageUrl(id.data);
 }
+
+/** The history's detail sheet (image link included). */
+export const proofDetailAction = adminAction("payments.review", z.object({ proofId: proofIdSchema }), async ({ proofId }) => {
+  const detail = await getProofDetail(proofId);
+  if (!detail) throw new AdminError("Reçu introuvable.");
+  return detail;
+});

@@ -64,6 +64,8 @@ export interface PendingProof {
   studentName: string | null;
   studentEmail: string | null;
   yearName: string;
+  /** The faculty was hidden after the upload ("Masquée"). */
+  facultyHidden: boolean;
   amountDzd: number;
   currentPriceDzd: number;
   reference: string | null;
