@@ -73,6 +73,11 @@ export async function listExamsAdmin(facultyId: string, state: ExamTableState): 
   return queryExams(await loadFacultyExamRows(facultyId), state);
 }
 
+/** Every exam of this faculty with its counts (import page picker). */
+export async function listFacultyExams(facultyId: string): Promise<AdminExamRow[]> {
+  return loadFacultyExamRows(facultyId);
+}
+
 /** One exam of this faculty (null when unknown or in another faculty). */
 export async function getExamRow(facultyId: string, id: string): Promise<AdminExamRow | null> {
   const [row] = await loadExamRows(Prisma.sql`WHERE e.id = ${id} AND fy.faculty_id = ${facultyId}`);

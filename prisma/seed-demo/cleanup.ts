@@ -65,6 +65,7 @@ export async function cleanupDemoData(prisma: PrismaClient, demoModules: ModuleK
     prisma.payment.deleteMany({ where: { checkoutId: { startsWith: SEED_CHECKOUT_PREFIX } } }),
     prisma.user.deleteMany({ where: { id: users } }),
     prisma.question.deleteMany({ where: { id: questions } }),
+    prisma.questionImport.deleteMany({ where: { exam: { moduleId: modules } } }),
     prisma.clinicalCase.deleteMany({ where: { exam: { moduleId: modules } } }),
     prisma.exam.deleteMany({ where: { moduleId: modules } }),
     prisma.course.deleteMany({ where: { moduleId: modules } }),

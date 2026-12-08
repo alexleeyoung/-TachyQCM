@@ -1,18 +1,39 @@
-# Current Feature
+# Current Feature: Admin Part 8 – Bulk import (CSV / Excel)
 
-<!-- Feature name and a short description -->
+Import a whole exam of a faculty from a spreadsheet at `/admin/[faculty]/import`, validated row by row before anything is saved (spec: @context/features/admin-8-spec.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Sidebar "Import" (faculty's Contenu section) → `/admin/[faculty]/import`, 3 steps: ① Examen (pick or create inline with the Part 4 form, this faculty only, shows its current question count; import appends) → ② Fichier (template download, drop file, max 500 rows / 2 MB) → ③ Vérification → Importé ✓
+- File format: one row per question, French headers case-insensitive in any order: `type`, `cours`, `cas`, `enonce_cas`, `enonce`, `A`…`E`, `reponses`, `reponse_modele`, `explication`; no faculty / source / city column (faculty from the URL, kind from the exam)
+- Courses matched accent/case-insensitively inside the exam's module only; unknown course → error with "Créer le cours" in the preview
+- Validation = the Part 5 Zod question schema + duplicate statements inside the file, near-duplicates in the module (`pg_trgm`, warning), consistent case numbering, max 5 options; "mentionne une image" warnings ("ci-dessous", "ECG", "radiographie"…); parsing and validation pure, run on the server
+- Preview table: every row as it will be saved, errors red per cell, warnings orange, summary "58 valides · 2 erreurs · 3 avertissements"; inline fix or exclude rows; nothing saved while errors remain
+- Commit in one transaction: cases, questions, options appended after the exam's last block; "Importer N questions en brouillon" or "et publier" (admins: sets `Exam.publishedAt` when null in the same transaction, then `contentChanged(facultyId)`)
+- Audit: one `CREATE import` row (file name, counts, created ids) plus the usual question rows, with `facultyId`
+- "Annuler l'import" for 24 h: soft-deletes everything the import created, refused if answered by a student
+- History table: date, exam, file, rows, author, status (this faculty's imports)
+- `previewImport` / `commitImport` / `undoImport` / `listImports` in `src/server/admin/import.ts` take `facultyId` and use `assertExamIn`
+- Template route `/api/admin/import-template?format=xlsx|csv` stays global, admin only (xlsx with example sheet + "Lisez-moi")
+- Acceptance: template round-trips (5 rows → 5 identical questions), file with errors saves nothing, cases rebuilt in order, undo removes exactly the imported questions; lint, tests, build pass; `script/check-admin-import.ts` passes on the dev branch
 
 ## Notes
 
-<!-- any extra notes-->
+- **Owner decision (2026-12-08): I1, I2, I3, I6 built; I4, I5 not built.** Spec table:
+  - I1 CSV + Excel import with preview and inline fixes — large, recommended
+  - I2 `exceljs` + `papaparse` (new dependencies; SheetJS npm build outdated) — recommended
+  - I3 `imports` table (id, exam_id, file name, counts, created ids, author, undone at) — migration, recommended (else audit log only)
+  - I4 Import from Word `.docx` — later
+  - I5 Open the import to sub admins (drafts, assigned faculties) — decide with sub admin specs
+  - I6 Export an exam to the template (same mapping backwards, used for the round-trip test) — recommended
+- Pure code in `src/lib/admin/import/` (`mapHeaders`, `parseRows`, `validateRows`, `groupCases`) with Vitest fixtures in `tests/fixtures/import/`
+- Parsing in a Server Action receiving the file (≤ 2 MB); images are added afterwards in the editor
+- Roadmap rules: @context/features/admin-roadmap.md
+- Migrations on the dev branch via `migrate deploy` with hand-written SQL (as parts 5–7); Neon timeouts: retry at most 2 times
 
 ## History
 

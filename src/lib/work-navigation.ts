@@ -54,7 +54,7 @@ function adminFacultyNav(slug: string): WorkNavSection[] {
         { label: "Structure", href: path("/structure"), icon: FolderTree, permission: "structure.manage", ready: true },
         { label: "Examens", href: path("/exams"), icon: FileStack, permission: "structure.manage", ready: true },
         { label: "Questions", href: path("/questions"), icon: ClipboardList, permission: "question.editAny", ready: true },
-        { label: "Import", href: path("/import"), icon: Upload, permission: "question.import", ready: false },
+        { label: "Import", href: path("/import"), icon: Upload, permission: "question.import", ready: true },
       ],
     },
     {

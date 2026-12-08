@@ -33,6 +33,8 @@ interface ExamFormSheetProps {
   target: ExamSheetTarget;
   options: ExamFormOptions;
   onClose: () => void;
+  /** After a create: called with the new exam instead of opening its page (import, step ①). */
+  onCreated?: (id: string) => void;
 }
 
 interface FormValues {
@@ -75,7 +77,7 @@ function moduleLocked(target: ExamSheetTarget): boolean {
   return e.published + e.drafts + e.deleted + e.cases > 0;
 }
 
-export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) {
+export function ExamFormSheet({ target, options, onClose, onCreated }: ExamFormSheetProps) {
   const router = useRouter();
   const editing = target.mode === "edit" ? target.exam : null;
   const [initial] = useState(() => initialValues(target, options));
@@ -133,6 +135,11 @@ export function ExamFormSheet({ target, options, onClose }: ExamFormSheetProps) 
       if (!result.data.ok) {
         setDuplicate({ key: keyString, id: result.data.existingId });
         return void toast.error("Cet examen existe déjà.");
+      }
+      if (!editing && onCreated) {
+        toast.success("Examen créé.");
+        close();
+        return onCreated(result.data.id);
       }
       toast.success(editing ? "Examen enregistré." : "Examen créé. Tu peux y ajouter ses questions.");
       close();

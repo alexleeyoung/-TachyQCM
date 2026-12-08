@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { EllipsisVertical, Eye, GraduationCap, Pencil, Send, Trash2 } from "lucide-react";
+import { Download, EllipsisVertical, Eye, GraduationCap, Pencil, Send, Trash2, Upload } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { examAdminLabel, studentCatalogHref } from "@/lib/admin/exams";
+import { examExportHref } from "@/lib/admin/import/links";
 import { plural } from "@/lib/format";
 import type { AdminExamRow, ExamFormOptions } from "@/types/admin-exams";
 
@@ -88,6 +89,26 @@ export function ExamActions({ exam, options, sessionsCount }: ExamActionsProps) 
             <DropdownMenuItem disabled>
               <GraduationCap /> Catalogue étudiant : aucune question publiée
             </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href={adminPath(`/import?exam=${encodeURIComponent(exam.id)}`)}>
+              <Upload /> Importer un fichier
+            </Link>
+          </DropdownMenuItem>
+          {exam.published + exam.drafts > 0 && (
+            <>
+              <DropdownMenuItem asChild>
+                <a href={examExportHref(faculty, exam.id, "xlsx")} download>
+                  <Download /> Exporter (.xlsx)
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href={examExportHref(faculty, exam.id, "csv")} download>
+                  <Download /> Exporter (.csv)
+                </a>
+              </DropdownMenuItem>
+            </>
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" disabled={deleteBlocked} onSelect={() => setDeleting(true)}>

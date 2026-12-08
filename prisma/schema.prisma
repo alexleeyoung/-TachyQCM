@@ -158,6 +158,8 @@ model User {
   auditLogs           AuditLog[]
   paymentProofs       PaymentProof[]
   proofsReviewed      PaymentProof[]       @relation("ProofReviewedBy")
+  importsCreated      QuestionImport[]     @relation("ImportCreatedBy")
+  importsUndone       QuestionImport[]     @relation("ImportUndoneBy")
 
   @@index([lastFacultyId])
   @@map("users")
@@ -468,6 +470,7 @@ model Exam {
   clinicalCases ClinicalCase[]
   questions     Question[]
   sessionExams  SessionExam[]
+  imports       QuestionImport[]
 
   @@unique([moduleId, kind, examYear, period])
   @@index([moduleId, examYear])
@@ -725,4 +728,32 @@ model AuditLog {
   @@index([actorId, createdAt])
   @@index([facultyId, createdAt])
   @@map("audit_logs")
+}
+
+// A spreadsheet imported into an exam (admin part 8): history and "Annuler l'import" (24 h).
+// The faculty follows from the exam.
+model QuestionImport {
+  id             String    @id @default(cuid())
+  examId         String    @map("exam_id")
+  fileName       String    @map("file_name")
+  questionsCount Int       @map("questions_count") // one row of the file = one question
+  casesCount     Int       @map("cases_count")
+  skippedCount   Int       @default(0) @map("skipped_count") // rows excluded in the preview
+  published      Boolean   @default(false) // "Importer et publier"
+  questionIds    String[]  @map("question_ids")
+  caseIds        String[]  @map("case_ids")
+  createdById    String?   @map("created_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  undoneAt       DateTime? @map("undone_at")
+  undoneById     String?   @map("undone_by_id")
+
+  exam      Exam  @relation(fields: [examId], references: [id], onDelete: Restrict)
+  createdBy User? @relation("ImportCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  undoneBy  User? @relation("ImportUndoneBy", fields: [undoneById], references: [id], onDelete: SetNull)
+
+  @@index([examId])
+  @@index([createdAt])
+  @@index([createdById])
+  @@index([undoneById])
+  @@map("imports")
 }
