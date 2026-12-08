@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { Suspense } from "react";
 
 import { FacultyIdentityCard } from "@/components/admin/faculties/FacultyIdentityCard";
+import { EntityHistory } from "@/components/admin/audit/EntityHistory";
 import { FacultyInterestsCard } from "@/components/admin/faculties/FacultyInterestsCard";
 import { FacultyStaffCard } from "@/components/admin/faculties/FacultyStaffCard";
 import { AdminPage } from "@/components/admin/kit/AdminPage";
@@ -65,6 +66,7 @@ async function FacultyContent({ params, searchParams }: { params: Promise<{ id: 
           now={now}
         />
         <FacultyStaffCard facultyId={faculty.id} facultyName={faculty.name} staff={staff} />
+        <EntityHistory types={["faculty"]} entityId={faculty.id} />
       </div>
     </AdminPage>
   );

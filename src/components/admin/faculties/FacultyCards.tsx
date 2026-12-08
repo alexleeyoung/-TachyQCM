@@ -174,7 +174,7 @@ export function GlobalAdminLinks({ pendingReceipts }: { pendingReceipts: number 
     { icon: CreditCard, label: "Paiements", description: "Reçus de toutes les facultés", href: `${ADMIN_ROOT}/payments`, badge: pendingReceipts },
     { icon: Layers, label: "Niveaux", description: "1A … 6A, Résidanat", href: `${ADMIN_ROOT}/faculties?tab=levels` },
     { icon: Users, label: "Utilisateurs", description: "Comptes, abonnements et rôles", href: `${ADMIN_ROOT}/users` },
-    { icon: ScrollText, label: "Journal d'audit", description: "Qui a changé quoi" },
+    { icon: ScrollText, label: "Journal d'audit", description: "Qui a changé quoi", href: `${ADMIN_ROOT}/audit` },
   ];
   return (
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

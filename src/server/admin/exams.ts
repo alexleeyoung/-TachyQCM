@@ -198,7 +198,7 @@ export async function createExam(actorId: string, facultyId: string, values: Exa
     return await prisma.$transaction(async (tx): Promise<SaveExamResult> => {
       await assertModuleIn(tx, facultyId, values.moduleId);
       const created = await tx.exam.create({ data: values, select: { id: true } });
-      await writeAudit(tx, { actorId, action: "CREATE", entityType: "exam", entityId: created.id, after: values });
+      await writeAudit(tx, { actorId, action: "CREATE", entityType: "exam", entityId: created.id, facultyId, after: values });
       return { ok: true, id: created.id };
     }, TX);
   } catch (error) {
@@ -233,7 +233,7 @@ export async function updateExam(
       }
       const claimed = await tx.exam.updateMany({ where: { id, ...expected }, data: values });
       if (claimed.count !== 1) throw new AdminError(CHANGED_MEANWHILE);
-      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "exam", entityId: id, before, after: values });
+      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "exam", entityId: id, facultyId, before, after: values });
       return { ok: true, id };
     }, TX);
   } catch (error) {
@@ -263,7 +263,7 @@ export async function deleteExam(actorId: string, facultyId: string, id: string)
     const sessions = await tx.sessionExam.count({ where: { examId: id } });
     if (questions > 0 || cases > 0 || sessions > 0) return { ok: false, questions, cases, sessions };
     await tx.exam.delete({ where: { id }, select: { id: true } });
-    await writeAudit(tx, { actorId, action: "DELETE", entityType: "exam", entityId: id, before: exam });
+    await writeAudit(tx, { actorId, action: "DELETE", entityType: "exam", entityId: id, facultyId, before: exam });
     return { ok: true };
   }, TX);
 }

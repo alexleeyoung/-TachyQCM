@@ -727,6 +727,8 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([actorId, createdAt])
   @@index([facultyId, createdAt])
+  // The unfiltered log, newest first with a keyset cursor (admin part 13)
+  @@index([createdAt, id])
   @@map("audit_logs")
 }
 

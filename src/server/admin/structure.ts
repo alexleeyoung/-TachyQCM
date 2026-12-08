@@ -19,6 +19,8 @@ export async function applyMoves(
   direction: MoveDirection,
   entityType: string,
   actorId: string,
+  /** The faculty the rows belong to (null for global levels; a faculty row is its own). */
+  facultyId: string | null,
   update: (id: string, sortOrder: number) => Promise<unknown>,
 ): Promise<void> {
   if (!list.some((row) => row.id === id)) throw new AdminError("Élément introuvable.");
@@ -30,6 +32,7 @@ export async function applyMoves(
       action: "UPDATE",
       entityType,
       entityId: change.id,
+      facultyId: entityType === "faculty" ? change.id : facultyId,
       before: { sortOrder: before.get(change.id)! },
       after: { sortOrder: change.sortOrder },
     });

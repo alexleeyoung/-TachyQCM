@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { BatchActions } from "@/components/admin/codes/BatchActions";
+import { EntityHistory } from "@/components/admin/audit/EntityHistory";
 import { BatchCodesTable } from "@/components/admin/codes/BatchCodesTable";
 import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
-import { NO_LABEL_NAME, algiersDay, codesPath, defaultDeadlineDay, labelFromSegment, lastDayText, maxDeadlineDay } from "@/lib/admin/codes";
+import { NO_LABEL_NAME, NO_LABEL_SEGMENT, algiersDay, codesPath, defaultDeadlineDay, labelFromSegment, lastDayText, maxDeadlineDay } from "@/lib/admin/codes";
 import { adminFacultyPath } from "@/lib/faculty/paths";
 import { formatShortDate, plural } from "@/lib/format";
 import { getBatch } from "@/server/admin/codes";
@@ -68,6 +69,7 @@ async function BatchFrame({ params }: { params: BatchParams }) {
       }
     >
       <BatchCodesTable codes={batch.codes} counts={counts} showYear={batch.yearLabels.length > 1} now={now.getTime()} />
+      <EntityHistory types={["approval_code_batch"]} entityId={batch.label ?? NO_LABEL_SEGMENT} facultyId={faculty.id} />
     </AdminPage>
   );
 }

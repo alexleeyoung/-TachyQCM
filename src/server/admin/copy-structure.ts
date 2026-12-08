@@ -133,7 +133,8 @@ export async function copyStructure(
         action: "UPDATE",
         entityType: "faculty_year",
         entityId: target.id,
-        after: { copiedFrom: source.id, ...counts },
+        facultyId: targetFacultyId,
+        after: { copiedFrom: source.id, sourceFacultyId, ...counts },
       });
       return counts;
     }, TX);

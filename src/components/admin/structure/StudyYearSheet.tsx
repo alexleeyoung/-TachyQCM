@@ -1,6 +1,7 @@
 "use client";
 
-import { TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import { History, TriangleAlert } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -11,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { entityLogHref } from "@/lib/admin/audit";
 import { fieldErrorsOf, type FieldErrors } from "@/lib/auth/validation";
 import { promoDayOf } from "@/lib/faculty/price";
 import { facultyYearFieldsSchema } from "@/lib/validations/admin/structure";
@@ -167,6 +169,12 @@ export function StudyYearSheet({ target, onClose }: { target: YearSheetTarget; o
         </div>
         <Switch id="year-active" checked={values.isActive} onCheckedChange={(isActive) => set("isActive", isActive)} />
       </Field>
+
+      {editing && (
+        <Link href={entityLogHref(["faculty_year"], editing.id)} className="inline-flex items-center gap-1.5 justify-self-start text-sm text-primary hover:underline">
+          <History className="size-4" aria-hidden="true" /> Voir l&apos;historique de cette année
+        </Link>
+      )}
     </FormSheet>
   );
 }

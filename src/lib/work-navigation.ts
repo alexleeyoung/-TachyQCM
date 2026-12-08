@@ -83,7 +83,7 @@ export const ADMIN_GLOBAL_NAV: WorkNavSection = {
     { label: "Niveaux", href: `${ADMIN_ROOT}/faculties?tab=levels`, icon: Layers, permission: "faculties.manage", ready: true },
     { label: "Paiements", href: `${ADMIN_ROOT}/payments`, icon: CreditCard, permission: "payments.review", ready: true, badge: "receipts" },
     { label: "Utilisateurs", href: `${ADMIN_ROOT}/users`, icon: Users, permission: "users.manage", ready: true },
-    { label: "Journal d'audit", href: `${ADMIN_ROOT}/audit`, icon: ScrollText, permission: "audit.view", ready: false },
+    { label: "Journal d'audit", href: `${ADMIN_ROOT}/audit`, icon: ScrollText, permission: "audit.view", ready: true },
   ],
 };
 

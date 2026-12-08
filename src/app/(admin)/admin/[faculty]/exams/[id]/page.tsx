@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Gift } from "lucide-react";
 import { Suspense } from "react";
 
+import { EntityHistory } from "@/components/admin/audit/EntityHistory";
 import { CourseCoverageCard } from "@/components/admin/exams/CourseCoverageCard";
 import { ExamActions } from "@/components/admin/exams/ExamActions";
 import { ExamOutline } from "@/components/admin/exams/ExamOutline";
@@ -85,7 +86,10 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
             caseBase: adminFacultyPath(faculty.slug, "/cases/"),
           }}
         />
-        <CourseCoverageCard moduleName={exam.moduleName} courses={outline.courses} />
+        <div className="grid gap-6">
+          <CourseCoverageCard moduleName={exam.moduleName} courses={outline.courses} />
+          <EntityHistory types={["exam"]} entityId={exam.id} />
+        </div>
       </div>
     </AdminPage>
   );

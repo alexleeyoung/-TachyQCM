@@ -1,18 +1,36 @@
-# Current Feature
+# Current Feature: Admin Part 13 – Audit log
 
-<!-- Feature name and a short description -->
+Read-only "Journal d'audit" in the "Toutes les facultés" section (`/admin/audit`): who changed what, when, and what it was before (spec: @context/features/admin-13-spec.md, rules: @context/features/admin-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+Owner decision (2026-12-08): the recommended items A1, A2, A3, A4, A6 (with the backfill of older rows); A5 and A7 not built.
+
+- **A1 – Log `/admin/audit`**: `DataTable`, newest first, cursor pagination; time, actor (avatar + name, "Système" for cron, "Utilisateur supprimé"), action badge (Création / Modification / Suppression / Publication), entity type, French summary sentence; filters faculty, actor, action, entity type, date range, entity id; day separators ("Aujourd'hui", "Hier", "Mardi 1 décembre").
+- **A2 – Diff sheet**: changed fields only by default, "Afficher tout", before / after side by side (removed red, added green), link to the entity when it still exists.
+- A3 – `EntityHistory` card (last 10 + "Tout voir" → log filtered on the entity) on the question editor, exam page, user page, code batch page, faculty page and faculty year sheet.
+- A4 – Word-level diff for long texts (`diff` package or a small LCS).
+- A5 (optional) – CSV export of a filtered log.
+- **A6 – `audit_logs.faculty_id`**: already built in admin part 5 (migration `20261207140000_audit_faculty`, `writeAudit` takes `facultyId`); left to do: best-effort backfill of older rows (faculty, faculty_year, module, course, exam, question) if wanted.
+- A7 (optional) – "Dernières modifications" card on each faculty home, and "ce que j'ai fait cette semaine" for sub admins.
+
+Acceptance:
+
+- Every action of parts 2–12 appears with a readable summary (incl. faculty, faculty_year, study_year, structure copies, staff assignments, transfers, imports, code batches, reports, grants).
+- The diff shows exactly the changed fields.
+- Paging stays fast with 100 000 rows (script inserts rows in a rolled-back transaction and times the query; `EXPLAIN` to decide on a `created_at` index).
+- Lint, tests, build pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- Services `src/server/admin/audit.ts` (`listAuditLogs(cursor, filters)`, `getAuditEntry`, `getEntityHistory(type, id)`) on the existing indexes `(entity_type, entity_id)`, `(actor_id, created_at)`, `(faculty_id, created_at)`.
+- Pure `summarizeAudit(entry)` and `diffObjects(before, after)` in `src/lib/admin/audit.ts`, with tests.
+- Admin only (`View audit logs` is ✅ admin, ❌ sub admin); sidebar "Journal d'audit" and the `/admin` card are "Bientôt" today.
+- No personal data beyond what is already stored.
 
 ## History
 

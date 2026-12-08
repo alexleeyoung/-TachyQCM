@@ -7,8 +7,8 @@ import { useCallback, useTransition } from "react";
 export type ParamUpdates = Record<string, string | null>;
 
 /**
- * Reads and writes the admin table state in the URL. Any change except the page
- * itself goes back to page 1. The server page re-renders with the new state.
+ * Reads and writes the admin table state in the URL. Any change except the page (or
+ * cursor) itself goes back to page 1. The server page re-renders with the new state.
  */
 export function useTableParams() {
   const router = useRouter();
@@ -23,7 +23,9 @@ export function useTableParams() {
         if (value === null || value === "") params.delete(key);
         else params.set(key, value);
       }
+      // Any other change starts over at the first page (offset or cursor pagination)
       if (!("page" in updates)) params.delete("page");
+      if (!("cursor" in updates)) params.delete("cursor");
       const search = params.toString();
       return search ? `${pathname}?${search}` : pathname;
     },

@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { Suspense } from "react";
 
 import { ActiveSessionCard } from "@/components/admin/users/ActiveSessionCard";
+import { EntityHistory } from "@/components/admin/audit/EntityHistory";
 import { StaffFacultiesCard } from "@/components/admin/users/StaffFacultiesCard";
 import { SubscriptionTimeline } from "@/components/admin/users/SubscriptionTimeline";
 import { UserActivityCard } from "@/components/admin/users/UserActivityCard";
@@ -62,6 +63,7 @@ async function UserContent({ params }: { params: Promise<{ id: string }> }) {
         <div className="grid gap-6">
           <UserActivityCard activity={user.activity} />
           <UserPaymentsCard proofs={user.proofs} codes={user.codes} payments={user.payments} />
+          <EntityHistory types={["user"]} entityId={user.id} />
         </div>
       </div>
     </div>

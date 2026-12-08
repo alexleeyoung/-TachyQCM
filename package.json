@@ -31,7 +31,8 @@
     "session:check": "tsx --conditions=react-server script/check-session.ts",
     "db:reset:demo": "prisma migrate reset --force && npm run seed:demo",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "admin-audit:check": "tsx --conditions=react-server script/check-admin-audit.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",

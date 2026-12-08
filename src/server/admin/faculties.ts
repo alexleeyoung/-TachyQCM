@@ -229,7 +229,7 @@ export async function createFaculty(actorId: string, values: FacultyFields): Pro
       const last = await tx.faculty.aggregate({ _max: { sortOrder: true } });
       const data = { ...values, isActive: false, sortOrder: (last._max.sortOrder ?? -1) + 1 };
       const created = await tx.faculty.create({ data, select: { id: true, slug: true } });
-      await writeAudit(tx, { actorId, action: "CREATE", entityType: "faculty", entityId: created.id, after: data });
+      await writeAudit(tx, { actorId, action: "CREATE", entityType: "faculty", entityId: created.id, facultyId: created.id, after: data });
       return created;
     }, TX)
     .catch(rethrowFacultyErrors);
@@ -269,7 +269,7 @@ export async function updateFaculty(actorId: string, id: string, values: Faculty
       }
       await assertFacultyFree(tx, values, id);
       await tx.faculty.update({ where: { id }, data: values, select: { id: true } });
-      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: id, before, after: values });
+      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: id, facultyId: id, before, after: values });
       return { slug: values.slug };
     }, TX)
     .catch(rethrowFacultyErrors);
@@ -282,7 +282,7 @@ export async function setFacultyActive(actorId: string, id: string, isActive: bo
     if (!before) throw new AdminError("Faculté introuvable.");
     if (before.isActive === isActive) return;
     await tx.faculty.update({ where: { id }, data: { isActive }, select: { id: true } });
-    await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: id, before, after: { isActive } });
+    await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: id, facultyId: id, before, after: { isActive } });
   }, TX);
 }
 
@@ -290,7 +290,7 @@ export async function setFacultyActive(actorId: string, id: string, isActive: bo
 export async function moveFaculty(actorId: string, id: string, direction: MoveDirection): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const list = await tx.faculty.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, sortOrder: true } });
-    await applyMoves(tx, list, id, direction, "faculty", actorId, (rowId, sortOrder) =>
+    await applyMoves(tx, list, id, direction, "faculty", actorId, null, (rowId, sortOrder) =>
       tx.faculty.update({ where: { id: rowId }, data: { sortOrder }, select: { id: true } }),
     );
   }, TX);
@@ -313,7 +313,7 @@ export async function deleteFaculty(actorId: string, id: string): Promise<Delete
       if (!canDeleteFaculty(usage)) return { ok: false, ...usage };
       const years = await tx.facultyYear.deleteMany({ where: { facultyId: id } });
       await tx.faculty.delete({ where: { id }, select: { id: true } });
-      await writeAudit(tx, { actorId, action: "DELETE", entityType: "faculty", entityId: id, before: { ...before, years: years.count } });
+      await writeAudit(tx, { actorId, action: "DELETE", entityType: "faculty", entityId: id, facultyId: id, before: { ...before, years: years.count } });
       emblemKey = before.emblemKey;
       return { ok: true };
     }, TX);
@@ -352,7 +352,7 @@ export async function setFacultyEmblem(actorId: string, id: string, bytes: Uint8
       const before = await tx.faculty.findUnique({ where: { id }, select: { emblemKey: true } });
       if (!before) throw new AdminError("Faculté introuvable.");
       await tx.faculty.update({ where: { id }, data: { emblemKey: key }, select: { id: true } });
-      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: id, before, after: { emblemKey: key } });
+      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: id, facultyId: id, before, after: { emblemKey: key } });
       return before.emblemKey;
     }, TX);
   } catch (error) {
@@ -370,7 +370,7 @@ export async function removeFacultyEmblem(actorId: string, id: string): Promise<
     if (!before) throw new AdminError("Faculté introuvable.");
     if (!before.emblemKey) return null;
     await tx.faculty.update({ where: { id }, data: { emblemKey: null }, select: { id: true } });
-    await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: id, before, after: { emblemKey: null } });
+    await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: id, facultyId: id, before, after: { emblemKey: null } });
     return before.emblemKey;
   }, TX);
   if (previous && isPublicStorageConfigured()) {
@@ -406,7 +406,7 @@ export async function assignStaff(actorId: string, facultyId: string, email: str
     if (!user || user.role !== "SUB_ADMIN") throw new AdminError("Cet utilisateur n'est pas sous-admin");
     const created = await tx.staffFaculty.createMany({ data: [{ userId: user.id, facultyId }], skipDuplicates: true });
     if (created.count === 0) throw new AdminError("Ce sous-admin fait déjà partie de l'équipe.");
-    await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: facultyId, after: { staffAdded: user.id } });
+    await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: facultyId, facultyId, after: { staffAdded: user.id } });
     return { userId: user.id };
   }, TX);
 }
@@ -416,7 +416,7 @@ export async function unassignStaff(actorId: string, facultyId: string, userId: 
   await prisma.$transaction(async (tx) => {
     const removed = await tx.staffFaculty.deleteMany({ where: { userId, facultyId } });
     if (removed.count === 0) throw new AdminError("Ce sous-admin ne fait plus partie de l'équipe. Recharge la page.");
-    await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: facultyId, before: { staffRemoved: userId } });
+    await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: facultyId, facultyId, before: { staffRemoved: userId } });
   }, TX);
 }
 
@@ -526,7 +526,7 @@ export async function notifyFacultyInterests(actorId: string, facultyId: string,
 
   if (sent > 0) {
     await prisma.$transaction((tx) =>
-      writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: facultyId, after: { interestsNotified: sent } }),
+      writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: facultyId, facultyId, after: { interestsNotified: sent } }),
     );
   }
   const remaining = await prisma.facultyInterest.count({ where: { facultyId, notifiedAt: null } });
@@ -608,7 +608,7 @@ export async function openFacultyYear(
     return await prisma.$transaction(async (tx) => {
       const data = { facultyId, studyYearId, ...values };
       const created = await tx.facultyYear.create({ data, select: { id: true } });
-      await writeAudit(tx, { actorId, action: "CREATE", entityType: "faculty_year", entityId: created.id, after: data });
+      await writeAudit(tx, { actorId, action: "CREATE", entityType: "faculty_year", entityId: created.id, facultyId, after: data });
       return created;
     }, TX);
   } catch (error) {
@@ -642,7 +642,7 @@ export async function updateFacultyYear(
       const before = await findFacultyYear(tx, facultyId, id);
       const claimed = await tx.facultyYear.updateMany({ where: { id, facultyId, ...expected }, data: values });
       if (claimed.count !== 1) throw new AdminError(CHANGED_MEANWHILE);
-      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty_year", entityId: id, before, after: values });
+      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty_year", entityId: id, facultyId, before, after: values });
     }, TX);
   } catch (error) {
     rethrowPromoCheck(error);
@@ -660,6 +660,7 @@ export async function setFacultyYearActive(actorId: string, facultyId: string, i
       action: "UPDATE",
       entityType: "faculty_year",
       entityId: id,
+      facultyId,
       before: { isActive: before.isActive },
       after: { isActive },
     });
@@ -697,7 +698,7 @@ export async function deleteFacultyYear(actorId: string, facultyId: string, id: 
       };
       if (Object.values(usage).some((count) => count > 0)) return { ok: false, ...usage };
       await tx.facultyYear.delete({ where: { id }, select: { id: true } });
-      await writeAudit(tx, { actorId, action: "DELETE", entityType: "faculty_year", entityId: id, before: { facultyId, ...before } });
+      await writeAudit(tx, { actorId, action: "DELETE", entityType: "faculty_year", entityId: id, facultyId, before: { facultyId, ...before } });
       return { ok: true };
     }, TX);
   } catch (error) {
@@ -736,7 +737,7 @@ export async function updateLevel(actorId: string, id: string, values: LevelFiel
 export async function moveStudyYear(actorId: string, id: string, direction: MoveDirection): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const list = await tx.studyYear.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, sortOrder: true } });
-    await applyMoves(tx, list, id, direction, "study_year", actorId, (rowId, sortOrder) =>
+    await applyMoves(tx, list, id, direction, "study_year", actorId, null, (rowId, sortOrder) =>
       tx.studyYear.update({ where: { id: rowId }, data: { sortOrder }, select: { id: true } }),
     );
   }, TX);

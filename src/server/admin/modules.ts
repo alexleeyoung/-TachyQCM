@@ -114,7 +114,7 @@ export async function createModule(actorId: string, facultyId: string, facultyYe
       assertNameFree(siblings, name, MODULE_TAKEN);
       const data = { facultyYearId, name, sortOrder: nextOrder(siblings) };
       const created = await tx.module.create({ data, select: { id: true } });
-      await writeAudit(tx, { actorId, action: "CREATE", entityType: "module", entityId: created.id, after: data });
+      await writeAudit(tx, { actorId, action: "CREATE", entityType: "module", entityId: created.id, facultyId, after: data });
       return created;
     })
     .catch(rethrowUnique(MODULE_TAKEN));
@@ -128,7 +128,7 @@ export async function renameModule(actorId: string, facultyId: string, id: strin
       assertNameFree(siblings, name, MODULE_TAKEN, id);
       const claimed = await tx.module.updateMany({ where: { id, name: expectedName }, data: { name } });
       if (claimed.count !== 1) throw new AdminError(CHANGED_MEANWHILE);
-      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "module", entityId: id, before: { name: expectedName }, after: { name } });
+      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "module", entityId: id, facultyId, before: { name: expectedName }, after: { name } });
     })
     .catch(rethrowUnique(MODULE_TAKEN));
 }
@@ -143,7 +143,7 @@ export async function deleteModule(actorId: string, facultyId: string, id: strin
     if (courses > 0 || exams > 0) return { ok: false, coursesCount: courses, examsCount: exams };
     await tx.module.delete({ where: { id }, select: { id: true } });
     const before = { name: mod.name, facultyYearId: mod.facultyYearId, sortOrder: mod.sortOrder };
-    await writeAudit(tx, { actorId, action: "DELETE", entityType: "module", entityId: id, before });
+    await writeAudit(tx, { actorId, action: "DELETE", entityType: "module", entityId: id, facultyId, before });
     return { ok: true };
   });
 }
@@ -152,7 +152,7 @@ export async function moveModule(actorId: string, facultyId: string, id: string,
   await prisma.$transaction(async (tx) => {
     const mod = await findModule(tx, facultyId, id);
     const list = await tx.module.findMany({ where: { facultyYearId: mod.facultyYearId }, orderBy: ORDER, select: { id: true, sortOrder: true } });
-    await applyMoves(tx, list, id, direction, "module", actorId, (rowId, sortOrder) =>
+    await applyMoves(tx, list, id, direction, "module", actorId, facultyId, (rowId, sortOrder) =>
       tx.module.update({ where: { id: rowId }, data: { sortOrder }, select: { id: true } }),
     );
   });
@@ -190,6 +190,7 @@ export async function createCourses(
           action: "CREATE" as const,
           entityType: "course",
           entityId: c.id,
+          facultyId,
           after: { moduleId, name: c.name, sortOrder: c.sortOrder },
         })),
       );
@@ -215,7 +216,7 @@ export async function renameCourse(actorId: string, facultyId: string, id: strin
       assertNameFree(siblings, name, COURSE_TAKEN, id);
       const claimed = await tx.course.updateMany({ where: { id, name: expectedName }, data: { name } });
       if (claimed.count !== 1) throw new AdminError(CHANGED_MEANWHILE);
-      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "course", entityId: id, before: { name: expectedName }, after: { name } });
+      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "course", entityId: id, facultyId, before: { name: expectedName }, after: { name } });
     })
     .catch(rethrowUnique(COURSE_TAKEN));
 }
@@ -247,7 +248,7 @@ export async function deleteCourse(actorId: string, facultyId: string, id: strin
     if (usage.questions > 0 || usage.sessions > 0 || usage.stats > 0) return { ok: false, ...usage };
     await tx.course.delete({ where: { id }, select: { id: true } });
     const before = { name: course.name, moduleId: course.moduleId, sortOrder: course.sortOrder };
-    await writeAudit(tx, { actorId, action: "DELETE", entityType: "course", entityId: id, before });
+    await writeAudit(tx, { actorId, action: "DELETE", entityType: "course", entityId: id, facultyId, before });
     return { ok: true };
   });
 }
@@ -256,7 +257,7 @@ export async function moveCourse(actorId: string, facultyId: string, id: string,
   await prisma.$transaction(async (tx) => {
     const course = await findCourse(tx, facultyId, id);
     const list = await tx.course.findMany({ where: { moduleId: course.moduleId }, orderBy: ORDER, select: { id: true, sortOrder: true } });
-    await applyMoves(tx, list, id, direction, "course", actorId, (rowId, sortOrder) =>
+    await applyMoves(tx, list, id, direction, "course", actorId, facultyId, (rowId, sortOrder) =>
       tx.course.update({ where: { id: rowId }, data: { sortOrder }, select: { id: true } }),
     );
   });
@@ -300,6 +301,7 @@ export async function mergeCourses(actorId: string, facultyId: string, sourceId:
         action: "UPDATE",
         entityType: "course",
         entityId: sourceId,
+        facultyId,
         before: { name: source.name, moduleId: source.moduleId, sortOrder: source.sortOrder },
         after: { mergedInto: targetId, moved: { questions: moved.questions, sessions: moved.sessions, stats: moved.stats } },
       });
@@ -333,6 +335,7 @@ export async function moveCourseToModule(actorId: string, facultyId: string, id:
         action: "UPDATE",
         entityType: "course",
         entityId: id,
+        facultyId,
         before: { moduleId: course.moduleId, sortOrder: course.sortOrder },
         after: { moduleId, sortOrder },
       });

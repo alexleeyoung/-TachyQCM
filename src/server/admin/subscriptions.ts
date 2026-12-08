@@ -65,7 +65,7 @@ export async function findTransferStudent(email: string, now: Date = new Date())
 interface LoadedTransfer {
   sub: { id: string; userId: string; email: string; facultyYearId: string; startsAt: Date; expiresAt: Date };
   level: { name: string; slug: string; unlocksAllYears: boolean };
-  from: { name: string };
+  from: { id: string; name: string };
   to: { name: string; slug: string; facultyYearId: string };
   plan: TransferPlan;
 }
@@ -108,7 +108,7 @@ async function loadTransfer(db: Db, subscriptionId: string, targetFacultyId: str
   return {
     sub: { id: sub.id, userId: sub.userId, email: sub.user.email, facultyYearId: sub.facultyYearId, startsAt: sub.startsAt, expiresAt: sub.expiresAt },
     level,
-    from: { name: sub.facultyYear.faculty.name },
+    from: { id: sub.facultyYear.facultyId, name: sub.facultyYear.faculty.name },
     to: { name: target.name, slug: target.slug, facultyYearId: year.id },
     plan,
   };
@@ -177,6 +177,7 @@ export async function transferSubscription(
       action: "UPDATE",
       entityType: "subscription",
       entityId: t.sub.id,
+      facultyId: t.from.id,
       before: { facultyYearId: t.sub.facultyYearId, startsAt: t.sub.startsAt.toISOString(), expiresAt: t.sub.expiresAt.toISOString() },
       after: {
         startsAt: t.plan.old.startsAt.toISOString(),

@@ -412,6 +412,12 @@ async function studentContact(proofId: string) {
   });
 }
 
+/** The faculty of a receipt's year, for its audit row (the log filters on it). */
+async function proofFacultyId(tx: Prisma.TransactionClient, id: string): Promise<string | null> {
+  const row = await tx.paymentProof.findUnique({ where: { id }, select: { facultyYear: { select: { facultyId: true } } } });
+  return row?.facultyYear.facultyId ?? null;
+}
+
 /** Approve once: the claim, the subscription and the audit row are one transaction. */
 export async function approvePaymentProof(proofId: string, reviewerId: string): Promise<boolean> {
   const now = new Date();
@@ -427,12 +433,13 @@ export async function approvePaymentProof(proofId: string, reviewerId: string): 
       },
       grant: (userId, facultyYearId, id, at) =>
         grantYear(tx, userId, facultyYearId, { source: "RECEIPT", paymentProofId: id }, at),
-      audit: (id, reviewer, expiresAt) =>
+      audit: async (id, reviewer, expiresAt) =>
         writeAudit(tx, {
           actorId: reviewer,
           action: "UPDATE",
           entityType: "payment_proof",
           entityId: id,
+          facultyId: await proofFacultyId(tx, id),
           before: { status: "PENDING" },
           after: { status: "APPROVED", subscriptionExpiresAt: expiresAt?.toISOString() ?? null },
         }),
@@ -462,6 +469,7 @@ export async function rejectPaymentProof(proofId: string, reviewerId: string, re
       action: "UPDATE",
       entityType: "payment_proof",
       entityId: proofId,
+      facultyId: await proofFacultyId(tx, proofId),
       before: { status: "PENDING" },
       after: { status: "REJECTED", reason },
     });

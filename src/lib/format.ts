@@ -65,6 +65,13 @@ export function formatDateTime(iso: string): string {
   return DATE_TIME_FORMAT.format(new Date(iso));
 }
 
+const TIME_FORMAT = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short", timeZone: "Africa/Algiers" });
+
+// "14:05"
+export function formatTime(iso: string): string {
+  return TIME_FORMAT.format(new Date(iso));
+}
+
 // "mercredi 2 décembre"
 export function formatLongDate(now: number): string {
   return LONG_DATE_FORMAT.format(new Date(now));
