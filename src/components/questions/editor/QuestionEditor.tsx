@@ -80,6 +80,8 @@ export interface EditorPaths {
   questionBase: string;
   /** The case page, for a case question. */
   clinicalCase?: string;
+  /** Where the editor was opened from (the review queue): first in the breadcrumb, and where a save returns. */
+  back?: { href: string; label: string };
 }
 
 interface QuestionEditorProps {
@@ -238,6 +240,8 @@ function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorP
       toast.success(result.published && !result.wasPublished ? "Question publiée." : "Question enregistrée.");
       // Same question: the page refreshes with the new version (the editor remounts on it)
       if (next) router.push(question.nextQuestionId ? questionHref(question.nextQuestionId) : paths.newQuestion);
+      // Opened from the review queue: back to it, on the same question
+      else if (paths.back) router.push(paths.back.href);
       return;
     }
     toast.success(result.published ? `Question ${number} publiée.` : `Question ${number} enregistrée.`);
@@ -600,6 +604,14 @@ function EditorHeader({ data, number, paths, onDelete }: { data: QuestionEditorD
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="grid min-w-0 gap-1">
         <nav aria-label="Fil d'Ariane" className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+          {paths.back && (
+            <>
+              <Link href={paths.back.href} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                <ArrowLeft className="size-3" aria-hidden="true" /> {paths.back.label}
+              </Link>
+              <span aria-hidden="true">·</span>
+            </>
+          )}
           <Link href={paths.exam} className="inline-flex items-center gap-1 hover:text-foreground hover:underline">
             <ArrowLeft className="size-3" aria-hidden="true" /> {exam.adminLabel}
           </Link>

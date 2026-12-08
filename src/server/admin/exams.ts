@@ -285,7 +285,7 @@ export async function publishExamDrafts(
       const ids = drafts.map((q) => q.id);
       const updated = await tx.question.updateMany({
         where: { id: { in: ids }, status: "DRAFT", deletedAt: null },
-        data: { status: "PUBLISHED", updatedById: actorId },
+        data: { status: "PUBLISHED", updatedById: actorId, reviewNote: null, reviewedById: actorId, reviewedAt: now },
       });
       if (updated.count !== ids.length) throw new AdminError(CHANGED_MEANWHILE);
       await tx.exam.updateMany({ where: { id, publishedAt: null }, data: { publishedAt: now } });

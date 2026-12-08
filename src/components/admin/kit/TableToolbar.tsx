@@ -13,6 +13,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { cn } from "@/lib/utils";
 
 export interface ToolbarFilter {
   /** URL key ("kind"). */
@@ -27,10 +28,16 @@ interface TableToolbarProps {
   filters?: ToolbarFilter[];
   sorts?: { value: string; label: string }[];
   defaultSort?: string;
+  /** Other URL keys the page filters on (e.g. dates): "Tout effacer" clears them too. */
+  extraKeys?: string[];
+  /** Extra controls after the filter popovers (e.g. a date range). */
+  children?: React.ReactNode;
+  /** Search on its own line, filters below (many filters would squeeze it). */
+  stacked?: boolean;
 }
 
 /** Search (150 ms debounce, "/" shortcut), filter popovers with counts, sort, active chips. All in the URL. */
-export function TableToolbar({ searchLabel, searchPlaceholder, filters = [], sorts = [], defaultSort }: TableToolbarProps) {
+export function TableToolbar({ searchLabel, searchPlaceholder, filters = [], sorts = [], defaultSort, extraKeys = [], children, stacked = false }: TableToolbarProps) {
   const { searchParams, setParams, listParam, pending } = useTableParams();
   const urlQuery = searchParams.get("q") ?? "";
   const [query, setQuery] = useState(urlQuery);
@@ -57,17 +64,20 @@ export function TableToolbar({ searchLabel, searchPlaceholder, filters = [], sor
 
   function clearAll() {
     setQuery("");
-    setParams({ q: null, ...Object.fromEntries(filters.map((f) => [f.key, null])) });
+    setParams({ q: null, ...Object.fromEntries([...filters.map((f) => f.key), ...extraKeys].map((key) => [key, null])) });
   }
+
+  const extraActive = extraKeys.some((key) => searchParams.get(key));
 
   return (
     <div className="grid gap-3">
-      <div className="flex flex-col gap-2 md:flex-row md:items-center">
+      <div className={cn("flex flex-col gap-2", !stacked && "md:flex-row md:items-center")}>
         <SearchInput label={searchLabel} placeholder={searchPlaceholder} value={query} onChange={setQuery} />
         <div className="flex flex-wrap items-center gap-2">
           {filters.map((filter) => (
             <FilterPopover key={filter.key} filter={filter} selected={listParam(filter.key)} onToggle={(v) => toggle(filter.key, v)} />
           ))}
+          {children}
           {sorts.length > 0 && (
             <Select value={searchParams.get("sort") ?? defaultSort} onValueChange={(v) => setParams({ sort: v === defaultSort ? null : v })}>
               <SelectTrigger className="h-9 w-full rounded-lg bg-card sm:w-48" aria-label="Trier">
@@ -85,7 +95,7 @@ export function TableToolbar({ searchLabel, searchPlaceholder, filters = [], sor
           {pending && <Spinner className="size-4 text-muted-foreground" />}
         </div>
       </div>
-      {(active.length > 0 || urlQuery) && (
+      {(active.length > 0 || urlQuery || extraActive) && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">Filtres actifs :</span>
           {urlQuery && <RemovableChip label={`« ${urlQuery} »`} onRemove={() => { setQuery(""); setParams({ q: null }); }} />}
@@ -152,7 +162,7 @@ function FilterPopover({ filter, selected, onToggle }: { filter: ToolbarFilter; 
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-56 p-1">
+      <PopoverContent align="start" className="max-h-80 w-64 overflow-y-auto p-1">
         <fieldset>
           <legend className="sr-only">{filter.label}</legend>
           {filter.options.map((option) => (

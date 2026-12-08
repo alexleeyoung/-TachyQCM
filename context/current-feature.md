@@ -1,18 +1,35 @@
-# Current Feature
+# Current Feature: Admin Part 7 – Question bank, review and trash
 
-<!-- Feature name and a short description -->
+Per-faculty question bank at `/admin/[faculty]/questions` (spec: @context/features/admin-7-spec.md): find any question, review drafts before students see them, and undo deletions. Makes the sidebar item "Questions" real.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+Owner ran `start` without changing the choice: the recommended set R1, R3, R4, R6 is built; R2, R5, R7 are not.
+
+- **R1 – Bank** (`?tab=all`): `DataTable` with statement (2 lines), type badge, course › module, exam, status, author, updated, warning icons (no explanation, image, open reports, similar question).
+  - Search: accent-insensitive full text on statement and options (`pg_trgm`), plus `#id` to jump to one question.
+  - Filters: niveau (open faculty years), module, course, exam, type d'examen, question type (QCM / QCS / QROC / dans un cas), status, author, Sans explication, Avec image, Signalée, created / updated date range.
+  - Row click opens the editor (Part 5). Bulk actions with checkboxes: Publier, Repasser en brouillon, Changer de cours (same module only), Supprimer.
+  - Migration: `Question.reviewNote` (text, nullable), `reviewedById`, `reviewedAt`.
+- **R3 – Review queue** (`?tab=review`, "À relire (n)"): drafts oldest first, master / detail (student preview with correction; below 1024px list then detail page). Publier (Enter) → next; Renvoyer with a required comment (→ draft with `reviewNote`); Modifier opens the editor and returns to the queue; `J` / `K` / `Enter` / `R`; progress line "12 relues aujourd'hui · 23 restantes".
+- **R4 – Trash** (`?tab=trash`): soft-deleted questions newest first, who / when (audit); Restaurer puts it back at the end of its exam (as a draft if its case or course no longer exists). Never a hard delete.
+- **R6 – Saved views** chips: "Sans explication", "Brouillons de plus de 7 jours", "Signalées".
+- Optional: **R2** `IN_REVIEW` status (decide with sub admin specs), **R5** duplicates view (`similarity > 0.6` in the same module, "Garder les deux" stored in `question_duplicate_dismissals`), **R7** "Tout relire" across faculties from `/admin`.
 
 ## Notes
 
-<!-- any extra notes-->
+- Faculty scope: `listQuestionsAdmin(facultyId, state)` is one SQL joined exam → module → faculty year with `faculty_id = $1` first (filters + count). Bulk actions check every id belongs to the faculty (one `count`, refused as a whole), run in one transaction, one audit row per question (with `facultyId`), capped at 200.
+- Bulk publish sets `Exam.publishedAt` when null for every exam touched, same transaction (roadmap rule).
+- Caches: `contentChanged(facultyId)` after publish / unpublish / delete / restore.
+- Services in `src/server/admin/question-bank.ts` (`listQuestionsAdmin`, `bulkPublish`, `bulkUnpublish`, `bulkChangeCourse`, `bulkDelete`, `restoreQuestion`, `getReviewQueue`, `sendBack`, `listDuplicatePairs`); pure filter URL state and saved views in `src/lib/admin/question-bank.ts` with tests.
+- Sidebar "Questions" (faculty Contenu section) → `ready: true`; faculty home card "brouillons à relire" links to `?tab=review`. The sub admin workspace later reuses the list at `/redaction/[faculty]/questions`, filtered to their own questions.
+- `DataTable` has no checkbox / bulk bar yet (Part 2 kit) – to add.
+- Implementation decisions: a sent-back question leaves "À relire" until its author saves it again (`updateQuestion` clears `reviewNote`); any draft → published change records `reviewedBy` / `reviewedAt`; the faculty home "brouillons à relire" count now excludes sent-back drafts. Search uses the `unaccent` extension (added by migration `20261208100000_question_review`, applied on the dev branch with `migrate deploy`) on both the text and the typed words. Restore goes to the end of its exam (or case); a question whose case was deleted comes back standalone, as a draft. "Contenu" flags (Sans explication / Avec image / Signalée) narrow together (AND). Saved views keep the search.
+- Acceptance: any question found in < 3 interactions; review works from the keyboard and a sent-back question carries its comment; bulk course change refuses other modules; other-faculty ids refused (Oran never lists Alger); restored questions reappear, students never see deleted ones; lint, tests, build and `script/check-admin-question-bank.ts` pass on the dev branch.
 
 ## History
 

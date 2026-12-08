@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { QuestionEditorClient, QuestionEditorSkeleton } from "@/components/questions/editor/QuestionEditor";
 import { adminFacultyPath } from "@/lib/faculty/paths";
+import { first, type Params } from "@/lib/sessions/url";
 import { contentImagesEnabled } from "@/server/admin/images";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { getQuestionForEdit } from "@/server/admin/questions";
@@ -11,16 +12,18 @@ import { requirePermission } from "@/server/auth";
 
 export const metadata: Metadata = { title: "Question" };
 
-export default function EditQuestionPage({ params }: PageProps<"/admin/[faculty]/questions/[id]">) {
+export default function EditQuestionPage({ params, searchParams }: PageProps<"/admin/[faculty]/questions/[id]">) {
   return (
     <Suspense fallback={<QuestionEditorSkeleton />}>
-      <EditQuestionContent params={params} />
+      <EditQuestionContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function EditQuestionContent({ params }: { params: Promise<{ faculty: string; id: string }> }) {
-  const [user, { faculty: slug, id }] = await Promise.all([requirePermission("question.editOwn"), params]);
+async function EditQuestionContent({ params, searchParams }: { params: Promise<{ faculty: string; id: string }>; searchParams: Promise<Params> }) {
+  const [user, { faculty: slug, id }, query] = await Promise.all([requirePermission("question.editOwn"), params, searchParams]);
+  // Opened from the review queue ("Modifier"): saving comes back to it, on this question
+  const fromReview = first(query.from) === "review";
   const faculty = await resolveAdminFaculty(slug);
   // A question of another faculty (or soft-deleted) is not found here
   const data = await getQuestionForEdit(user, faculty.id, id);
@@ -40,6 +43,9 @@ async function EditQuestionContent({ params }: { params: Promise<{ faculty: stri
         newQuestion: caseId ? adminFacultyPath(faculty.slug, `/cases/${caseId}/questions/new`) : adminFacultyPath(faculty.slug, `/exams/${examId}/questions/new`),
         questionBase: adminFacultyPath(faculty.slug, "/questions/"),
         clinicalCase: caseId ? adminFacultyPath(faculty.slug, `/cases/${caseId}`) : undefined,
+        back: fromReview
+          ? { href: adminFacultyPath(faculty.slug, `/questions?tab=review&id=${encodeURIComponent(id)}`), label: "File à relire" }
+          : undefined,
       }}
     />
   );

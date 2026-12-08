@@ -67,7 +67,7 @@ export const getStaffUser = cache(async (userId: string): Promise<StaffUser> => 
 });
 
 export interface AdminHomeData extends StaffCounts {
-  /** Questions written but not published yet. */
+  /** Drafts waiting for review (not the ones sent back to their author). */
   drafts: number;
 }
 
@@ -77,7 +77,8 @@ export async function getAdminHomeData(facultyId: string): Promise<AdminHomeData
   const [receipts, reports, drafts] = await Promise.all([
     prisma.paymentProof.count({ where: { status: "PENDING", facultyYear: { facultyId } } }),
     prisma.questionReport.count({ where: { status: "OPEN", question: { deletedAt: null, ...inFaculty } } }),
-    prisma.question.count({ where: { status: "DRAFT", deletedAt: null, ...inFaculty } }),
+    // The review queue's count: sent-back drafts wait for their author, not for the admin
+    prisma.question.count({ where: { status: "DRAFT", deletedAt: null, reviewNote: null, ...inFaculty } }),
   ]);
   return { receipts, reports, drafts };
 }

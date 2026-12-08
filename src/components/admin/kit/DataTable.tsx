@@ -1,6 +1,7 @@
 import { Inbox } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -36,14 +37,43 @@ interface DataTableProps<T> {
   empty?: { title: string; description?: string; action?: React.ReactNode };
   /** Extra classes on a row (e.g. dimmed when hidden). */
   rowClassName?: (row: T) => string | undefined;
+  /** Checkbox column (bulk actions): client components only. */
+  selection?: TableSelection<T>;
+}
+
+export interface TableSelection<T> {
+  selected: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+  /** Header checkbox: every row of the page, or none. */
+  onToggleAll: (checked: boolean) => void;
+  /** Accessible name of a row's checkbox: "Choisir la question …". */
+  rowLabel: (row: T) => string;
+}
+
+function SelectAll<T>({ selection, rows, getRowId }: { selection: TableSelection<T>; rows: T[]; getRowId: (row: T) => string }) {
+  const count = rows.filter((r) => selection.selected.has(getRowId(r))).length;
+  const state = count === 0 ? false : count === rows.length ? true : "indeterminate";
+  return <Checkbox checked={state} onCheckedChange={(v) => selection.onToggleAll(v === true)} aria-label="Tout choisir sur cette page" />;
+}
+
+function RowCheckbox<T>({ selection, row, id }: { selection: TableSelection<T>; row: T; id: string }) {
+  return (
+    <Checkbox
+      checked={selection.selected.has(id)}
+      onCheckedChange={() => selection.onToggle(id)}
+      aria-label={selection.rowLabel(row)}
+      // Above a row-wide link (`after:inset-0`), so the click selects instead of opening
+      className="relative z-10"
+    />
+  );
 }
 
 /**
  * Admin table: sticky header, 44px rows, numbers in tabular figures, row hover,
  * a ⋮ menu per row; a card list below 768px; an Empty state when there's no row.
- * Pure markup: works in server and client components.
+ * Pure markup: works in server and client components (without `selection` in server ones).
  */
-export function DataTable<T>({ label, columns, rows, getRowId, mobileCard, rowActions, empty, rowClassName }: DataTableProps<T>) {
+export function DataTable<T>({ label, columns, rows, getRowId, mobileCard, rowActions, empty, rowClassName, selection }: DataTableProps<T>) {
   if (rows.length === 0) {
     return (
       <Card className="py-0">
@@ -67,6 +97,11 @@ export function DataTable<T>({ label, columns, rows, getRowId, mobileCard, rowAc
         <Table aria-label={label}>
           <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
             <TableRow className="hover:bg-transparent">
+              {selection && (
+                <TableHead className="h-10 w-10">
+                  <SelectAll selection={selection} rows={rows} getRowId={getRowId} />
+                </TableHead>
+              )}
               {columns.map((col) => (
                 <TableHead key={col.key} className={cn("h-10 text-xs", col.numeric && "text-right", col.className)}>
                   {col.header}
@@ -81,7 +116,16 @@ export function DataTable<T>({ label, columns, rows, getRowId, mobileCard, rowAc
           </TableHeader>
           <TableBody>
             {rows.map((row) => (
-              <TableRow key={getRowId(row)} className={cn("h-11", rowClassName?.(row))}>
+              <TableRow
+                key={getRowId(row)}
+                className={cn("h-11", rowClassName?.(row))}
+                data-state={selection?.selected.has(getRowId(row)) ? "selected" : undefined}
+              >
+                {selection && (
+                  <TableCell className="w-10">
+                    <RowCheckbox selection={selection} row={row} id={getRowId(row)} />
+                  </TableCell>
+                )}
                 {columns.map((col) => (
                   <TableCell key={col.key} className={cn(col.numeric && "text-right tabular-nums", col.className)}>
                     {col.cell(row)}
@@ -100,6 +144,7 @@ export function DataTable<T>({ label, columns, rows, getRowId, mobileCard, rowAc
           return (
             <li key={getRowId(row)}>
               <Card className={cn("flex-row items-center gap-3 px-4 py-3", rowClassName?.(row))}>
+                {selection && <RowCheckbox selection={selection} row={row} id={getRowId(row)} />}
                 {card.leading}
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{card.title}</div>

@@ -148,6 +148,7 @@ model User {
   grantsGiven         Subscription[]       @relation("SubscriptionGrantedBy")
   questionsCreated    Question[]           @relation("QuestionCreatedBy")
   questionsUpdated    Question[]           @relation("QuestionUpdatedBy")
+  questionsReviewed   Question[]           @relation("QuestionReviewedBy")
   studySessions       StudySession[]
   favorites           Favorite[]
   notes               QuestionNote[]
@@ -509,12 +510,18 @@ model Question {
   createdAt      DateTime       @default(now()) @map("created_at")
   updatedAt      DateTime       @updatedAt @map("updated_at")
   deletedAt      DateTime?      @map("deleted_at") // soft delete
+  // Review (admin part 7): a draft sent back to its author carries the admin's comment;
+  // saving the question again clears it. Who last reviewed it (published or sent back) and when.
+  reviewNote     String?        @map("review_note") @db.Text
+  reviewedById   String?        @map("reviewed_by_id")
+  reviewedAt     DateTime?      @map("reviewed_at")
 
   exam             Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
   course           Course            @relation(fields: [courseId], references: [id], onDelete: Restrict)
   clinicalCase     ClinicalCase?     @relation(fields: [clinicalCaseId], references: [id], onDelete: Restrict)
   createdBy        User?             @relation("QuestionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy        User?             @relation("QuestionUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  reviewedBy       User?             @relation("QuestionReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
   options          Option[]
   sessionQuestions SessionQuestion[]
   favorites        Favorite[]
@@ -526,6 +533,7 @@ model Question {
   @@index([clinicalCaseId])
   @@index([createdById])
   @@index([updatedById])
+  @@index([reviewedById, reviewedAt])
   // Duplicate detection (needs the pg_trgm extension, created in the init migration)
   @@index([statement(ops: raw("gin_trgm_ops"))], map: "questions_statement_trgm_idx", type: Gin)
   @@map("questions")

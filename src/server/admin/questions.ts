@@ -354,6 +354,7 @@ export async function updateQuestion(
       if (answers > 0) return { ok: false, reason: "confirm-correction", answers };
     }
 
+    const publishing = status === "PUBLISHED" && before.status !== "PUBLISHED";
     const claimed = await tx.question.updateMany({
       where: { id, updatedAt: before.updatedAt, deletedAt: null },
       data: {
@@ -367,6 +368,9 @@ export async function updateQuestion(
         status,
         updatedById: actor.id,
         updatedAt: now,
+        // Saving a sent-back question answers the comment: it goes back to the review queue (part 7)
+        reviewNote: null,
+        ...(publishing ? { reviewedById: actor.id, reviewedAt: now } : {}),
       },
     });
     if (claimed.count !== 1) return { ok: false, reason: "stale" };

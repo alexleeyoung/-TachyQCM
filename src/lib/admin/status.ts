@@ -4,6 +4,8 @@ export type StatusTone = "green" | "orange" | "red" | "grey";
 export const STATUS_META = {
   published: { label: "Publié", tone: "green" },
   draft: { label: "Brouillon", tone: "orange" },
+  // A draft sent back to its author with a comment (review, admin part 7)
+  sentBack: { label: "Renvoyé", tone: "red" },
   deleted: { label: "Supprimé", tone: "grey" },
   open: { label: "Ouvert", tone: "red" },
   fixed: { label: "Corrigé", tone: "green" },

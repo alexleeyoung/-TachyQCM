@@ -4,7 +4,7 @@ import { CreditCard, FilePenLine, FilePlus2, FileStack, Flag, KeyRound } from "l
 
 import { CountCard, SoonShortcut, WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
-import { ADMIN_ROOT } from "@/lib/faculty/paths";
+import { ADMIN_ROOT, adminFacultyPath } from "@/lib/faculty/paths";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { requirePermission } from "@/server/auth";
 import { getAdminHomeData, getStaffUser } from "@/server/staff";
@@ -56,7 +56,7 @@ async function AdminFacultyHome({ params }: { params: Promise<{ faculty: string 
             count={data.drafts}
             label={data.drafts === 1 ? "brouillon à relire" : "brouillons à relire"}
             emptyText="Aucun brouillon à relire"
-            action="soon"
+            action={{ href: adminFacultyPath(faculty.slug, "/questions?tab=review"), label: "Relire" }}
           />
         </div>
       </WorkSection>

@@ -527,6 +527,7 @@ model User {
   grantsGiven         Subscription[]       @relation("SubscriptionGrantedBy")
   questionsCreated    Question[]           @relation("QuestionCreatedBy")
   questionsUpdated    Question[]           @relation("QuestionUpdatedBy")
+  questionsReviewed   Question[]           @relation("QuestionReviewedBy")
   studySessions       StudySession[]
   favorites           Favorite[]
   notes               QuestionNote[]
@@ -885,12 +886,18 @@ model Question {
   createdAt      DateTime       @default(now()) @map("created_at")
   updatedAt      DateTime       @updatedAt @map("updated_at")
   deletedAt      DateTime?      @map("deleted_at") // soft delete
+  // Review (admin part 7): a draft sent back to its author carries the admin's comment;
+  // saving the question again clears it. Who last reviewed it (published or sent back) and when.
+  reviewNote     String?        @map("review_note") @db.Text
+  reviewedById   String?        @map("reviewed_by_id")
+  reviewedAt     DateTime?      @map("reviewed_at")
 
   exam             Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
   course           Course            @relation(fields: [courseId], references: [id], onDelete: Restrict)
   clinicalCase     ClinicalCase?     @relation(fields: [clinicalCaseId], references: [id], onDelete: Restrict)
   createdBy        User?             @relation("QuestionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy        User?             @relation("QuestionUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  reviewedBy       User?             @relation("QuestionReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
   options          Option[]
   sessionQuestions SessionQuestion[]
   favorites        Favorite[]
@@ -902,6 +909,7 @@ model Question {
   @@index([clinicalCaseId])
   @@index([createdById])
   @@index([updatedById])
+  @@index([reviewedById, reviewedAt])
   // Duplicate detection (needs the pg_trgm extension, created in the init migration)
   @@index([statement(ops: raw("gin_trgm_ops"))], map: "questions_statement_trgm_idx", type: Gin)
   @@map("questions")
@@ -1136,6 +1144,10 @@ ALTER TABLE options ADD CONSTRAINT options_label_check CHECK (label IN ('A','B',
 
 -- Duplicate detection for the question editor / bulk import
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- Accent-insensitive search of the admin question bank
+-- (added by migration 20261208100000_question_review)
+CREATE EXTENSION IF NOT EXISTS unaccent;
 ```
 
 > The trigram index itself (`questions_statement_trgm_idx`) is declared in the schema (`@@index(..., type: Gin)` on `Question`), so Prisma creates it and later migrations don't drop it. Only the extension is added by hand, before the index in the init migration.
