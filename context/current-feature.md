@@ -1,18 +1,31 @@
-# Current Feature
+# Current Feature: Admin Part 12 – Reports inbox
 
-<!-- Feature name and a short description -->
+Per-faculty inbox at `/admin/[faculty]/reports` ("Signalements" in the faculty's Suivi section) where admins fix or reject student reports, grouped by question. Spec: @context/features/admin-12-spec.md. Rules: @context/features/admin-roadmap.md.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+**Owner decision (2026-12-08): the recommended items, G1, G2, G3, G5, G6. G4 not built. The rejection note is stored in the audit row (`after.note`), so no migration.**
+
+- **G1 – Inbox grouped by question (§1)**: one item per question ("10 signalements"); list shows question label, main reason with count, report count, newest report time, question author; sorted wrong-answer first, then count, then age. Tabs Ouverts / Corrigés / Rejetés; filters reason, niveau, module, type d'examen, question author. Detail: question as stored (correction + explanation), option statistics of all students ("61 % ont choisi B"), every report with message, student and date.
+- **G2 – Actions (§2)**: "Modifier la question" opens the Part 5 editor and comes back to the inbox (then "Corrigé" highlighted); "Marquer corrigé" closes every open report of the question (`FIXED`, `handledById`, `handledAt`); "Rejeter" with optional note (`REJECTED`); audit `UPDATE question_report` grouped per action, with `facultyId`; keyboard `J` / `K`, `E`, `F`, `R`.
+- **G3 – Tell the reporters (§3)**: email "Merci ! La question que tu as signalée a été corrigée" on FIXED only, rate-limited, through Resend; link built with `facultyPath` to the question's faculty.
+- **G4 – In-app notifications table** (later; needs a migration).
+- **G5 – Auto-flag**: questions where most students choose a wrong option, even without reports.
+- **G6 – Report reasons per faculty on the `/admin` cards**: "Oran: 6 réponses fausses ouvertes".
+- Faculty scope: a report belongs to its question's faculty (question → exam → module → faculty year); `listReportGroups(facultyId, filters)` and `closeReports(actor, facultyId, questionId, …)` check with `assertQuestionIn`.
+- Counts: sidebar badge = this faculty's open reports inside a faculty; `/admin` faculty cards get "N signalements"; view-switcher badge keeps the all-faculties total (`getStaffCounts`); faculty home card links here; counts drop after closing.
+- Built role-aware: ownership filter on `question.createdById` ready for the later sub admin view (`/redaction/[faculty]/reports`, assigned faculties via `getStaffFacultyIds`).
 
 ## Notes
 
-<!-- any extra notes-->
+- Architecture: services `src/server/admin/reports.ts` (`listReportGroups` with one grouped query, `getReportGroup(questionId)`, `closeReports(questionId, status, note)`); pure priority ordering and grouping in `src/lib/admin/reports.ts` with tests; UI `src/components/admin/reports/` (`ReportInbox`, `ReportGroupDetail`, `RejectDialog`), reusing the player's option-stats bar (`question-extras` stats).
+- Schema already has `QuestionReport` (`reason`, `message`, `status`, `handledById`, `handledAt`); a rejection note has no column today: decide where it lives (audit row like the grant reason in Part 11, or a migration).
+- Acceptance: multiple reports of one question = one item, closing closes all; wrong-answer first; fix flow inbox → editor → back → "Corrigé" in under 4 clicks; badge and home counts drop after closing; lint, tests, build pass; `script/check-admin-reports.ts` passes on the dev branch.
+- Neon dev host timeouts: retry check scripts at most 2 times, then report.
 
 ## History
 

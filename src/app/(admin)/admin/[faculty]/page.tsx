@@ -8,6 +8,7 @@ import { CountCard, SoonShortcut, WorkHomeHeader, WorkSection } from "@/componen
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
 import { Button } from "@/components/ui/button";
 import { codesPath } from "@/lib/admin/codes";
+import { reportsPath } from "@/lib/admin/reports";
 import { ADMIN_ROOT, adminFacultyPath } from "@/lib/faculty/paths";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { requirePermission } from "@/server/auth";
@@ -52,7 +53,7 @@ async function AdminFacultyHome({ params }: { params: Promise<{ faculty: string 
             count={data.reports}
             label={data.reports === 1 ? "signalement ouvert" : "signalements ouverts"}
             emptyText="Aucun signalement ouvert"
-            action="soon"
+            action={{ href: reportsPath(faculty.slug), label: "Voir les signalements" }}
           />
           <CountCard
             icon={FilePenLine}

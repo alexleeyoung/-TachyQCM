@@ -118,8 +118,8 @@ export async function finishIfTimeUp(session: OwnedSession, now = new Date()): P
 // Option statistics
 // ------------------------------------------------------------
 
-/** Share of answers that picked each option, for questions with at least MIN_STATS_ANSWERS answers. */
-export async function getOptionStats(questionIds: string[]): Promise<Map<string, OptionStats>> {
+/** Share of answers that picked each option, for questions with at least `minAnswers` answers (the player: MIN_STATS_ANSWERS). */
+export async function getOptionStats(questionIds: string[], minAnswers = MIN_STATS_ANSWERS): Promise<Map<string, OptionStats>> {
   const result = new Map<string, OptionStats>();
   if (questionIds.length === 0) return result;
   const answered = Prisma.sql`sq.question_id IN (${Prisma.join(questionIds)})
@@ -134,7 +134,7 @@ export async function getOptionStats(questionIds: string[]): Promise<Map<string,
       WHERE ${answered} GROUP BY 1, 2`,
   ]);
   for (const t of totals) {
-    if (t.total >= MIN_STATS_ANSWERS) result.set(t.questionId, { total: t.total, byLabel: {} });
+    if (t.total >= minAnswers) result.set(t.questionId, { total: t.total, byLabel: {} });
   }
   for (const l of labels) {
     const stats = result.get(l.questionId);

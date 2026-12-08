@@ -100,6 +100,20 @@ export async function sendReceiptRejectedEmail(to: string, yearName: string, rea
   );
 }
 
+/** Reports inbox (G3): a question the student reported was corrected. */
+export async function sendReportFixedEmail(to: string, questionLabel: string, facultyName: string, facultySlug: string): Promise<void> {
+  const url = appUrl(facultyPath(facultySlug, "/dashboard"));
+  await send(
+    to,
+    "Merci ! La question que tu as signalée a été corrigée",
+    layout(
+      "Merci pour ton signalement 🙏",
+      `<p>La question que tu as signalée (<strong>${escapeHtml(questionLabel)}</strong>, faculté ${escapeHtml(deName(facultyName))}) a été vérifiée et corrigée.</p><p>Grâce à toi, tous les étudiants révisent avec la bonne correction.</p>`,
+      { label: "Continuer à réviser", url },
+    ),
+  );
+}
+
 /** Faculty transfer (I5): "Ton abonnement 3A a été transféré vers Oran". */
 export async function sendSubscriptionTransferredEmail(
   to: string,

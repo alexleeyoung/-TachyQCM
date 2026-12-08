@@ -67,11 +67,15 @@ export async function getFacultyCards(now: Date = new Date()): Promise<FacultyCa
              WHERE fy.faculty_id = f.id AND s.starts_at <= ${now} AND s.expires_at > ${now})::int AS "activeSubscribers",
            (SELECT COUNT(*) FROM payment_proofs p JOIN faculty_years fy ON fy.id = p.faculty_year_id
              WHERE fy.faculty_id = f.id AND p.status = 'PENDING')::int AS "pendingReceipts",
-           (SELECT COUNT(*) FROM faculty_interests i WHERE i.faculty_id = f.id AND i.notified_at IS NULL)::int AS "interested"
+           (SELECT COUNT(*) FROM faculty_interests i WHERE i.faculty_id = f.id AND i.notified_at IS NULL)::int AS "interested",
+           COALESCE(q.open_reports, 0)::int AS "openReports",
+           COALESCE(q.wrong_reports, 0)::int AS "wrongAnswerReports"
     FROM faculties f
     LEFT JOIN LATERAL (
       SELECT COUNT(*) FILTER (WHERE qq.status = 'PUBLISHED') AS published,
-             COUNT(*) FILTER (WHERE qq.status = 'DRAFT') AS drafts
+             COUNT(*) FILTER (WHERE qq.status = 'DRAFT') AS drafts,
+             SUM((SELECT COUNT(*) FROM question_reports r WHERE r.question_id = qq.id AND r.status = 'OPEN')) AS open_reports,
+             SUM((SELECT COUNT(*) FROM question_reports r WHERE r.question_id = qq.id AND r.status = 'OPEN' AND r.reason = 'WRONG_ANSWER')) AS wrong_reports
       FROM questions qq
       JOIN exams e ON e.id = qq.exam_id
       JOIN modules m ON m.id = e.module_id

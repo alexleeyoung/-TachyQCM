@@ -90,6 +90,9 @@ export interface FacultyCardRow extends FacultyRef {
   pendingReceipts: number;
   /** People who left their email and weren't told yet. */
   interested: number;
+  /** Open reports, and those saying the correction is wrong (G6). */
+  openReports: number;
+  wrongAnswerReports: number;
 }
 
 /** A faculty card on `/admin`. */
@@ -105,6 +108,8 @@ export interface FacultyCard extends FacultyRef {
   pendingReceipts: number;
   /** Only for a faculty without any level open to students, else null. */
   interested: number | null;
+  openReports: number;
+  wrongAnswerReports: number;
 }
 
 export interface FacultyCardsData {

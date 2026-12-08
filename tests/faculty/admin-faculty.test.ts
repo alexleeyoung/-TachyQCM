@@ -86,6 +86,8 @@ function row(over: Partial<FacultyCardRow>): FacultyCardRow {
     activeSubscribers: 0,
     pendingReceipts: 0,
     interested: 0,
+    openReports: 0,
+    wrongAnswerReports: 0,
     ...over,
   };
 }

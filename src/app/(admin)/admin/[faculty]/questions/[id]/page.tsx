@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { QuestionEditorClient, QuestionEditorSkeleton } from "@/components/questions/editor/QuestionEditor";
+import { reportsBackPath } from "@/lib/admin/reports";
 import { adminFacultyPath } from "@/lib/faculty/paths";
 import { first, type Params } from "@/lib/sessions/url";
 import { contentImagesEnabled } from "@/server/admin/images";
@@ -22,8 +23,8 @@ export default function EditQuestionPage({ params, searchParams }: PageProps<"/a
 
 async function EditQuestionContent({ params, searchParams }: { params: Promise<{ faculty: string; id: string }>; searchParams: Promise<Params> }) {
   const [user, { faculty: slug, id }, query] = await Promise.all([requirePermission("question.editOwn"), params, searchParams]);
-  // Opened from the review queue ("Modifier"): saving comes back to it, on this question
-  const fromReview = first(query.from) === "review";
+  // Opened from the review queue or the reports inbox ("Modifier"): saving comes back to it, on this question
+  const from = first(query.from);
   const faculty = await resolveAdminFaculty(slug);
   // A question of another faculty (or soft-deleted) is not found here
   const data = await getQuestionForEdit(user, faculty.id, id);
@@ -43,9 +44,12 @@ async function EditQuestionContent({ params, searchParams }: { params: Promise<{
         newQuestion: caseId ? adminFacultyPath(faculty.slug, `/cases/${caseId}/questions/new`) : adminFacultyPath(faculty.slug, `/exams/${examId}/questions/new`),
         questionBase: adminFacultyPath(faculty.slug, "/questions/"),
         clinicalCase: caseId ? adminFacultyPath(faculty.slug, `/cases/${caseId}`) : undefined,
-        back: fromReview
-          ? { href: adminFacultyPath(faculty.slug, `/questions?tab=review&id=${encodeURIComponent(id)}`), label: "File à relire" }
-          : undefined,
+        back:
+          from === "review"
+            ? { href: adminFacultyPath(faculty.slug, `/questions?tab=review&id=${encodeURIComponent(id)}`), label: "File à relire" }
+            : from === "reports"
+              ? { href: reportsBackPath(faculty.slug, id), label: "Signalements" }
+              : undefined,
       }}
     />
   );

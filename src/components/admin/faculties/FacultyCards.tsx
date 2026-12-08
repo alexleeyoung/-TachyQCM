@@ -5,6 +5,7 @@ import {
   Building2,
   CreditCard,
   FilePenLine,
+  Flag,
   LayoutDashboard,
   Layers,
   Pencil,
@@ -103,6 +104,21 @@ function FacultyCardLink({ faculty }: { faculty: FacultyCardData }) {
           className={faculty.pendingReceipts > 0 ? "font-semibold text-wrong" : undefined}
         />
       </dl>
+
+      {faculty.openReports > 0 && (
+        <p className="flex items-center gap-2 text-sm">
+          <Flag className={cn("size-4 shrink-0", faculty.wrongAnswerReports > 0 ? "text-wrong" : "text-muted-foreground")} aria-hidden="true" />
+          <span>
+            {plural(faculty.openReports, "signalement")} ouvert{faculty.openReports > 1 ? "s" : ""}
+            {faculty.wrongAnswerReports > 0 && (
+              <span className="font-semibold text-wrong">
+                {" "}
+                · {faculty.wrongAnswerReports} réponse{faculty.wrongAnswerReports > 1 ? "s fausses" : " fausse"}
+              </span>
+            )}
+          </span>
+        </p>
+      )}
 
       {faculty.interested !== null && (
         <p className="text-sm text-muted-foreground">

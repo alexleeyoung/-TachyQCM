@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { correctLabels, normalizeOptions, type QuestionFormValues } from "@/lib/admin/question-form";
 import type { CaseInfo } from "@/lib/sessions/map";
-import type { PlayerQuestion } from "@/types/player";
+import type { OptionStats, PlayerQuestion } from "@/types/player";
 
 interface StudentPreviewProps {
   values: QuestionFormValues;
@@ -19,6 +19,8 @@ interface StudentPreviewProps {
   examLabel: string;
   /** The case above the question, as the player shows it (null: standalone). */
   clinicalCase?: { id: string; statement: string; imageUrl: string | null; imageAlt: string | null; info: CaseInfo } | null;
+  /** Students' choices, shown on the options with the correction (reports inbox). */
+  optionStats?: OptionStats | null;
 }
 
 const NOOP = () => {};
@@ -49,7 +51,7 @@ function toPlayerQuestion(p: StudentPreviewProps, withCorrection: boolean): Play
           isCorrect: null,
           explanation: values.explanation.trim() || null,
           modelAnswer: values.answerText.trim() || null,
-          optionStats: null,
+          optionStats: p.optionStats ?? null,
         }
       : null,
   };

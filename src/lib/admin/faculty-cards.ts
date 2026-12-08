@@ -40,6 +40,8 @@ export function shapeFacultyCards(rows: readonly FacultyCardRow[]): FacultyCards
         activeSubscribers: n(row.activeSubscribers),
         pendingReceipts: n(row.pendingReceipts),
         interested: open.length === 0 ? n(row.interested) : null,
+        openReports: n(row.openReports),
+        wrongAnswerReports: n(row.wrongAnswerReports),
       };
     });
   return { cards, pendingReceipts: cards.reduce((sum, c) => sum + c.pendingReceipts, 0) };

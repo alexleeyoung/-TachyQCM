@@ -64,7 +64,7 @@ function tabCondition(tab: BankTab): Prisma.Sql {
 }
 
 /** Accent-insensitive: every word must appear in the statement or in one of the options. */
-function textCondition(q: string): Prisma.Sql | null {
+export function textCondition(q: string): Prisma.Sql | null {
   const id = idQuery(q);
   if (id) return Prisma.sql`(q.id = ${id} OR q.id LIKE ${likeContains(id).slice(1)})`;
   const terms = searchTerms(q);
@@ -312,7 +312,7 @@ export async function getBankOptions(facultyId: string): Promise<BankOptions> {
 // ------------------------------------------------------------
 
 /** Number of each question in its exam, and its case's place, for every exam involved (2 queries). */
-async function examOrders(examIds: string[]) {
+export async function examOrders(examIds: string[]) {
   const [questions, cases] = await Promise.all([
     prisma.question.findMany({ where: { examId: { in: examIds }, deletedAt: null }, select: { id: true, examId: true, position: true, clinicalCaseId: true } }),
     prisma.clinicalCase.findMany({

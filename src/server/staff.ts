@@ -11,9 +11,11 @@ import { kindLabel } from "@/lib/sessions/filters";
 export interface StaffCounts {
   receipts: number;
   reports: number;
+  /** Admins: open reports per faculty slug (the sidebar badge inside a faculty). */
+  reportsByFaculty: Record<string, number>;
 }
 
-const NO_COUNTS: StaffCounts = { receipts: 0, reports: 0 };
+const NO_COUNTS: StaffCounts = { receipts: 0, reports: 0, reportsByFaculty: {} };
 
 /** Prisma filter: questions of exams in a faculty this sub admin is assigned to (F4). */
 export function inAssignedFaculties(userId: string) {
@@ -33,16 +35,26 @@ export function ownQuestions(userId: string) {
 export const getStaffCounts = cache(async (userId: string, role: Role): Promise<StaffCounts> => {
   if (role === "USER") return NO_COUNTS;
   if (role === "ADMIN") {
-    const [receipts, reports] = await Promise.all([
+    const [receipts, byFaculty] = await Promise.all([
       prisma.paymentProof.count({ where: { status: "PENDING" } }),
-      prisma.questionReport.count({ where: { status: "OPEN", question: { deletedAt: null } } }),
+      // Every faculty's open reports at once: their sum is the switcher's total
+      prisma.$queryRaw<{ slug: string; n: number }[]>`
+        SELECT f.slug, COUNT(*)::int AS n
+        FROM question_reports r
+        JOIN questions q ON q.id = r.question_id
+        JOIN exams e ON e.id = q.exam_id
+        JOIN modules m ON m.id = e.module_id
+        JOIN faculty_years fy ON fy.id = m.faculty_year_id
+        JOIN faculties f ON f.id = fy.faculty_id
+        WHERE r.status = 'OPEN' AND q.deleted_at IS NULL
+        GROUP BY 1`,
     ]);
-    return { receipts, reports };
+    const reportsByFaculty = Object.fromEntries(byFaculty.map((r) => [r.slug, r.n]));
+    return { receipts, reports: byFaculty.reduce((sum, r) => sum + r.n, 0), reportsByFaculty };
   }
   const reports = await prisma.questionReport.count({ where: { status: "OPEN", question: ownQuestions(userId) } });
-  return { receipts: 0, reports };
+  return { receipts: 0, reports, reportsByFaculty: {} };
 });
-
 export function staffBadge(counts: StaffCounts): number {
   return counts.receipts + counts.reports;
 }
@@ -66,7 +78,7 @@ export const getStaffUser = cache(async (userId: string): Promise<StaffUser> => 
   return { id: userId, name, firstName: name.split(" ")[0], email: user.email, image: user.image, role: user.role };
 });
 
-export interface AdminHomeData extends StaffCounts {
+export interface AdminHomeData extends Omit<StaffCounts, "reportsByFaculty"> {
   /** Drafts waiting for review (not the ones sent back to their author). */
   drafts: number;
 }

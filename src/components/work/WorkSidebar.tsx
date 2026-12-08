@@ -33,7 +33,10 @@ export type SidebarFaculty = FacultyRef & { isActive: boolean };
 interface WorkSidebarProps {
   area: WorkView;
   role: Role;
-  counts: Record<WorkBadge, number>;
+  counts: Record<WorkBadge, number> & {
+    /** Admins: open reports per faculty slug; inside a faculty its badge counts only its own. */
+    reportsByFaculty: Record<string, number>;
+  };
   /** The faculties of this area (admin: all; workspace: the assigned ones): the one of the URL heads the sidebar. */
   faculties: SidebarFaculty[];
 }
@@ -50,6 +53,10 @@ export function WorkSidebar({ area, role, counts, faculties }: WorkSidebarProps)
   const sections = workNavFor(area, role, faculty?.slug ?? null);
   // The workspace offers "Changer" only to someone working on several faculties
   const changeHref = area === "admin" ? ADMIN_ROOT : faculties.length > 1 ? EDITOR_ROOT : null;
+  const badges: Record<WorkBadge, number> = {
+    receipts: counts.receipts,
+    reports: area === "admin" && faculty ? (counts.reportsByFaculty[faculty.slug] ?? 0) : counts.reports,
+  };
 
   return (
     <Sidebar collapsible="icon">
@@ -63,7 +70,7 @@ export function WorkSidebar({ area, role, counts, faculties }: WorkSidebarProps)
                 {section.items.map((item) => (
                   <SidebarMenuItem key={item.href}>
                     {item.ready ? (
-                      <ReadyItem item={item} active={isWorkNavActive(pathname, item)} count={item.badge ? counts[item.badge] : 0} />
+                      <ReadyItem item={item} active={isWorkNavActive(pathname, item)} count={item.badge ? badges[item.badge] : 0} />
                     ) : (
                       <SoonItem item={item} />
                     )}
