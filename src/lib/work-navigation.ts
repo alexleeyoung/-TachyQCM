@@ -60,7 +60,7 @@ function adminFacultyNav(slug: string): WorkNavSection[] {
     {
       title: "Suivi",
       items: [
-        { label: "Codes", href: path("/codes"), icon: KeyRound, permission: "codes.generate", ready: false },
+        { label: "Codes", href: path("/codes"), icon: KeyRound, permission: "codes.generate", ready: true },
         { label: "Signalements", href: path("/reports"), icon: Flag, permission: "reports.handleAny", ready: false, badge: "reports" },
       ],
     },

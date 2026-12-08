@@ -23,6 +23,7 @@
     "admin-faculties:check": "tsx --conditions=react-server script/check-admin-faculties.ts",
     "admin-question-bank:check": "tsx --conditions=react-server script/check-admin-question-bank.ts",
     "admin-import:check": "tsx --conditions=react-server script/check-admin-import.ts",
+    "admin-codes:check": "tsx --conditions=react-server script/check-admin-codes.ts",
     "faculty:check": "tsx --conditions=react-server script/check-faculty.ts",
     "session:check": "tsx --conditions=react-server script/check-session.ts",
     "db:reset:demo": "prisma migrate reset --force && npm run seed:demo",

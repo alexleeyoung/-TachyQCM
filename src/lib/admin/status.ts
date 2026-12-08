@@ -14,6 +14,14 @@ export const STATUS_META = {
   expired: { label: "Expiré", tone: "grey" },
   yearActive: { label: "Active", tone: "green" },
   yearHidden: { label: "Masquée", tone: "grey" },
+  // Approval codes and their batches (admin part 9)
+  codeAvailable: { label: "Disponible", tone: "green" },
+  codeUsed: { label: "Utilisé", tone: "grey" },
+  codeExpired: { label: "Expiré", tone: "orange" },
+  codeRevoked: { label: "Révoqué", tone: "red" },
+  batchRunning: { label: "En cours", tone: "green" },
+  batchExhausted: { label: "Épuisé", tone: "grey" },
+  batchExpired: { label: "Expiré", tone: "orange" },
 } as const satisfies Record<string, { label: string; tone: StatusTone }>;
 
 export type AdminStatus = keyof typeof STATUS_META;

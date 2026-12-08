@@ -1,18 +1,28 @@
-# Current Feature
+# Current Feature: Admin Part 9 – Approval codes
 
-<!-- Feature name and a short description -->
+Generate approval codes in batches per faculty year, export them as CSV, print them as cards, and see which ones were used. Sidebar item "Codes" (faculty section). Spec: @context/features/admin-9-spec.md (rules: @context/features/admin-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+**Owner decision (2026-12-08): K1–K5 built; K6, K7, K8 not built (no migration).**
+
+- **K1 – Batches list + generate** (`/admin/[faculty]/codes`): one row per batch (faculty year + `batchLabel`): level, count, used with a thin bar, expired unused, deadline, creator, date; filters niveau / status (en cours / épuisé / expiré) / label search; header totals ("1 240 codes · 812 utilisés · 37 expirés"). `GenerateCodesSheet` (`FormSheet`): this faculty's years (hidden ones "Masquée" + warning "Cette année n'est pas encore visible par les étudiants"), count 1–1000, label required and unique in the faculty (suggested "Rentrée 2026 – 3A Oran"), `validUntil` default 6 months; Résidanat note "Débloque aussi les 6 années d'Oran". Codes from `crypto.randomInt` over an alphabet without look-alikes, full code via the existing `formatCode(faculty.code, random)`; `createMany` + `skipDuplicates`, retrying the missing ones; one `CREATE approval_code_batch` audit row (label, year, count, deadline, `facultyId`); lands on the batch page.
+- **K2 – Batch page** (`/admin/[faculty]/codes/[batch]`): codes with copy, status (Disponible / Utilisé / Expiré / Révoqué), used by, used at; CSV export Route Handler `/api/admin/codes/[batch]/export` (permission `codes.generate`, checks the batch's faculty, `Content-Disposition`; code, "3A · Oran", deadline, status).
+- **K3 – Printable cards**: A4 `@media print`, 10 cards per page, none cut across pages: logo + faculty name, emblem (or monogram), level, code in large monospace, "Active ton année sur tachyqcm.com/oran → Abonnement → Activer un code", deadline, cut lines.
+- **K4 – Revoke / extend unused codes**: revoke sets `validUntil` to now (no schema change), confirmation with count, audited; extend the deadline of unused codes.
+- **K5 – Code search**: global (prefix tells the faculty, old `TQ-XXXX-XXXX` codes searched everywhere, shown as "Ancien format"): who redeemed it, when, and the subscription created; box on the faculty codes page and in the `/admin` global block.
+- K6 (optional, migration) seller field on batches; K7 (optional) launch codes tied to `promoEndsAt`; K8 (optional, later) codes for the "Me prévenir" list.
 
 ## Notes
 
-<!-- any extra notes-->
+- Faculty scope: codes belong to a faculty year; Oran's page never lists Alger's batches; a faculty year id of another faculty is refused (`assertFacultyYearIn`). Generating is allowed for hidden years.
+- Architecture: services `src/server/admin/codes.ts` (`listBatches(facultyId)`, `generateBatch(actor, facultyId, facultyYearId, …)`, `getBatch`, `findCode(code)` global, `revokeUnused`, `extendBatch`); pure `src/lib/admin/codes.ts` (`generateCode(random)` random part only, `CODE_ALPHABET`, batch status rules) with tests; the full code always goes through `formatCode` (shared with `redeem.ts`). UI in `src/components/admin/codes/` (`BatchTable`, `GenerateCodesSheet`, `CodeSearch`, `PrintableCodes`). Batch route: label URL-encoded or a hash.
+- Admin only (`codes.generate`); redeem side and its rate limits unchanged. No cache tags (codes never change student content).
+- Acceptance: 1000 codes in one action, unique, `TQ-<CODE>-XXXX-XXXX`, redeemable on `/<faculty>/subscription` and granting their own faculty year (also from another faculty, S1); revoked / expired refused at redeem; 10 cards per A4 page; search finds the redeemer; lint, tests, build pass; `script/check-admin-codes.ts` passes on the dev branch.
 
 ## History
 

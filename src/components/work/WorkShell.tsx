@@ -50,7 +50,7 @@ export async function WorkShell({ area, children }: { area: WorkView; children: 
         defaultOpen={cookieStore.get(SIDEBAR_COOKIE)?.value !== "false"}
       >
         <ViewAccent view={area} />
-        <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-0.5 bg-primary" />
+        <div aria-hidden="true" data-print-hide className="fixed inset-x-0 top-0 z-50 h-0.5 bg-primary" />
         <WorkSidebar area={area} role={user.role} counts={counts} faculties={faculties} />
         <SidebarInset>
           <WorkTopBar area={area} user={user} viewSwitch={viewSwitch} />

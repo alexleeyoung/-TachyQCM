@@ -2,8 +2,12 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { CreditCard, FilePenLine, FilePlus2, FileStack, Flag, KeyRound } from "lucide-react";
 
+import Link from "next/link";
+
 import { CountCard, SoonShortcut, WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
+import { Button } from "@/components/ui/button";
+import { codesPath } from "@/lib/admin/codes";
 import { ADMIN_ROOT, adminFacultyPath } from "@/lib/faculty/paths";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { requirePermission } from "@/server/auth";
@@ -65,7 +69,11 @@ async function AdminFacultyHome({ params }: { params: Promise<{ faculty: string 
         <div className="flex flex-wrap gap-2">
           <SoonShortcut icon={FileStack} label="Nouvel examen" />
           <SoonShortcut icon={FilePlus2} label="Nouvelle question" />
-          <SoonShortcut icon={KeyRound} label="Générer des codes" />
+          <Button asChild variant="outline" className="h-10 rounded-xl">
+            <Link href={`${codesPath(faculty.slug)}?new=1`}>
+              <KeyRound aria-hidden="true" /> Générer des codes
+            </Link>
+          </Button>
         </div>
       </WorkSection>
     </div>

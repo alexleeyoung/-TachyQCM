@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 
+import { CodeSearch } from "@/components/admin/codes/CodeSearch";
 import { ContinueFacultyCard, FacultyAdminCard, GlobalAdminLinks } from "@/components/admin/faculties/FacultyCards";
 import { TransferSubscriptionDialog } from "@/components/admin/subscriptions/TransferSubscriptionDialog";
 import { WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
@@ -33,6 +34,7 @@ async function AdminFaculties() {
   const last = data.cards.find((c) => c.slug === lastSlug);
   const manage = can(session.role, "faculties.manage");
   const transfer = can(session.role, "subscriptions.transfer");
+  const codes = can(session.role, "codes.generate");
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-8">
@@ -65,9 +67,18 @@ async function AdminFaculties() {
         )}
       </WorkSection>
 
-      {(manage || transfer) && (
+      {(manage || transfer || codes) && (
         <WorkSection title="Toutes les facultés" action={transfer && <TransferSubscriptionDialog />}>
           {manage && <GlobalAdminLinks pendingReceipts={data.pendingReceipts} />}
+          {codes && (
+            <div className="mt-4 grid gap-3 rounded-2xl border bg-card p-4 sm:p-5">
+              <div>
+                <h3 className="font-semibold">Retrouver un code d&apos;activation</h3>
+                <p className="text-sm text-muted-foreground">Toutes les facultés : le préfixe du code (TQ-ORA-…) indique la sienne.</p>
+              </div>
+              <CodeSearch />
+            </div>
+          )}
         </WorkSection>
       )}
     </div>
