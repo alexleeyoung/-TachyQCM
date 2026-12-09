@@ -14,7 +14,8 @@ export type RateLimitBucket =
   | "player"
   | "report"
   | "faculty-interest"
-  | "report-thanks";
+  | "report-thanks"
+  | "import";
 
 type Window = Parameters<typeof Ratelimit.slidingWindow>[1];
 
@@ -29,6 +30,8 @@ const LIMITS: Partial<Record<RateLimitBucket, { limit: number; window: Window }>
   "faculty-interest": { limit: 5, window: "1 h" },
   // "Merci, la question que tu as signalée a été corrigée" (reports inbox G3), per student
   "report-thanks": { limit: 3, window: "1 d" },
+  // Saved imports of a sub admin (workspace part 4), per user; admins aren't limited
+  import: { limit: 10, window: "1 d" },
 };
 
 const configured = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);

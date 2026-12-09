@@ -42,6 +42,8 @@ export interface CommitImportResult {
   questions: number;
   cases: number;
   published: boolean;
+  /** Sub admin drafts sent to the review queue. */
+  sentToReview: boolean;
 }
 
 export interface UndoImportResult {

@@ -5,7 +5,7 @@ import { ArrowRight, CircleCheck, Undo2, Upload } from "lucide-react";
 import { useState } from "react";
 
 import { UndoImportDialog } from "@/components/admin/import/UndoImportDialog";
-import { useAdminFacultyPath } from "@/components/faculty/FacultyProvider";
+import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { plural } from "@/lib/format";
@@ -14,12 +14,20 @@ import type { CommitImportResult, ImportExamOption } from "@/types/admin-import"
 interface ImportDoneProps {
   result: CommitImportResult;
   exam: ImportExamOption | null;
+  /** Admins review the drafts; sub admins find them in "Mes questions". */
+  canPublish: boolean;
   onAnother: () => void;
 }
 
+function statusText(result: CommitImportResult): string {
+  if (result.published) return "Publiées";
+  if (result.sentToReview) return "En relecture";
+  return "En brouillon";
+}
+
 /** Importé ✓: where the questions went, what to do next, and the 24 h undo. */
-export function ImportDone({ result, exam, onAnother }: ImportDoneProps) {
-  const adminPath = useAdminFacultyPath();
+export function ImportDone({ result, exam, canPublish, onAnother }: ImportDoneProps) {
+  const { path } = useWorkPaths();
   const [undoing, setUndoing] = useState(false);
   const [undone, setUndone] = useState(false);
 
@@ -37,19 +45,24 @@ export function ImportDone({ result, exam, onAnother }: ImportDoneProps) {
             <p className="text-sm text-muted-foreground">
               {undone
                 ? "Les questions de cet import sont dans la corbeille."
-                : `${result.published ? "Publiées" : "En brouillon"} à la fin de ${exam?.label ?? "l'examen"}. Ajoute les images dans l'éditeur.`}
+                : `${statusText(result)} à la fin de ${exam?.label ?? "l'examen"}. Ajoute les images dans l'éditeur.`}
+              {!undone && !canPublish && !result.sentToReview && " Envoie-les en relecture depuis « Mes questions » quand elles sont prêtes."}
             </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild>
-            <Link href={adminPath(`/exams/${result.examId}`)}>
+            <Link href={path(`/exams/${result.examId}`)}>
               Ouvrir l&apos;examen <ArrowRight />
             </Link>
           </Button>
           {!result.published && !undone && (
             <Button variant="outline" asChild>
-              <Link href={adminPath("/questions?tab=review")}>Relire les brouillons</Link>
+              {canPublish ? (
+                <Link href={path("/questions?tab=review")}>Relire les brouillons</Link>
+              ) : (
+                <Link href={path("/questions")}>Mes questions</Link>
+              )}
             </Button>
           )}
           <Button variant="outline" onClick={onAnother}>

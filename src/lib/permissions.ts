@@ -14,7 +14,10 @@ const RULES = {
   "question.editOwn": ["ADMIN", "SUB_ADMIN"],
   "question.editAny": ["ADMIN"],
   "question.publish": ["ADMIN"],
+  // Import with publish and exam / course creation (admin part 8)
   "question.import": ["ADMIN"],
+  // Import as drafts into existing exams, own history and undo (workspace part 4)
+  "question.importOwn": ["ADMIN", "SUB_ADMIN"],
   "codes.generate": ["ADMIN"],
   "users.manage": ["ADMIN"],
   "reports.handleOwn": ["ADMIN", "SUB_ADMIN"],

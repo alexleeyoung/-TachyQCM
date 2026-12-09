@@ -5,7 +5,7 @@ import { ArrowRight, Download, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { ExamFormSheet } from "@/components/admin/exams/ExamFormSheet";
-import { useAdminFacultyPath, useFaculty } from "@/components/faculty/FacultyProvider";
+import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,7 +19,8 @@ interface ExamStepProps {
   exam: ImportExamOption | null;
   /** May be set before the list knows it (an exam just created). */
   examId: string | null;
-  formOptions: ExamFormOptions;
+  /** null: no "Nouvel examen" (sub admins import into existing exams only). */
+  formOptions: ExamFormOptions | null;
   /** A preview is open: the exam can't change under it. */
   locked: boolean;
   onChoose: (id: string | null) => void;
@@ -36,11 +37,11 @@ function groupByModule(exams: readonly ImportExamOption[]): { title: string; exa
   return [...groups.values()];
 }
 
-/** ① The exam the questions go into: an existing one of this faculty, or a new one. */
+/** ① The exam the questions go into: an existing one of this faculty, or a new one (admins). */
 export function ExamStep({ exams, exam, examId, formOptions, locked, onChoose }: ExamStepProps) {
   const [creating, setCreating] = useState(false);
-  const { slug } = useFaculty();
-  const adminPath = useAdminFacultyPath();
+  const { slug, path } = useWorkPaths();
+  const emptyText = formOptions ? "Aucun examen : crée-le" : "Aucun examen : demande-le à un admin";
 
   return (
     <Card>
@@ -51,7 +52,7 @@ export function ExamStep({ exams, exam, examId, formOptions, locked, onChoose }:
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Select value={examId ?? ""} onValueChange={(v) => onChoose(v || null)} disabled={locked}>
             <SelectTrigger className="w-full sm:max-w-md" aria-label="Examen">
-              <SelectValue placeholder={exams.length > 0 ? "Choisir un examen" : "Aucun examen : crée-le"} />
+              <SelectValue placeholder={exams.length > 0 ? "Choisir un examen" : emptyText} />
             </SelectTrigger>
             <SelectContent className="max-h-80">
               {groupByModule(exams).map((group) => (
@@ -66,10 +67,13 @@ export function ExamStep({ exams, exam, examId, formOptions, locked, onChoose }:
               ))}
             </SelectContent>
           </Select>
-          <Button variant="outline" onClick={() => setCreating(true)} disabled={locked}>
-            <Plus /> Nouvel examen
-          </Button>
+          {formOptions && (
+            <Button variant="outline" onClick={() => setCreating(true)} disabled={locked}>
+              <Plus /> Nouvel examen
+            </Button>
+          )}
         </div>
+        {!formOptions && <p className="text-xs text-muted-foreground">Examen manquant ? Demande-le à un admin.</p>}
 
         {locked && <p className="text-xs text-muted-foreground">Annule la vérification pour changer d&apos;examen.</p>}
         {exam && (
@@ -79,7 +83,7 @@ export function ExamStep({ exams, exam, examId, formOptions, locked, onChoose }:
                 ? `${plural(exam.questionsCount, "question")} déjà : l'import s'ajoute à la suite.`
                 : "Examen vide : l'import le remplit dans l'ordre du fichier."}
             </span>
-            <Link href={adminPath(`/exams/${exam.id}`)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+            <Link href={path(`/exams/${exam.id}`)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
               Ouvrir l&apos;examen <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>
             {exam.questionsCount > 0 && (
@@ -92,7 +96,7 @@ export function ExamStep({ exams, exam, examId, formOptions, locked, onChoose }:
         {examId && !exam && <p className="text-sm text-muted-foreground">Examen créé : chargement…</p>}
       </CardContent>
 
-      {creating && (
+      {creating && formOptions && (
         <ExamFormSheet target={{ mode: "create" }} options={formOptions} onClose={() => setCreating(false)} onCreated={(id) => onChoose(id)} />
       )}
     </Card>

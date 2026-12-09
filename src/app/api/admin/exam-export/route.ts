@@ -9,11 +9,12 @@ import { findAdminFaculty } from "@/server/admin/resolve-faculty";
 import { assertStaffFaculty } from "@/server/staff-faculties";
 
 /**
- * An exam of a faculty as the import file (decision I6), answers included: admins only.
+ * An exam of a faculty as the import file (decision I6), answers included: admins, and sub
+ * admins in their assigned faculties (workspace part 4, read-only template with real courses).
  * `?faculty=<slug>&exam=<id>&format=xlsx|csv`.
  */
 export async function GET(request: NextRequest) {
-  const user = await requirePermission("question.import");
+  const user = await requirePermission("question.importOwn");
   const params = request.nextUrl.searchParams;
   const format = exportFormatSchema.parse(params.get("format") ?? "xlsx");
   const notFound = new Response("Introuvable dans cette faculté.", { status: 404 });

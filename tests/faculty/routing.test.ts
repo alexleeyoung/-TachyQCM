@@ -275,6 +275,9 @@ describe("no hard-coded student links", () => {
       "src/components/admin/reports/ReportInbox.tsx",
       "src/components/admin/reports/ReportGroupDetail.tsx",
       "src/components/admin/reports/ReportFilters.tsx",
+      "src/components/admin/import/ExamStep.tsx",
+      "src/components/admin/import/ImportDone.tsx",
+      "src/components/admin/import/ImportHistory.tsx",
     ];
     const offenders = shared.filter((file) => /adminFacultyPath|useAdminFacultyPath|["'`]\/admin\//.test(readFileSync(join(root, file), "utf8")));
     expect(offenders).toEqual([]);

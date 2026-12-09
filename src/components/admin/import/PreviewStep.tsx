@@ -29,6 +29,7 @@ interface PreviewStepProps {
   initial: ImportFilePreview;
   exam: ImportExamOption | null;
   canPublish: boolean;
+  canCreateCourse: boolean;
   onCancel: () => void;
   onDone: (result: CommitImportResult) => void;
 }
@@ -62,7 +63,7 @@ function unknownCourses(rows: readonly CheckedRow[]): { name: string; rows: numb
 }
 
 /** ③ Every row as it will be saved; fix or exclude the wrong ones, then import. */
-export function PreviewStep({ initial, exam, canPublish, onCancel, onDone }: PreviewStepProps) {
+export function PreviewStep({ initial, exam, canPublish, canCreateCourse, onCancel, onDone }: PreviewStepProps) {
   const { slug: faculty } = useFaculty();
   const [preview, setPreview] = useState<ImportPreview>(initial);
   const [filter, setFilter] = useState<RowFilter>(initial.summary.errors > 0 ? "errors" : "all");
@@ -70,7 +71,7 @@ export function PreviewStep({ initial, exam, canPublish, onCancel, onDone }: Pre
   const [shown, setShown] = useState(PAGE);
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [pending, startTransition] = useTransition();
-  const [committing, setCommitting] = useState<"draft" | "publish" | null>(null);
+  const [committing, setCommitting] = useState<"draft" | "review" | "publish" | null>(null);
   const { summary } = preview;
   const unknown = useMemo(() => unknownCourses(preview.rows), [preview.rows]);
   const visible = preview.rows.filter((r) => matches(r, filter));
@@ -111,15 +112,24 @@ export function PreviewStep({ initial, exam, canPublish, onCancel, onDone }: Pre
     });
   }
 
-  function commit(publish: boolean) {
-    setCommitting(publish ? "publish" : "draft");
+  function commit(mode: "draft" | "review" | "publish") {
+    setCommitting(mode);
     startTransition(async () => {
       const rows = preview.rows.filter((r) => !r.excluded).map((r) => ({ line: r.line, cells: r.cells }));
-      const result = await commitImportAction({ faculty, examId: preview.examId, fileName: initial.fileName, rows, skipped: summary.excluded, publish });
+      const result = await commitImportAction({
+        faculty,
+        examId: preview.examId,
+        fileName: initial.fileName,
+        rows,
+        skipped: summary.excluded,
+        publish: mode === "publish",
+        sendToReview: mode === "review",
+      });
       setCommitting(null);
       setConfirmPublish(false);
       if (!result.success) return void toast.error(result.error);
-      toast.success(`${plural(result.data.questions, "question")} importée${result.data.questions > 1 ? "s" : ""}.`);
+      const n = result.data.questions;
+      toast.success(`${plural(n, "question")} importée${n > 1 ? "s" : ""}${result.data.sentToReview ? " et envoyée" + (n > 1 ? "s" : "") + " en relecture" : ""}.`);
       onDone(result.data);
     });
   }
@@ -165,15 +175,23 @@ export function PreviewStep({ initial, exam, canPublish, onCancel, onDone }: Pre
             <CircleX className="text-destructive" aria-hidden="true" />
             <AlertDescription className="grid gap-2">
               <span>
-                {unknown.length === 1 ? "Un cours" : `${unknown.length} cours`} absent{unknown.length > 1 ? "s" : ""} du module {preview.moduleName} :
-                crée-le{unknown.length > 1 ? "s" : ""}, ou corrige le nom dans les lignes.
+                {unknown.length === 1 ? "Un cours" : `${unknown.length} cours`} absent{unknown.length > 1 ? "s" : ""} du module {preview.moduleName} :{" "}
+                {canCreateCourse
+                  ? `crée-le${unknown.length > 1 ? "s" : ""}, ou corrige le nom dans les lignes.`
+                  : `corrige le nom dans les lignes, ou demande-le${unknown.length > 1 ? "s" : ""} à un admin.`}
               </span>
               <span className="flex flex-wrap gap-2">
-                {unknown.map((c) => (
-                  <Button key={c.name} variant="outline" size="sm" className="h-7" disabled={pending} onClick={() => createCourse(c.name)}>
-                    <Plus /> {c.name} <span className="text-muted-foreground">({plural(c.rows, "ligne")})</span>
-                  </Button>
-                ))}
+                {unknown.map((c) =>
+                  canCreateCourse ? (
+                    <Button key={c.name} variant="outline" size="sm" className="h-7" disabled={pending} onClick={() => createCourse(c.name)}>
+                      <Plus /> {c.name} <span className="text-muted-foreground">({plural(c.rows, "ligne")})</span>
+                    </Button>
+                  ) : (
+                    <span key={c.name} className="rounded-md border px-2 py-0.5 text-xs">
+                      {c.name} <span className="text-muted-foreground">({plural(c.rows, "ligne")})</span>
+                    </span>
+                  ),
+                )}
               </span>
             </AlertDescription>
           </Alert>
@@ -218,7 +236,7 @@ export function PreviewStep({ initial, exam, canPublish, onCancel, onDone }: Pre
               pending={pending}
               onEdit={() => setEditing(editing === row.line ? null : row.line)}
               onToggleExclude={() => update(row.line, (r) => ({ ...r, excluded: !r.excluded }))}
-              onCreateCourse={createCourse}
+              onCreateCourse={canCreateCourse ? createCourse : undefined}
               editor={
                 editing === row.line && !row.excluded ? (
                   <RowEditor
@@ -254,14 +272,27 @@ export function PreviewStep({ initial, exam, canPublish, onCancel, onDone }: Pre
           <Button variant="ghost" onClick={onCancel} disabled={pending}>
             Annuler
           </Button>
-          {canPublish && (
-            <Button variant="outline" onClick={() => setConfirmPublish(true)} disabled={!ready || pending}>
-              Importer et publier
-            </Button>
+          {canPublish ? (
+            <>
+              <Button variant="outline" onClick={() => setConfirmPublish(true)} disabled={!ready || pending}>
+                Importer et publier
+              </Button>
+              <Button onClick={() => commit("draft")} disabled={!ready || pending} loading={committing === "draft"}>
+                Importer {plural(summary.valid, "question")} en brouillon
+              </Button>
+            </>
+          ) : (
+            // Sub admins: always drafts; an admin publishes them from the review queue
+            <>
+              <Button variant="outline" onClick={() => commit("draft")} disabled={!ready || pending} loading={committing === "draft"}>
+                Garder en brouillon
+              </Button>
+              <Button onClick={() => commit("review")} disabled={!ready || pending} loading={committing === "review"}>
+                <span className="sm:hidden">Envoyer en relecture</span>
+                <span className="hidden sm:inline">Importer {plural(summary.valid, "question")} et envoyer en relecture</span>
+              </Button>
+            </>
           )}
-          <Button onClick={() => commit(false)} disabled={!ready || pending} loading={committing === "draft"}>
-            Importer {plural(summary.valid, "question")} en brouillon
-          </Button>
         </div>
       </div>
 
@@ -278,7 +309,7 @@ export function PreviewStep({ initial, exam, canPublish, onCancel, onDone }: Pre
         }
         confirmLabel={`Publier ${plural(summary.valid, "question")}`}
         pending={committing === "publish"}
-        onConfirm={() => commit(true)}
+        onConfirm={() => commit("publish")}
       />
     </Card>
   );
