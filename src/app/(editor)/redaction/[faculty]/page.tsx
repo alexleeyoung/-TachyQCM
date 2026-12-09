@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { CircleCheck, FilePenLine, FilePlus2, Flag, NotebookPen } from "lucide-react";
+import Link from "next/link";
+import { CircleCheck, FilePenLine, FilePlus2, Flag, NotebookPen, Plus } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { CountCard, SoonBadge, SoonShortcut, WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
+import { CountCard, WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
-import { periodLabel } from "@/lib/sessions/exams";
+import { editorFacultyPath } from "@/lib/faculty/paths";
 import { requireFacultyAccess } from "@/server/auth";
 import { getFacultyBySlug } from "@/server/faculties";
 import { getEditorHomeData, getStaffUser, type EditorLastExam } from "@/server/staff";
@@ -41,7 +43,8 @@ async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) 
             count={data.drafts}
             label={data.drafts === 1 ? "brouillon" : "brouillons"}
             emptyText="Aucun brouillon"
-            action="soon"
+            // Until "Mes questions" (part 2): the exams holding their questions
+            action={{ href: editorFacultyPath(faculty.slug, "/exams?mine=1"), label: "Mes examens" }}
           />
           <CountCard
             icon={CircleCheck}
@@ -62,38 +65,55 @@ async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) 
       </WorkSection>
 
       <WorkSection title="Continuer la saisie">
-        <LastExamCard exam={data.lastExam} />
+        <LastExamCard exam={data.lastExam} slug={faculty.slug} />
       </WorkSection>
 
       <WorkSection title="Raccourcis">
         <div className="flex flex-wrap gap-2">
-          <SoonShortcut icon={FilePlus2} label="Nouvelle question" />
+          {/* A question always starts from an exam */}
+          <Button asChild variant="outline" className="h-10 rounded-xl">
+            <Link href={editorFacultyPath(faculty.slug, "/exams")}>
+              <FilePlus2 aria-hidden="true" /> Nouvelle question
+            </Link>
+          </Button>
         </div>
       </WorkSection>
     </div>
   );
 }
 
-function LastExamCard({ exam }: { exam: EditorLastExam | null }) {
+function LastExamCard({ exam, slug }: { exam: EditorLastExam | null; slug: string }) {
   return (
     <Card className="py-0">
-      <CardContent className="flex items-center gap-4 p-5">
+      <CardContent className="flex flex-wrap items-center gap-4 p-5">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
           <NotebookPen className="size-5" aria-hidden="true" />
         </span>
         {exam ? (
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-medium">
-              {exam.moduleName} · {exam.sourceName} {exam.examYear} {periodLabel(exam.period)}
-            </p>
-            <p className="text-sm text-muted-foreground">{exam.questions === 1 ? "1 question saisie" : `${exam.questions} questions saisies`} par toi</p>
-          </div>
+          <>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">{exam.label}</p>
+              <p className="text-sm text-muted-foreground">{exam.questions === 1 ? "1 question saisie" : `${exam.questions} questions saisies`} par toi</p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Button asChild variant="outline" size="sm">
+                <Link href={editorFacultyPath(slug, `/exams/${exam.id}`)}>Ouvrir l&apos;examen</Link>
+              </Button>
+              <Button asChild size="sm">
+                <Link href={editorFacultyPath(slug, `/exams/${exam.id}/questions/new`)}>
+                  <Plus aria-hidden="true" /> Question
+                </Link>
+              </Button>
+            </div>
+          </>
         ) : (
-          <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-            Tu n&apos;as encore saisi aucune question dans cette faculté. L&apos;éditeur arrive bientôt.
-          </p>
+          <>
+            <p className="min-w-0 flex-1 text-sm text-muted-foreground">Tu n&apos;as encore saisi aucune question dans cette faculté. Choisis un examen pour commencer.</p>
+            <Button asChild size="sm" className="shrink-0">
+              <Link href={editorFacultyPath(slug, "/exams")}>Choisir un examen</Link>
+            </Button>
+          </>
         )}
-        <SoonBadge className="shrink-0" />
       </CardContent>
     </Card>
   );

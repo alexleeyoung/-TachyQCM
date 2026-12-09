@@ -26,6 +26,8 @@ export interface AdminExamRow {
   /** Soft-deleted questions (they still block a delete and a module change). */
   deleted: number;
   cases: number;
+  /** Workspace only: the viewer's own live questions in this exam ("Mes qst"). */
+  mine?: number;
 }
 
 export interface FacetOption {
@@ -42,6 +44,10 @@ export interface AdminExamPage {
   totalAll: number;
   /** Published questions of every exam. */
   publishedAll: number;
+  /** Workspace: exams of the faculty holding the viewer's questions ("Mes examens"). */
+  mineAll?: number;
+  /** Workspace: the viewer's live questions in the faculty ("tu as saisi 63 questions"). */
+  mineQuestions?: number;
   /** Filter options, each counted under the other filters and the search. */
   options: {
     studyYear: FacetOption[];
@@ -93,11 +99,25 @@ export interface OutlineQuestion {
   status: OutlineStatus;
   noExplanation: boolean;
   openReports: number;
+  /** Who typed it (ownership: sub admins edit and move their own items only). */
+  createdById: string | null;
+  /** "Amine B." (null: unknown or deleted account). */
+  authorName: string | null;
 }
 
 export type OutlineItem =
   | { kind: "question"; question: OutlineQuestion }
-  | { kind: "case"; id: string; number: number; position: number; excerpt: string; hasImage: boolean; questions: OutlineQuestion[] };
+  | {
+      kind: "case";
+      id: string;
+      number: number;
+      position: number;
+      excerpt: string;
+      hasImage: boolean;
+      questions: OutlineQuestion[];
+      createdById: string | null;
+      authorName: string | null;
+    };
 
 export interface ExamCourseCoverage {
   id: string;

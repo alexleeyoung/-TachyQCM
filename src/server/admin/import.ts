@@ -216,7 +216,7 @@ export async function commitImport(actor: Actor, facultyId: string, input: Commi
       }
       const caseId = newId();
       const position = place++;
-      cases.push({ id: caseId, examId: exam.id, position, statement: block.statement });
+      cases.push({ id: caseId, examId: exam.id, position, statement: block.statement, createdById: actor.id });
       audits.push({ actorId: actor.id, facultyId, action: "CREATE", entityType: "clinical_case", entityId: caseId, after: { examId: exam.id, position, statement: block.statement, imageUrl: null, imageAlt: null } });
       block.questions.forEach((q, i) => addQuestion(q, i + 1, caseId));
     }

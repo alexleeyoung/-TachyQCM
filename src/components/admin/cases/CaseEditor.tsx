@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, EllipsisVertical, FileQuestion, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, EllipsisVertical, FileQuestion, Lock, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, useTransition, type ClipboardEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 
@@ -14,6 +14,7 @@ import { CaseQuestionControls, QuestionRow } from "@/components/admin/exams/Exam
 import { ConfirmDialog } from "@/components/admin/kit/ConfirmDialog";
 import { ImageField } from "@/components/questions/editor/ImageField";
 import { pastedImage, useImageUpload } from "@/components/questions/editor/use-image-upload";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -160,6 +161,15 @@ export function CaseEditor({ data, faculty, paths, imagesEnabled }: CaseEditorPr
         )}
       </header>
 
+      {clinicalCase && !canEdit && (
+        <Alert>
+          <Lock aria-hidden="true" />
+          <AlertDescription>
+            Créé par {clinicalCase.createdByName ?? "un admin"} · lecture seule : tu ne peux modifier que tes propres cas cliniques.
+          </AlertDescription>
+        </Alert>
+      )}
+
       <form
         aria-label="Cas clinique"
         className="grid gap-5 rounded-2xl border border-l-4 border-l-cas-clinique bg-card p-4 shadow-card sm:p-6"
@@ -260,6 +270,8 @@ function CaseQuestions({ data, paths }: { data: CaseEditorData; paths: CasePaths
     excerpt: "",
     hasImage: c.imageUrl !== null,
     questions: c.questions,
+    createdById: null,
+    authorName: c.createdByName,
   };
   const newQuestion = `${paths.caseBase}${c.id}/questions/new`;
 

@@ -4,8 +4,7 @@ import { cache } from "react";
 
 import type { Role } from "@/lib/auth/roles";
 import { prisma } from "@/lib/prisma";
-import type { ExamPeriod } from "@/lib/sessions/exams";
-import { kindLabel } from "@/lib/sessions/filters";
+import { examLabel } from "@/lib/sessions/exams";
 
 /** Items waiting for a staff member: receipts to review (admins) and open reports on questions. */
 export interface StaffCounts {
@@ -134,10 +133,9 @@ export async function getEditorFacultyCards(userId: string, facultyIds: string[]
 }
 
 export interface EditorLastExam {
-  examYear: number;
-  period: ExamPeriod;
-  moduleName: string;
-  sourceName: string;
+  id: string;
+  /** "Cardiologie 2024 · P2 · Externat" */
+  label: string;
   /** This staff member's questions in that exam. */
   questions: number;
 }
@@ -171,10 +169,8 @@ export async function getEditorHomeData(userId: string, facultyId: string): Prom
   const count = (status: "DRAFT" | "PUBLISHED") => byStatus.find((g) => g.status === status)?._count._all ?? 0;
   const lastExam = last
     ? {
-        examYear: last.exam.examYear,
-        period: last.exam.period,
-        moduleName: last.exam.module.name,
-        sourceName: kindLabel(last.exam.kind),
+        id: last.examId,
+        label: examLabel({ moduleName: last.exam.module.name, examYear: last.exam.examYear, period: last.exam.period, kind: last.exam.kind }),
         questions: await prisma.question.count({ where: { ...mine, examId: last.examId } }),
       }
     : null;

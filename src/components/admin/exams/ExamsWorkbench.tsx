@@ -77,8 +77,7 @@ export function ExamsWorkbench(props: ExamsWorkbenchProps) {
             rows={props.page.rows}
             totalAll={props.page.totalAll}
             now={props.now}
-            onEdit={(exam) => setSheet({ mode: "edit", exam })}
-            onDelete={askDelete}
+            manage={{ onEdit: (exam) => setSheet({ mode: "edit", exam }), onDelete: askDelete }}
           />
           {props.page.total > 0 && <Pagination total={props.page.total} window={props.page.window} size={props.size} />}
         </>

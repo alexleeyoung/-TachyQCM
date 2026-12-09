@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { FacultyColor, RememberAdminFaculty } from "@/components/faculty/FacultyColor";
 import { FacultyProvider } from "@/components/faculty/FacultyProvider";
+import { WorkPathsProvider } from "@/components/work/WorkPathsProvider";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { getActiveFaculties } from "@/server/faculties";
 
@@ -32,7 +33,9 @@ export default async function AdminFacultyLayout({ children, params }: LayoutPro
       <RememberAdminFaculty slug={slug} />
       {/* `contents`: no box of its own, the color variables still inherit */}
       <div data-faculty-color={color} className="contents">
-        {children}
+        <WorkPathsProvider area="admin" slug={slug}>
+          {children}
+        </WorkPathsProvider>
       </div>
     </FacultyProvider>
   );

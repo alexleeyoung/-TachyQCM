@@ -2,7 +2,6 @@ import {
   ClipboardList,
   CreditCard,
   FilePenLine,
-  FilePlus2,
   FileStack,
   Flag,
   FolderTree,
@@ -97,8 +96,9 @@ function editorNav(slug: string | null): WorkNavSection[] {
     {
       items: [
         { label: "Accueil", href: path("/"), icon: House, permission: "editor.access", ready: true, exact: true },
+        // A question always starts from an exam ("+ Question" on the exam page)
+        { label: "Examens", href: path("/exams"), icon: FileStack, permission: "question.create", ready: true, alsoActiveOn: [path("/cases")] },
         { label: "Mes questions", href: path("/questions"), icon: FilePenLine, permission: "question.editOwn", ready: false },
-        { label: "Nouvelle question", href: path("/questions/new"), icon: FilePlus2, permission: "question.create", ready: false },
         { label: "Signalements", href: path("/reports"), icon: Flag, permission: "reports.handleOwn", ready: false, badge: "reports" },
       ],
     },

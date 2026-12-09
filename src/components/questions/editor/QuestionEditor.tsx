@@ -106,7 +106,36 @@ function subscribeNever() {
 export function QuestionEditorClient(props: QuestionEditorProps) {
   const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
   if (!hydrated) return <QuestionEditorSkeleton />;
+  // Someone else's question (sub admins): looked at, never edited (no form, no local draft)
+  if (!props.data.canEdit && props.data.question) return <ReadOnlyQuestion data={props.data} paths={props.paths} />;
   return <QuestionEditor {...props} />;
+}
+
+/** Another author's question: the student preview with the correction, so it isn't typed twice. */
+function ReadOnlyQuestion({ data, paths }: { data: QuestionEditorData; paths: EditorPaths }) {
+  const question = data.question!;
+  const { clinicalCase } = data;
+  const caseInfo = clinicalCase ? caseInfoOf(clinicalCase, question.numberInCase) : null;
+  const course = data.courses.find((c) => c.id === question.values.courseId);
+  return (
+    <div className="mx-auto grid w-full max-w-3xl gap-5">
+      <EditorHeader data={data} number={question.number} paths={paths} onDelete={() => {}} />
+      <Alert>
+        <Lock aria-hidden="true" />
+        <AlertDescription>
+          Créée par {question.createdByName ?? "un autre membre"} · lecture seule : tu ne peux modifier que tes propres questions.
+        </AlertDescription>
+      </Alert>
+      <StudentPreview
+        values={question.values}
+        number={question.number}
+        total={data.exam.questionsCount}
+        courseName={course?.name ?? "Cours"}
+        examLabel={data.exam.studentLabel}
+        clinicalCase={clinicalCase && caseInfo ? { ...clinicalCase, info: caseInfo } : null}
+      />
+    </div>
+  );
 }
 
 export function QuestionEditorSkeleton() {
@@ -337,14 +366,6 @@ function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorP
             >
               Ignorer
             </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-      {!canEdit && question && (
-        <Alert>
-          <Lock aria-hidden="true" />
-          <AlertDescription>
-            Créée par {question.createdByName ?? "un autre membre"} : tu ne peux modifier que tes propres questions.
           </AlertDescription>
         </Alert>
       )}

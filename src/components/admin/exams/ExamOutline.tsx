@@ -1,7 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRightFromLine, FileQuestion, FileWarning, Flag, FolderInput, Image as ImageIcon, ListOrdered, Plus, Stethoscope, TriangleAlert } from "lucide-react";
+import {
+  ArrowRightFromLine,
+  FileQuestion,
+  FileWarning,
+  Flag,
+  FolderInput,
+  Image as ImageIcon,
+  ListOrdered,
+  Plus,
+  Stethoscope,
+  TriangleAlert,
+  UserRound,
+} from "lucide-react";
 
 import { MoveToPositionDialog } from "@/components/admin/cases/MoveToPositionDialog";
 import { useOrdering, type Ordering } from "@/components/admin/cases/use-ordering";
@@ -19,7 +31,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
+import type { Role } from "@/lib/auth/roles";
 import { plural } from "@/lib/format";
+import { can, canEditCase, canEditQuestion } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import type { OutlineItem, OutlineQuestion } from "@/types/admin-exams";
 
@@ -39,9 +53,11 @@ interface ExamOutlineProps {
   items: OutlineItem[];
   deleted: number;
   paths: OutlinePaths;
-  /** May add cases and reorder. */
-  canEdit: boolean;
+  /** Who looks: admins move anything; sub admins add, and move their own items only. */
+  viewer: Viewer;
 }
+
+type Viewer = { id: string; role: Role };
 
 type CaseItem = Extract<OutlineItem, { kind: "case" }>;
 
@@ -54,16 +70,31 @@ function caseLabel(c: CaseItem): string {
   return `Cas clinique ${c.number}`;
 }
 
+/** Someone else's item (sub admins): who typed it, instead of the move controls. */
+function AuthorChip({ name }: { name: string | null }) {
+  return (
+    <span className="inline-flex max-w-32 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground" title={`Saisie par ${name ?? "un admin"} · lecture seule`}>
+      <UserRound className="size-3 shrink-0" aria-hidden="true" />
+      <span className="truncate">{name ?? "Admin"}</span>
+    </span>
+  );
+}
+
 /**
  * Questions and clinical cases in exam order, as students get them. Numbers follow that
  * order; a row opens the editor. Blocks (a standalone question or a whole case) and the
  * questions inside a case move with ↑ / ↓ or "Déplacer en position…".
  */
-export function ExamOutline({ examId, items, deleted, paths, canEdit }: ExamOutlineProps) {
+export function ExamOutline({ examId, items, deleted, paths, viewer }: ExamOutlineProps) {
   const ordering = useOrdering();
   const ordered = items.flatMap((item) => (item.kind === "question" ? [item.question] : item.questions));
   const numbers = new Map(ordered.map((q, i) => [q.id, i + 1]));
   const cases = items.filter((i): i is CaseItem => i.kind === "case");
+  const canEdit = can(viewer.role, "question.create");
+  const ownQuestion = (q: OutlineQuestion) => canEditQuestion(viewer, q.createdById);
+  const ownCase = (c: CaseItem) => canEditCase(viewer, c.createdById);
+  // A question goes only into a case the viewer may change
+  const targetCases = cases.filter(ownCase);
 
   return (
     <Card className="gap-0 py-0">
@@ -105,7 +136,7 @@ export function ExamOutline({ examId, items, deleted, paths, canEdit }: ExamOutl
                   number={numbers.get(item.question.id)!}
                   href={`${paths.questionBase}${item.question.id}`}
                   controls={
-                    canEdit && (
+                    ownQuestion(item.question) ? (
                       <BlockControls
                         ordering={ordering}
                         examId={examId}
@@ -114,8 +145,10 @@ export function ExamOutline({ examId, items, deleted, paths, canEdit }: ExamOutl
                         index={index}
                         count={items.length}
                       >
-                        <MoveIntoCaseMenu ordering={ordering} questionId={item.question.id} cases={cases} />
+                        <MoveIntoCaseMenu ordering={ordering} questionId={item.question.id} cases={targetCases} />
                       </BlockControls>
+                    ) : (
+                      <AuthorChip name={item.question.authorName} />
                     )
                   }
                 />
@@ -126,7 +159,7 @@ export function ExamOutline({ examId, items, deleted, paths, canEdit }: ExamOutl
                   numbers={numbers}
                   paths={paths}
                   controls={
-                    canEdit && (
+                    ownCase(item) ? (
                       <BlockControls ordering={ordering} examId={examId} block={{ kind: "case", id: item.id }} name={`le ${caseLabel(item).toLowerCase()}`} index={index} count={items.length}>
                         <DropdownMenuItem asChild>
                           <Link href={`${paths.caseBase}${item.id}/questions/new`}>
@@ -134,11 +167,15 @@ export function ExamOutline({ examId, items, deleted, paths, canEdit }: ExamOutl
                           </Link>
                         </DropdownMenuItem>
                       </BlockControls>
+                    ) : (
+                      <AuthorChip name={item.authorName} />
                     )
                   }
                   questionControls={(q, i) =>
-                    canEdit && (
-                      <CaseQuestionControls ordering={ordering} caseItem={item} questionId={q.id} name={`la question ${numbers.get(q.id)}`} index={i} cases={cases} />
+                    ownCase(item) && ownQuestion(q) ? (
+                      <CaseQuestionControls ordering={ordering} caseItem={item} questionId={q.id} name={`la question ${numbers.get(q.id)}`} index={i} cases={targetCases} />
+                    ) : (
+                      !ownQuestion(q) && <AuthorChip name={q.authorName} />
                     )
                   }
                 />

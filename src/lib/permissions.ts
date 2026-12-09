@@ -38,3 +38,11 @@ export function canEditQuestion(user: { id: string; role: Role }, createdById: s
   if (can(user.role, "question.editAny")) return true;
   return can(user.role, "question.editOwn") && createdById !== null && createdById === user.id;
 }
+
+/**
+ * Edit / delete / move a clinical case: same rule as questions. A case without a known
+ * author (typed before cases had one) is for admins only.
+ */
+export function canEditCase(user: { id: string; role: Role }, createdById: string | null): boolean {
+  return canEditQuestion(user, createdById);
+}

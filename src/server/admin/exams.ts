@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import { Prisma } from "@/generated/prisma/client";
 import { AdminError } from "@/lib/admin/action-result";
+import { authorName } from "@/lib/admin/authors";
 import { buildCoverage, excerpt, orderExamContent, pickCoverageKind, queryExams, type ExamTableState } from "@/lib/admin/exams";
 import { SOURCE_KINDS, type SourceKind } from "@/lib/sessions/filters";
 import { prisma } from "@/lib/prisma";
@@ -39,8 +40,14 @@ function examInFaculty(facultyId: string) {
 
 type ExamRowRaw = Omit<AdminExamRow, "createdAt"> & { createdAt: Date };
 
-/** Every exam (or the ones matching `where`) with its module, faculty year, kind and content counts, in one query. */
-async function loadExamRows(where: Prisma.Sql = Prisma.empty): Promise<AdminExamRow[]> {
+/**
+ * Every exam (or the ones matching `where`) with its module, faculty year, kind and content
+ * counts, in one query. With `authorId`, also that author's live questions (`mine`).
+ */
+async function loadExamRows(where: Prisma.Sql = Prisma.empty, authorId?: string): Promise<AdminExamRow[]> {
+  const mine = authorId
+    ? Prisma.sql`, (SELECT COUNT(*) FROM questions mq WHERE mq.exam_id = e.id AND mq.deleted_at IS NULL AND mq.created_by_id = ${authorId})::int AS "mine"`
+    : Prisma.empty;
   const rows = await prisma.$queryRaw<ExamRowRaw[]>`
     SELECT e.id,
            e.module_id AS "moduleId", m.name AS "moduleName",
@@ -51,6 +58,7 @@ async function loadExamRows(where: Prisma.Sql = Prisma.empty): Promise<AdminExam
            COALESCE(q.drafts, 0)::int AS "drafts",
            COALESCE(q.deleted, 0)::int AS "deleted",
            (SELECT COUNT(*) FROM clinical_cases cc WHERE cc.exam_id = e.id AND cc.deleted_at IS NULL)::int AS "cases"
+           ${mine}
     FROM exams e
     JOIN modules m ON m.id = e.module_id
     JOIN faculty_years fy ON fy.id = m.faculty_year_id
@@ -65,12 +73,30 @@ async function loadExamRows(where: Prisma.Sql = Prisma.empty): Promise<AdminExam
   return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
 }
 
-/** Once per request and faculty: the page summary and the table share it. */
-const loadFacultyExamRows = cache((facultyId: string) => loadExamRows(Prisma.sql`WHERE fy.faculty_id = ${facultyId}`));
+/** Once per request and faculty (and author): the page summary and the table share it. */
+const loadFacultyExamRows = cache((facultyId: string, authorId?: string) =>
+  loadExamRows(Prisma.sql`WHERE fy.faculty_id = ${facultyId}`, authorId),
+);
+
+export interface ExamListAuthor {
+  /** Adds each exam's "Mes qst" count (workspace). */
+  authorId: string;
+  /** "Mes examens": only exams where this author typed at least one live question. */
+  mineOnly: boolean;
+}
 
 /** One faculty's exams, loaded once (a few thousand at most), then searched, filtered and paginated. */
-export async function listExamsAdmin(facultyId: string, state: ExamTableState): Promise<AdminExamPage> {
-  return queryExams(await loadFacultyExamRows(facultyId), state);
+export async function listExamsAdmin(facultyId: string, state: ExamTableState, author?: ExamListAuthor): Promise<AdminExamPage> {
+  const rows = await loadFacultyExamRows(facultyId, author?.authorId);
+  const page = queryExams(author?.mineOnly ? rows.filter((r) => (r.mine ?? 0) > 0) : rows, state);
+  // "Mes examens" counts the exams of the whole faculty that hold the author's questions
+  if (!author) return page;
+  return {
+    ...page,
+    totalAll: rows.length, // "Aucun examen ne correspond" rather than "Aucun examen" while "Mes examens" is on
+    mineAll: rows.filter((r) => (r.mine ?? 0) > 0).length,
+    mineQuestions: rows.reduce((s, r) => s + (r.mine ?? 0), 0),
+  };
 }
 
 /** Every exam of this faculty with its counts (import page picker). */
@@ -331,11 +357,16 @@ export async function getExamOutline(facultyId: string, id: string): Promise<Exa
         status: true,
         explanation: true,
         clinicalCaseId: true,
+        createdById: true,
+        createdBy: { select: { name: true, email: true } },
         course: { select: { id: true, name: true } },
         _count: { select: { reports: { where: { status: "OPEN" } } } },
       },
     }),
-    prisma.clinicalCase.findMany({ where: { examId: id, deletedAt: null }, select: { id: true, position: true, statement: true, imageUrl: true } }),
+    prisma.clinicalCase.findMany({
+      where: { examId: id, deletedAt: null },
+      select: { id: true, position: true, statement: true, imageUrl: true, createdById: true, createdBy: { select: { name: true, email: true } } },
+    }),
     prisma.course.findMany({ where: { moduleId: exam.moduleId }, orderBy: ORDER, select: { id: true, name: true } }),
     prisma.sessionExam.count({ where: { examId: id } }),
   ]);
@@ -353,6 +384,8 @@ export async function getExamOutline(facultyId: string, id: string): Promise<Exa
       status: q.status,
       noExplanation: !q.explanation?.trim(),
       openReports: q._count.reports,
+      createdById: q.createdById,
+      authorName: q.createdBy ? authorName(q.createdBy) : null,
     } satisfies OutlineQuestion,
   }));
 
@@ -367,6 +400,8 @@ export async function getExamOutline(facultyId: string, id: string): Promise<Exa
           excerpt: excerpt(slot.case.statement),
           hasImage: slot.case.imageUrl !== null,
           questions: slot.questions.map((q) => q.outline),
+          createdById: slot.case.createdById,
+          authorName: slot.case.createdBy ? authorName(slot.case.createdBy) : null,
         },
   );
 
