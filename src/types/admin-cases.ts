@@ -34,10 +34,12 @@ export interface CaseEditorData {
     questions: CaseQuestionRow[];
     published: number;
     drafts: number;
+    /** Full name, else email (null: author unknown or deleted). */
+    createdByName: string | null;
   } | null;
   /** Number a new case gets (it goes at the end of the exam). */
   nextNumber: number;
-  /** May create / edit cases and add questions. */
+  /** May create / edit this case and add questions to it (sub admins: their own cases only). */
   canEdit: boolean;
 }
 

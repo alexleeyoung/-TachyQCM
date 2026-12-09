@@ -14,7 +14,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { examAdminLabel } from "@/lib/admin/exams";
 import { adminFacultyPath } from "@/lib/faculty/paths";
 import { plural } from "@/lib/format";
-import { can } from "@/lib/permissions";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { getExamFormOptions, getExamOutline } from "@/server/admin/exams";
 import { requirePermission } from "@/server/auth";
@@ -78,7 +77,7 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
           examId={exam.id}
           items={outline.items}
           deleted={exam.deleted}
-          canEdit={can(user.role, "question.create")}
+          viewer={{ id: user.id, role: user.role }}
           paths={{
             newQuestion: adminFacultyPath(faculty.slug, `/exams/${exam.id}/questions/new`),
             questionBase: adminFacultyPath(faculty.slug, "/questions/"),

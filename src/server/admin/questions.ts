@@ -5,7 +5,7 @@ import { AdminError } from "@/lib/admin/action-result";
 import { examAdminLabel, excerpt, orderExamContent } from "@/lib/admin/exams";
 import { correctionChanged, formFromSaved, type EditorQuestionType, type SavedOption } from "@/lib/admin/question-form";
 import type { Role } from "@/lib/auth/roles";
-import { can, canEditQuestion } from "@/lib/permissions";
+import { can, canEditCase, canEditQuestion } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { examLabel } from "@/lib/sessions/exams";
 import type { QuestionSave } from "@/lib/validations/admin/question";
@@ -29,6 +29,7 @@ export interface Actor {
 const TX = { timeout: 15_000 };
 
 export const NOT_YOURS = "Tu ne peux modifier que tes propres questions.";
+export const NOT_YOUR_CASE_QUESTIONS = "Tu ne peux ajouter des questions qu'à tes propres cas cliniques.";
 export const COURSE_OUTSIDE_MODULE = "Ce cours n'appartient pas au module de l'examen.";
 
 /** Below this, the duplicate search doesn't run (too short to compare). */
@@ -132,8 +133,12 @@ export async function getNewQuestionEditor(actor: Actor, facultyId: string, exam
   if (!exam) return null;
   const clinicalCase = caseId && order ? await loadEditorCase(caseId, order) : null;
   if (caseId && !clinicalCase) return null;
-  const courses = await loadModuleCourses(exam.moduleId);
-  return { exam, courses, question: null, clinicalCase, canEdit: can(actor.role, "question.create"), ...permissionsOf(actor) };
+  const [courses, caseRow] = await Promise.all([
+    loadModuleCourses(exam.moduleId),
+    caseId ? prisma.clinicalCase.findUnique({ where: { id: caseId }, select: { createdById: true } }) : null,
+  ]);
+  const canEdit = can(actor.role, "question.create") && (caseRow === null || canEditCase(actor, caseRow.createdById));
+  return { exam, courses, question: null, clinicalCase, canEdit, ...permissionsOf(actor) };
 }
 
 /** The exam an existing case belongs to (null when the case isn't in this faculty). */
@@ -268,7 +273,12 @@ export async function createQuestion(
   const status = can(actor.role, "question.publish") ? values.status : "DRAFT";
   return prisma.$transaction(async (tx) => {
     await assertExamIn(tx, facultyId, examId);
-    if (caseId && (await assertCaseIn(tx, facultyId, caseId)).examId !== examId) throw new AdminError(NOT_IN_FACULTY);
+    if (caseId) {
+      if ((await assertCaseIn(tx, facultyId, caseId)).examId !== examId) throw new AdminError(NOT_IN_FACULTY);
+      // A case's questions are added by its author (sub admins: their own cases only)
+      const target = await tx.clinicalCase.findUniqueOrThrow({ where: { id: caseId }, select: { createdById: true } });
+      if (!canEditCase(actor, target.createdById)) throw new AdminError(NOT_YOUR_CASE_QUESTIONS);
+    }
     const exam = await tx.exam.findUniqueOrThrow({ where: { id: examId }, select: { moduleId: true } });
     await assertCourseInModule(tx, values.courseId, exam.moduleId);
 

@@ -149,7 +149,8 @@ model User {
   questionsCreated    Question[]           @relation("QuestionCreatedBy")
   questionsUpdated    Question[]           @relation("QuestionUpdatedBy")
   questionsReviewed   Question[]           @relation("QuestionReviewedBy")
-  studySessions       StudySession[]
+  casesCreated        ClinicalCase[]       @relation("CaseCreatedBy")
+  studySessions      StudySession[]
   favorites           Favorite[]
   notes               QuestionNote[]
   reports             QuestionReport[]     @relation("ReportAuthor")
@@ -487,11 +488,16 @@ model ClinicalCase {
   // A case emptied of its questions is deleted; it is only soft-deleted when deleted
   // questions still point to it (sessions that contain them keep showing the case)
   deletedAt DateTime? @map("deleted_at")
+  // Author (sub admin workspace part 1): sub admins edit, delete and move their own cases
+  // only; null (cases typed before this column, author unknown) = admins only
+  createdById String? @map("created_by_id")
 
   exam      Exam       @relation(fields: [examId], references: [id], onDelete: Restrict)
+  createdBy User?      @relation("CaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   questions Question[]
 
   @@index([examId])
+  @@index([createdById])
   @@map("clinical_cases")
 }
 

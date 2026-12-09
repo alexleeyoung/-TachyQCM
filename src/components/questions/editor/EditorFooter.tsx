@@ -55,8 +55,13 @@ export function EditorFooter(props: EditorFooterProps) {
                 <SelectItem value="PUBLISHED">Publié</SelectItem>
               </SelectContent>
             </Select>
+          ) : savedStatus === "PUBLISHED" ? (
+            <StatusBadge status="published" />
           ) : (
-            <StatusBadge status={(savedStatus ?? "DRAFT") === "PUBLISHED" ? "published" : "draft"} />
+            // Sub admins always save drafts: an admin publishes them
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <StatusBadge status="draft" /> · un admin le publiera
+            </span>
           )}
           <Button type="button" variant="outline" onClick={props.onSave} loading={pending} disabled={!props.canEdit}>
             <Save /> Enregistrer

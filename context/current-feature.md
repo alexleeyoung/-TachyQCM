@@ -1,18 +1,31 @@
-# Current Feature
+# Current Feature: Sub admin workspace Part 1 – Typing questions (exams, editor, cases, ownership fixes)
 
-<!-- Feature name and a short description -->
+Sub admins find an exam in `/redaction/[faculty]` and type its questions and clinical cases with the admin editor, limited to their own work (spec: @context/features/redaction-1-spec.md, rules: @context/features/redaction-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **W1 Ownership fixes (required, ship first)**: migration `…_case_author` (`clinical_cases.created_by_id`, nullable FK `SetNull`, indexed, backfilled from the `CREATE clinical_case` audit row, else `NULL` = admin only), set on case create and on imports; `canEditCase(actor, createdById)` in `src/lib/permissions.ts` (admins any, sub admins own only) checked in `src/server/admin/cases.ts`; block moves (`moveBlock`, `moveInCase`) allowed to sub admins only on their own standalone questions / cases / questions inside their own case ("Tu ne peux déplacer que tes questions."); `moveQuestionToCase` also checks the target case.
+- **W2 Exam picker** `/redaction/[faculty]/exams`: admin `ExamTable` + `TableToolbar` read-only (no create / edit / delete / publish), same filters and URL state, extra column "Mes qst" and filter "Mes examens" (`listExamsAdmin` + row loader get an optional `authorId`); read-only coverage view ("Aucun examen · demande-le à un admin"); empty faculty message.
+- **W2 Exam page in workspace mode** `/redaction/[faculty]/exams/[id]`: "+ Question" / "+ Cas" active (drafts owned by them); own items with ↑ / ↓ / Déplacer en position / Mettre dans un cas / delete; others' items read-only with an author chip; no publish / edit / delete exam / import / export; "Aperçu étudiant" kept; header "Tu as saisi 12 questions sur 18 · 3 brouillons".
+- **W4 Editors under `/redaction`**: routes for new question, new case, edit question, edit case, new question in a case; status switch hidden, footer "Brouillon · un admin le publiera"; course picker without "+ Nouveau cours", "Cours manquant ? Demande-le à un admin."; someone else's question / case read-only ("Créée par …"); every link stays in `/redaction/[faculty]/…`.
+- **W3** Sub admins keep editing their own questions after publication (current rule), with the existing correction warning; saving keeps it published.
+- **W6** Others' questions open a read-only preview (`StudentPreview`, no form) to avoid duplicates.
+- **W5 Home**: "Brouillons" card → `/redaction/[faculty]/exams?mine=1`; "Continuer la saisie" opens the last exam typed in; "Nouvelle question" shortcut → exam picker; "Continuer" line uses `examLabel` instead of `sourceName`.
+- Sidebar `editorNav`: Accueil, Examens (`ready: true`), Mes questions and Signalements still "Bientôt"; "Nouvelle question" leaves the sidebar.
+- `WorkPathsProvider` / `useWorkPaths` (`area`, `slug`) in `src/components/work/` so shared client components (`ExamOutline`, `CoursePicker`, breadcrumb) build links without `adminFacultyPath`; `editorExamPaths(slug, examId)`; admin pages pass `area: "admin"` (no change there).
+- Another faculty's exam id → 404 / refused, also by action. Never lands on an `/admin` URL.
+- Tests: `canEditCase`, block ownership, workspace paths, link scan for `/redaction`. `script/check-redaction-1.ts`: temporary Oran sub admin creates a question and a case (drafts, owned), refused on an Alger exam, on another author's case (edit / delete / move), on publishing and on reordering someone else's block; admin rows unchanged; cleanup.
+- Desktop and 375px usable; lint, tests, build pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner decision pending before `start`: recommended W1 (required), W2, W3 (keep editing), W4, W5, W6; **W7** (staff "Modifier" button in the student player) is optional, not recommended by default.
+- Migration written by hand, `migrate deploy` on the dev branch only.
+- Pages in `src/app/(editor)/redaction/[faculty]/…`; services reused with the actor, no new service file except the `authorId` count.
 
 ## History
 

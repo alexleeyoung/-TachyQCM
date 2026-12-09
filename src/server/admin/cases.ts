@@ -1,7 +1,8 @@
 import "server-only";
 
+import type { Prisma } from "@/generated/prisma/client";
 import { AdminError } from "@/lib/admin/action-result";
-import { can } from "@/lib/permissions";
+import { can, canEditCase } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { plural } from "@/lib/format";
 import type { CaseSave } from "@/lib/validations/admin/cases";
@@ -17,9 +18,16 @@ import type { CaseEditorData, SaveCaseResult } from "@/types/admin-cases";
 // served to students as one block. Every service takes the faculty of the URL.
 
 export const NOT_ALLOWED = "Tu n'as pas le droit de modifier les cas cliniques.";
+export const NOT_YOUR_CASE = "Tu ne peux modifier que tes propres cas cliniques.";
 
 function assertMayEdit(actor: Actor): void {
   if (!can(actor.role, "question.create")) throw new AdminError(NOT_ALLOWED);
+}
+
+/** Admins any case; sub admins the cases they created (`clinical_cases.created_by_id`). */
+async function assertOwnCase(tx: Prisma.TransactionClient, actor: Actor, id: string): Promise<void> {
+  const row = await tx.clinicalCase.findUniqueOrThrow({ where: { id }, select: { createdById: true } });
+  if (!canEditCase(actor, row.createdById)) throw new AdminError(NOT_YOUR_CASE);
 }
 
 function snapshot(c: CaseSave) {
@@ -42,7 +50,7 @@ export async function getNewCaseEditor(actor: Actor, facultyId: string, examId: 
 export async function getCaseEditor(actor: Actor, facultyId: string, caseId: string): Promise<CaseEditorData | null> {
   const row = await prisma.clinicalCase.findFirst({
     where: { id: caseId, deletedAt: null, exam: { module: { facultyYear: { facultyId } } } },
-    select: { examId: true, statement: true, imageUrl: true, imageAlt: true },
+    select: { examId: true, statement: true, imageUrl: true, imageAlt: true, createdById: true, createdBy: { select: { name: true, email: true } } },
   });
   if (!row) return null;
   const outline = await getExamOutline(facultyId, row.examId);
@@ -68,10 +76,12 @@ export async function getCaseEditor(actor: Actor, facultyId: string, caseId: str
       questions,
       published: questions.filter((q) => q.status === "PUBLISHED").length,
       drafts: questions.filter((q) => q.status === "DRAFT").length,
+      // Full name, like the question editor's "Créée par …" (the outline chip is the short one)
+      createdByName: row.createdBy ? (row.createdBy.name ?? row.createdBy.email) : null,
     };
   }
   if (!found) return null;
-  return { exam: editorExamFrom(outline.exam), clinicalCase: found, nextNumber: cases + 1, canEdit: can(actor.role, "question.create") };
+  return { exam: editorExamFrom(outline.exam), clinicalCase: found, nextNumber: cases + 1, canEdit: canEditCase(actor, row.createdById) };
 }
 
 // ------------------------------------------------------------
@@ -86,7 +96,7 @@ export async function createCase(actor: Actor, facultyId: string, examId: string
     await assertExamIn(tx, facultyId, examId);
     await lockExam(tx, examId);
     const position = await appendPlace(tx, examId);
-    const created = await tx.clinicalCase.create({ data: { examId, position, ...values }, select: { id: true } });
+    const created = await tx.clinicalCase.create({ data: { examId, position, ...values, createdById: actor.id }, select: { id: true } });
     await writeAudit(tx, { actorId: actor.id, facultyId, action: "CREATE", entityType: "clinical_case", entityId: created.id, after: { examId, position, ...snapshot(values) } });
     return created;
   }, TX);
@@ -106,6 +116,7 @@ export async function updateCase(
   assertMayEdit(actor);
   return prisma.$transaction(async (tx): Promise<SaveCaseResult> => {
     await assertCaseIn(tx, facultyId, id);
+    await assertOwnCase(tx, actor, id);
     const before = await tx.clinicalCase.findUniqueOrThrow({ where: { id }, select: { statement: true, imageUrl: true, imageAlt: true } });
     assertImageUrl(facultyId, values.imageUrl, before.imageUrl);
     const claimed = await tx.clinicalCase.updateMany({ where: { id, deletedAt: null, ...expected }, data: values });
@@ -124,6 +135,7 @@ export async function deleteCase(actor: Actor, facultyId: string, id: string, no
   assertMayEdit(actor);
   return prisma.$transaction(async (tx) => {
     const { examId } = await assertCaseIn(tx, facultyId, id);
+    await assertOwnCase(tx, actor, id);
     await lockExam(tx, examId);
     const live = await tx.question.count({ where: { clinicalCaseId: id, deletedAt: null } });
     if (live > 0) throw new AdminError(`Ce cas contient encore ${plural(live, "question")} : sors-les du cas ou supprime-les d'abord.`);

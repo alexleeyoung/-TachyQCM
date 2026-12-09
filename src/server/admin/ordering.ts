@@ -15,7 +15,7 @@ import {
   type ExamLayout,
   type LayoutChanges,
 } from "@/lib/admin/ordering";
-import { canEditQuestion } from "@/lib/permissions";
+import { canEditCase, canEditQuestion } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { writeAudit, type AuditEntry } from "@/server/audit";
 import { assertCaseIn, assertExamIn, assertQuestionIn, NOT_IN_FACULTY } from "@/server/admin/scope";
@@ -29,7 +29,7 @@ import type { Actor } from "@/server/admin/questions";
 type Tx = Prisma.TransactionClient;
 
 export const TX = { timeout: 20_000 };
-export const NOT_YOURS_TO_MOVE = "Tu ne peux déplacer que tes propres questions.";
+export const NOT_YOURS_TO_MOVE = "Tu ne peux déplacer que tes questions.";
 
 export interface MoveResult {
   /** The exam has published questions: students' caches must move. */
@@ -145,10 +145,28 @@ async function auditMove(tx: Tx, actorId: string, facultyId: string, ref: BlockR
   });
 }
 
+/** Author of a question or a case of this exam (undefined: not one of its live items). */
+async function blockAuthor(tx: Tx, examId: string, block: BlockRef): Promise<string | null | undefined> {
+  const row =
+    block.kind === "question"
+      ? await tx.question.findFirst({ where: { id: block.id, examId, deletedAt: null }, select: { createdById: true } })
+      : await tx.clinicalCase.findFirst({ where: { id: block.id, examId, deletedAt: null }, select: { createdById: true } });
+  return row ? row.createdById : undefined;
+}
+
+/** Sub admins move their own questions and cases only (admins any). */
+async function assertMayMove(tx: Tx, actor: Actor, examId: string, block: BlockRef): Promise<void> {
+  const author = await blockAuthor(tx, examId, block);
+  if (author === undefined) throw new AdminError(NOT_IN_FACULTY);
+  const allowed = block.kind === "question" ? canEditQuestion(actor, author) : canEditCase(actor, author);
+  if (!allowed) throw new AdminError(NOT_YOURS_TO_MOVE);
+}
+
 /** ↑ / ↓ / "Déplacer en position…" of a standalone question or a whole case. */
 export async function moveBlock(actor: Actor, facultyId: string, examId: string, block: BlockRef, to: number): Promise<MoveResult> {
   return prisma.$transaction(async (tx) => {
     await assertExamIn(tx, facultyId, examId);
+    await assertMayMove(tx, actor, examId, block);
     await lockExam(tx, examId);
     const { layout, current, publishedCount } = await loadLayout(tx, examId);
     const next = reorderBlocks(layout, block, to);
@@ -163,6 +181,8 @@ export async function moveBlock(actor: Actor, facultyId: string, examId: string,
 export async function moveInCase(actor: Actor, facultyId: string, caseId: string, questionId: string, to: number): Promise<MoveResult> {
   return prisma.$transaction(async (tx) => {
     const { examId } = await assertCaseIn(tx, facultyId, caseId);
+    // The order inside a case belongs to the case's author
+    await assertMayMove(tx, actor, examId, { kind: "case", id: caseId });
     await lockExam(tx, examId);
     const { layout, current, publishedCount } = await loadLayout(tx, examId);
     const next = reorderInCase(layout, caseId, questionId, to);
@@ -185,6 +205,7 @@ export async function moveQuestionToCase(actor: Actor, facultyId: string, questi
     if (caseId) {
       const target = await assertCaseIn(tx, facultyId, caseId);
       if (target.examId !== examId) throw new AdminError("Ce cas n'appartient pas à l'examen de la question.");
+      await assertMayMove(tx, actor, examId, { kind: "case", id: caseId });
     }
     await lockExam(tx, examId);
     const { layout, current, publishedCount } = await loadLayout(tx, examId);

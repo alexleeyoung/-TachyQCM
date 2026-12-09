@@ -247,4 +247,33 @@ describe("no hard-coded student links", () => {
     );
     expect(offenders).toEqual([]);
   });
+
+  // Workspace pages live under /redaction/<slug>/…: built with editorFacultyPath / useWorkPaths
+  it("finds no hard-coded /redaction/<section> link in code", () => {
+    const root = process.cwd();
+    const pattern = /(?<!Props<)["'`]\/redaction\/(?:exams|questions|cases|reports)\b/;
+    const offenders = sourceFiles(join(root, "src")).flatMap((file) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && pattern.test(line))
+        .map((line) => `${relative(root, file)}: ${line.trim().slice(0, 80)}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  // Shared question tools never build an admin link: a sub admin would be bounced out of their place
+  it("keeps admin path helpers out of the components shared with the workspace", () => {
+    const root = process.cwd();
+    const shared = [
+      "src/components/admin/exams/ExamOutline.tsx",
+      "src/components/admin/exams/ExamTable.tsx",
+      "src/components/admin/exams/CoverageGrid.tsx",
+      "src/components/admin/cases/CaseEditor.tsx",
+      "src/components/questions/editor/QuestionEditor.tsx",
+      "src/components/questions/editor/CoursePicker.tsx",
+      "src/components/work/EditorExamsBrowser.tsx",
+    ];
+    const offenders = shared.filter((file) => /adminFacultyPath|useAdminFacultyPath|["'`]\/admin\//.test(readFileSync(join(root, file), "utf8")));
+    expect(offenders).toEqual([]);
+  });
 });

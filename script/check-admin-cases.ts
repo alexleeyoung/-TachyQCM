@@ -215,7 +215,7 @@ async function checkCaseEdits(admin: Actor, sub: Actor | null, f: Fixture, ids: 
   );
 
   if (sub) {
-    expect("sub admin can't move someone else's question into a case", await refused(ordering.moveQuestionToCase(sub, facultyId, ids.q1, ids.caseA), "tes propres"));
+    expect("sub admin can't move someone else's question into a case", await refused(ordering.moveQuestionToCase(sub, facultyId, ids.q1, ids.caseA), "déplacer que tes"));
   }
 }
 

@@ -77,7 +77,10 @@ export function CoursePicker(props: CoursePickerProps) {
         <Command filter={(item, query) => (searchTerms(query).every((t) => normalizeSearch(item).includes(t)) ? 1 : 0)}>
           <CommandInput placeholder="Rechercher un cours…" value={search} onValueChange={setSearch} />
           <CommandList>
-            <CommandEmpty>Aucun cours trouvé.</CommandEmpty>
+            <CommandEmpty>
+              Aucun cours trouvé.
+              {!props.canCreate && <span className="mt-1 block text-xs text-muted-foreground">Cours manquant ? Demande-le à un admin.</span>}
+            </CommandEmpty>
             <CommandGroup heading={`${props.moduleName} · les plus utilisés d'abord`}>
               {courses.map((c) => (
                 <CommandItem key={c.id} value={`${c.name} ${c.id}`} onSelect={() => pick(c.id)}>

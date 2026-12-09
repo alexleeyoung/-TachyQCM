@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 
 import { useTableParams } from "@/components/admin/kit/use-table-params";
-import { useAdminFacultyPath } from "@/components/faculty/FacultyProvider";
+import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import { Spinner } from "@/components/shared/Spinner";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,7 +16,8 @@ import type { ExamCoverage, ExamFormOptions } from "@/types/admin-exams";
 interface CoverageGridProps {
   coverage: ExamCoverage;
   options: ExamFormOptions;
-  onCreate: (prefill: { moduleId: string; kind: SourceKind; examYear: number; period: ExamPeriod }) => void;
+  /** Admins: "+" on an empty cell creates the exam. Left out in the workspace (read-only grid). */
+  onCreate?: (prefill: { moduleId: string; kind: SourceKind; examYear: number; period: ExamPeriod }) => void;
 }
 
 /** One module and one exam kind: which exams exist per year and period, "+" to create the missing ones. */
@@ -24,7 +25,7 @@ export function CoverageGrid({ coverage, options, onCreate }: CoverageGridProps)
   const { setParams, pending } = useTableParams();
   const { module, grid, kind } = coverage;
   const kindName = kindLabel(kind);
-  const adminPath = useAdminFacultyPath();
+  const { path } = useWorkPaths();
 
   return (
     <div className="grid gap-4">
@@ -66,7 +67,7 @@ export function CoverageGrid({ coverage, options, onCreate }: CoverageGridProps)
         {pending && <Spinner className="size-4 text-muted-foreground" />}
       </div>
 
-      <Card className="gap-0 overflow-x-auto py-0">
+      <Card className="relative gap-0 overflow-x-auto py-0">
         <table className="w-full min-w-[34rem] border-collapse text-sm" aria-label={`Couverture de ${module.name}, ${kindName}`}>
           <caption className="sr-only">
             Examens de {module.name} ({module.studyYearName}) pour {kindName}, par année et par période. Les cases vides permettent de créer
@@ -96,7 +97,7 @@ export function CoverageGrid({ coverage, options, onCreate }: CoverageGridProps)
                     <td key={cell.period} className="p-1 text-center">
                       {cell.exam ? (
                         <Link
-                          href={adminPath(`/exams/${cell.exam.id}`)}
+                          href={path(`/exams/${cell.exam.id}`)}
                           aria-label={`${label} : ${cell.exam.published} publiées, ${cell.exam.drafts} brouillons`}
                           className="flex h-9 items-center justify-center gap-1 rounded-md bg-primary/8 font-semibold tabular-nums hover:bg-primary/15"
                         >
@@ -105,6 +106,14 @@ export function CoverageGrid({ coverage, options, onCreate }: CoverageGridProps)
                             <span className="text-xs font-medium text-amber-700 dark:text-amber-400">+{cell.exam.drafts}</span>
                           )}
                         </Link>
+                      ) : !onCreate ? (
+                        <span
+                          title="Aucun examen · demande-le à un admin"
+                          className="flex h-9 items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground/50"
+                        >
+                          <span aria-hidden="true">–</span>
+                          <span className="sr-only">{label} : aucun examen, demande-le à un admin</span>
+                        </span>
                       ) : (
                         <button
                           type="button"
@@ -124,7 +133,8 @@ export function CoverageGrid({ coverage, options, onCreate }: CoverageGridProps)
         </table>
       </Card>
       <p className="text-xs text-muted-foreground">
-        Chiffre = questions publiées, <span className="text-amber-700 dark:text-amber-400">+n</span> = brouillons. Une case vide crée l&apos;examen.
+        Chiffre = questions publiées, <span className="text-amber-700 dark:text-amber-400">+n</span> = brouillons.{" "}
+        {onCreate ? "Une case vide crée l'examen." : "Une case vide : aucun examen, demande-le à un admin."}
       </p>
     </div>
   );

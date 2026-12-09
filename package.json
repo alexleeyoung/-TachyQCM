@@ -33,7 +33,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "admin-audit:check": "tsx --conditions=react-server script/check-admin-audit.ts",
-    "admin-stats:check": "tsx --conditions=react-server script/check-admin-stats.ts"
+    "admin-stats:check": "tsx --conditions=react-server script/check-admin-stats.ts",
+    "redaction-1:check": "tsx --conditions=react-server script/check-redaction-1.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",

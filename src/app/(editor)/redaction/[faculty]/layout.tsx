@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
 import { FacultyColor } from "@/components/faculty/FacultyColor";
+import { FacultyProvider } from "@/components/faculty/FacultyProvider";
+import { WorkPathsProvider } from "@/components/work/WorkPathsProvider";
 import { requireFacultyAccess } from "@/server/auth";
 import { getActiveFaculties, getFacultyBySlug } from "@/server/faculties";
 
@@ -27,13 +29,16 @@ export async function generateMetadata({ params }: LayoutProps<"/redaction/[facu
  */
 export default async function EditorFacultyLayout({ children, params }: LayoutProps<"/redaction/[faculty]">) {
   const { faculty } = await requireFacultyAccess("editor.access", (await params).faculty);
+  const { id, slug, name, fullName, code, color, emblemKey } = faculty;
   return (
-    <>
-      <FacultyColor color={faculty.color} />
+    <FacultyProvider faculty={{ id, slug, name, fullName, code, color, emblemKey }}>
+      <FacultyColor color={color} />
       {/* `contents`: no box of its own, the color variables still inherit */}
-      <div data-faculty-color={faculty.color} className="contents">
-        {children}
+      <div data-faculty-color={color} className="contents">
+        <WorkPathsProvider area="editor" slug={slug}>
+          {children}
+        </WorkPathsProvider>
       </div>
-    </>
+    </FacultyProvider>
   );
 }

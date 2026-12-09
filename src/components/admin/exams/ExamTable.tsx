@@ -7,7 +7,7 @@ import { DataTable, type Column } from "@/components/admin/kit/DataTable";
 import { RelativeTime } from "@/components/admin/kit/RelativeTime";
 import { RowMenu } from "@/components/admin/kit/RowControls";
 import { SourceKindBadge } from "@/components/admin/kit/SourceKindBadge";
-import { useAdminFacultyPath } from "@/components/faculty/FacultyProvider";
+import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { examAdminLabel } from "@/lib/admin/exams";
@@ -21,8 +21,8 @@ interface ExamTableProps {
   /** Exams at all (not only the filtered ones): picks the empty-state text. */
   totalAll: number;
   now: number;
-  onEdit: (exam: AdminExamRow) => void;
-  onDelete: (exam: AdminExamRow) => void;
+  /** Admin panel: ⋮ Modifier / Supprimer. Left out in the workspace (read-only list). */
+  manage?: { onEdit: (exam: AdminExamRow) => void; onDelete: (exam: AdminExamRow) => void };
 }
 
 function FreeTag() {
@@ -37,10 +37,12 @@ function Count({ n, tone }: { n: number; tone?: string }) {
   return <span className={cn(n === 0 ? "text-muted-foreground/60" : tone)}>{n}</span>;
 }
 
-export function ExamTable({ rows, totalAll, now, onEdit, onDelete }: ExamTableProps) {
-  const adminPath = useAdminFacultyPath();
+export function ExamTable({ rows, totalAll, now, manage }: ExamTableProps) {
+  const { path } = useWorkPaths();
+  // Workspace: the viewer's own live questions in each exam
+  const showMine = rows.some((r) => r.mine !== undefined);
   const title = (e: AdminExamRow) => (
-    <Link href={adminPath(`/exams/${e.id}`)} className="font-medium hover:text-primary hover:underline">
+    <Link href={path(`/exams/${e.id}`)} className="font-medium hover:text-primary hover:underline">
       {examAdminLabel(e)}
     </Link>
   );
@@ -62,6 +64,9 @@ export function ExamTable({ rows, totalAll, now, onEdit, onDelete }: ExamTablePr
       cell: (e) => <SourceKindBadge kind={e.kind} />,
     },
     { key: "published", header: "Publiées", numeric: true, cell: (e) => <Count n={e.published} /> },
+    ...(showMine
+      ? [{ key: "mine", header: "Mes qst", numeric: true, cell: (e: AdminExamRow) => <Count n={e.mine ?? 0} tone="font-medium text-primary" /> }]
+      : []),
     { key: "drafts", header: "Brouil.", numeric: true, cell: (e) => <Count n={e.drafts} tone="font-medium text-amber-700 dark:text-amber-400" /> },
     { key: "cases", header: "Cas", numeric: true, cell: (e) => <Count n={e.cases} /> },
     { key: "created", header: "Créé", className: "text-xs text-muted-foreground", cell: (e) => <RelativeTime iso={e.createdAt} now={now} /> },
@@ -75,7 +80,12 @@ export function ExamTable({ rows, totalAll, now, onEdit, onDelete }: ExamTablePr
       getRowId={(e) => e.id}
       empty={{
         title: totalAll === 0 ? "Aucun examen" : "Aucun examen ne correspond",
-        description: totalAll === 0 ? "Crée le premier examen pour y saisir ses questions." : "Change la recherche ou les filtres.",
+        description:
+          totalAll > 0
+            ? "Change la recherche ou les filtres."
+            : manage
+              ? "Crée le premier examen pour y saisir ses questions."
+              : "Aucun examen dans cette faculté. Un admin doit d'abord créer les examens.",
       }}
       mobileCard={(e) => ({
         title: title(e),
@@ -83,25 +93,29 @@ export function ExamTable({ rows, totalAll, now, onEdit, onDelete }: ExamTablePr
           <span key="kind" className="flex items-center gap-2">
             {kindLabel(e.kind)} · {e.studyYearName} {e.isFreeSample && <FreeTag />}
           </span>,
-          `${plural(e.published, "publiée")} · ${plural(e.drafts, "brouillon")} · ${e.cases} cas`,
+          `${plural(e.published, "publiée")} · ${plural(e.drafts, "brouillon")} · ${e.cases} cas${e.mine !== undefined ? ` · ${e.mine} à moi` : ""}`,
         ],
       })}
-      rowActions={(e) => (
-        <RowMenu name={examAdminLabel(e)}>
-          <DropdownMenuItem asChild>
-            <Link href={adminPath(`/exams/${e.id}`)}>
-              <ExternalLink /> Ouvrir
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onEdit(e)}>
-            <Pencil /> Modifier
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => onDelete(e)}>
-            <Trash2 /> Supprimer
-          </DropdownMenuItem>
-        </RowMenu>
-      )}
+      rowActions={
+        manage
+          ? (e) => (
+              <RowMenu name={examAdminLabel(e)}>
+                <DropdownMenuItem asChild>
+                  <Link href={path(`/exams/${e.id}`)}>
+                    <ExternalLink /> Ouvrir
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => manage.onEdit(e)}>
+                  <Pencil /> Modifier
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={() => manage.onDelete(e)}>
+                  <Trash2 /> Supprimer
+                </DropdownMenuItem>
+              </RowMenu>
+            )
+          : undefined
+      }
     />
   );
 }

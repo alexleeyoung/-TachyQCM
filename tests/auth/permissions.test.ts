@@ -195,8 +195,11 @@ describe("work navigation", () => {
   it("gives the workspace its own items, inside the faculty of the URL", () => {
     expect(labels("editor", "SUB_ADMIN")).toEqual(["Mes facultés"]);
     const nav = workNavFor("editor", "SUB_ADMIN", "oran");
-    expect(nav.flatMap((s) => s.items.map((i) => i.label))).toEqual(["Accueil", "Mes questions", "Nouvelle question", "Signalements"]);
+    expect(nav.flatMap((s) => s.items.map((i) => i.label))).toEqual(["Accueil", "Examens", "Mes questions", "Signalements"]);
     expect(nav[0].items[0]).toMatchObject({ href: "/redaction/oran", exact: true });
-    expect(nav[0].items[1].href).toBe("/redaction/oran/questions");
+    expect(nav[0].items[1]).toMatchObject({ href: "/redaction/oran/exams", ready: true });
+    expect(nav[0].items[2].href).toBe("/redaction/oran/questions");
+    // A case page belongs to its exam
+    expect(isWorkNavActive("/redaction/oran/cases/c1", nav[0].items[1])).toBe(true);
   });
 });
