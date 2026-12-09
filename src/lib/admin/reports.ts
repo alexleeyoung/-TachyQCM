@@ -2,8 +2,10 @@
 // (G5) and the inbox's URL state and keys. Pure: shared by the server, the client and the tests.
 
 import { tableStateFromParams, type TableConfig, type TableState } from "@/lib/admin/table-url";
-import { adminFacultyPath } from "@/lib/faculty/paths";
+import type { Role } from "@/lib/auth/roles";
+import { can } from "@/lib/permissions";
 import { SOURCE_KINDS } from "@/lib/sessions/filters";
+import { workFacultyPath, type WorkArea } from "@/lib/work/paths";
 import { first, oneOf, type Params } from "@/lib/sessions/url";
 import type { OptionStats, ReportReasonCode } from "@/types/player";
 
@@ -67,17 +69,27 @@ export interface PriorityItem {
   /** ISO: closed tabs only. */
   handledAt?: string | null;
   suspect?: { share: number } | null;
+  /** R2: a sub admin asked an admin (open reports only). */
+  escalation?: { at: string } | null;
+}
+
+export interface PriorityOptions {
+  /** The admin inbox: questions a sub admin escalated come first. */
+  escalatedFirst?: boolean;
 }
 
 /**
- * Open reports: wrong-answer reports first, then the most reported, then the ones waiting
- * longest. Closed tabs: latest closing first. "Suspectes": highest wrong share first.
+ * Open reports: (admin inbox) escalated questions first, then wrong-answer reports, then the
+ * most reported, then the ones waiting longest. Closed tabs: latest closing first.
+ * "Suspectes": highest wrong share first.
  */
-export function compareReportGroups(tab: ReportTab, a: PriorityItem, b: PriorityItem): number {
+export function compareReportGroups(tab: ReportTab, a: PriorityItem, b: PriorityItem, options: PriorityOptions = {}): number {
   if (tab === "suspect") return (b.suspect?.share ?? 0) - (a.suspect?.share ?? 0) || a.questionId.localeCompare(b.questionId);
   if (tab !== "open") return (b.handledAt ?? "").localeCompare(a.handledAt ?? "") || a.questionId.localeCompare(b.questionId);
   const wrong = (g: PriorityItem) => ((g.reasons.WRONG_ANSWER ?? 0) > 0 ? 1 : 0);
+  const escalated = (g: PriorityItem) => (options.escalatedFirst && g.escalation ? 1 : 0);
   return (
+    escalated(b) - escalated(a) ||
     wrong(b) - wrong(a) ||
     b.count - a.count ||
     (a.oldestAt ?? "").localeCompare(b.oldestAt ?? "") ||
@@ -85,8 +97,26 @@ export function compareReportGroups(tab: ReportTab, a: PriorityItem, b: Priority
   );
 }
 
-export function sortReportGroups<T extends PriorityItem>(tab: ReportTab, groups: readonly T[]): T[] {
-  return [...groups].sort((a, b) => compareReportGroups(tab, a, b));
+export function sortReportGroups<T extends PriorityItem>(tab: ReportTab, groups: readonly T[], options: PriorityOptions = {}): T[] {
+  return [...groups].sort((a, b) => compareReportGroups(tab, a, b, options));
+}
+
+// ------------------------------------------------------------
+// R2: escalation
+// ------------------------------------------------------------
+
+interface DecisionLike {
+  kind: "FIXED" | "REJECTED" | "CHECKED" | "ESCALATED";
+}
+
+/**
+ * The escalation still waiting for an admin: the latest decision on the question's reports
+ * (newest first; "Correction vérifiée" is not one) is an escalation, and reports are still open.
+ */
+export function activeEscalation<T extends DecisionLike>(decisionsNewestFirst: readonly T[], hasOpenReports: boolean): T | null {
+  if (!hasOpenReports) return null;
+  const latest = decisionsNewestFirst.find((d) => d.kind !== "CHECKED");
+  return latest?.kind === "ESCALATED" ? latest : null;
 }
 
 // ------------------------------------------------------------
@@ -118,13 +148,16 @@ export function suspectText(suspect: { label: string; share: number }): string {
 // URL state (filters kept across tabs)
 // ------------------------------------------------------------
 
-export const REPORT_FILTER_KEYS = ["reason", "level", "module", "kind", "author"] as const;
+export const REPORT_FILTER_KEYS = ["reason", "level", "module", "kind", "author", "escalated"] as const;
 export type ReportFilter = (typeof REPORT_FILTER_KEYS)[number];
+
+/** R2: the admin inbox's "Escaladés" filter (open reports only). */
+export const ESCALATED_VALUE = "yes";
 
 export const REPORT_TABLE: TableConfig<"priority", ReportFilter> = {
   sorts: ["priority"],
   defaultSort: "priority",
-  filters: { reason: REPORT_REASONS, level: null, module: null, kind: SOURCE_KINDS, author: null },
+  filters: { reason: REPORT_REASONS, level: null, module: null, kind: SOURCE_KINDS, author: null, escalated: [ESCALATED_VALUE] },
 };
 
 export type ReportState = TableState<"priority", ReportFilter>;
@@ -144,24 +177,33 @@ export function keptReportParams(params: Params): Record<string, string | null> 
 export const REPORT_LIST_SIZE = 200;
 
 export const REJECT_NOTE_MAX = 1000;
+export const ESCALATE_NOTE_MAX = 1000;
+
+/** R1: a sub admin's rejection is checked by an admin later, in the audit log. */
+export const REJECT_NOTE_REQUIRED = "Ajoute une note : elle explique ton refus à l'admin qui vérifiera.";
+
+/** Sub admins must explain a rejection (admins may leave the note empty). */
+export function rejectNoteMissing(role: Role, note: string | null | undefined): boolean {
+  return !can(role, "reports.handleAny") && !note?.trim();
+}
 
 // ------------------------------------------------------------
-// Links
+// Links (admin panel or sub admin workspace)
 // ------------------------------------------------------------
 
-export function reportsPath(slug: string, params: Record<string, string> = {}): string {
+export function reportsPath(slug: string, params: Record<string, string> = {}, area: WorkArea = "admin"): string {
   const search = new URLSearchParams(params).toString();
-  return adminFacultyPath(slug, `/reports${search ? `?${search}` : ""}`);
+  return workFacultyPath(area, slug, `/reports${search ? `?${search}` : ""}`);
 }
 
 /** The editor, coming back to the inbox on this question after saving (then "Corrigé" is highlighted). */
-export function reportEditorPath(slug: string, questionId: string): string {
-  return adminFacultyPath(slug, `/questions/${questionId}?from=reports`);
+export function reportEditorPath(slug: string, questionId: string, area: WorkArea = "admin"): string {
+  return workFacultyPath(area, slug, `/questions/${questionId}?from=reports`);
 }
 
 /** Where the editor goes back to after saving. */
-export function reportsBackPath(slug: string, questionId: string): string {
-  return reportsPath(slug, { id: questionId, saved: "1" });
+export function reportsBackPath(slug: string, questionId: string, area: WorkArea = "admin"): string {
+  return reportsPath(slug, { id: questionId, saved: "1" }, area);
 }
 
 // ------------------------------------------------------------

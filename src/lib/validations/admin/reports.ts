@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { REJECT_NOTE_MAX } from "@/lib/admin/reports";
+import { ESCALATE_NOTE_MAX, REJECT_NOTE_MAX } from "@/lib/admin/reports";
 
 const id = z.string().trim().min(1).max(40);
 
@@ -19,6 +19,16 @@ export const rejectReportsSchema = z.object({
   questionId: id,
   reportIds,
   note: z.string().trim().max(REJECT_NOTE_MAX, `La note fait au plus ${REJECT_NOTE_MAX} caractères.`).optional().default(""),
+});
+
+/** R2 "Demander à un admin": the note is what the admin reads first. */
+export const escalateReportsSchema = z.object({
+  questionId: id,
+  note: z
+    .string()
+    .trim()
+    .min(1, "Explique en quelques mots ce qui te bloque.")
+    .max(ESCALATE_NOTE_MAX, `La note fait au plus ${ESCALATE_NOTE_MAX} caractères.`),
 });
 
 export const checkCorrectionSchema = z.object({

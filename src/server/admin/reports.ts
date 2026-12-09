@@ -7,6 +7,9 @@ import { AdminError } from "@/lib/admin/action-result";
 import { examAdminLabel, excerpt } from "@/lib/admin/exams";
 import { formFromSaved } from "@/lib/admin/question-form";
 import {
+  activeEscalation,
+  REJECT_NOTE_REQUIRED,
+  rejectNoteMissing,
   REPORT_LIST_SIZE,
   sortReportGroups,
   suspectOption,
@@ -60,13 +63,14 @@ function ownerCondition(scope: InboxScope): Prisma.Sql {
 }
 
 /** Level, module, exam type, author and search (the reason is a group condition, see below). */
-function questionFilters(state: ReportState): Prisma.Sql {
+function questionFilters(state: ReportState, scope: InboxScope): Prisma.Sql {
   const parts: Prisma.Sql[] = [];
   const { level, module, kind, author } = state.filters;
   if (level.length > 0) parts.push(Prisma.sql`fy.id = ANY(${level})`);
   if (module.length > 0) parts.push(Prisma.sql`m.id = ANY(${module})`);
   if (kind.length > 0) parts.push(Prisma.sql`e.kind::text = ANY(${kind})`);
-  if (author.length > 0) parts.push(Prisma.sql`q.created_by_id = ANY(${author})`);
+  // A sub admin's inbox is always their own questions: `author=` in the URL changes nothing
+  if (author.length > 0 && !scope.ownerId) parts.push(Prisma.sql`q.created_by_id = ANY(${author})`);
   const text = state.q ? textCondition(state.q) : null;
   if (text) parts.push(text);
   return parts.length > 0 ? Prisma.sql`AND ${Prisma.join(parts, " AND ")}` : Prisma.empty;
@@ -163,8 +167,25 @@ interface GroupRow {
   newestAt: Date | null;
   handledAt: Date | null;
   handledByName: string | null;
+  escalatedAt: Date | null;
+  escalationNote: string | null;
+  escalatedByName: string | null;
   totalGroups: number;
 }
+
+/**
+ * R2: the latest "Demander à un admin" on the question since its last decision (a closing
+ * sets `handled_at`, so a later escalation is still pending). One row at most per question.
+ */
+const ESCALATION_JOIN = Prisma.sql`
+  LEFT JOIN LATERAL (
+    SELECT a.created_at AS at, a.after->>'note' AS note, COALESCE(au.name, au.email) AS by_name
+    FROM audit_logs a LEFT JOIN users au ON au.id = a.actor_id
+    WHERE a.entity_type = 'question_report' AND a.entity_id = q.id AND a.after->>'escalated' = 'true'
+      AND a.created_at > COALESCE((SELECT MAX(r4.handled_at) FROM question_reports r4 WHERE r4.question_id = q.id), '-infinity'::timestamp)
+    ORDER BY a.created_at DESC
+    LIMIT 1
+  ) esc ON TRUE`;
 
 const QUESTION_COLUMNS = Prisma.sql`
   q.id AS "questionId", q.exam_id AS "examId", q.question_type::text AS type, (q.clinical_case_id IS NOT NULL) AS "inCase",
@@ -174,10 +195,14 @@ const QUESTION_COLUMNS = Prisma.sql`
 async function reportRows(facultyId: string, status: "OPEN" | "FIXED" | "REJECTED", state: ReportState, scope: InboxScope): Promise<GroupRow[]> {
   const reasons = state.filters.reason;
   const reasonHaving = reasons.length > 0 ? Prisma.sql`HAVING COUNT(*) FILTER (WHERE r.reason::text = ANY(${reasons})) > 0` : Prisma.empty;
-  const order =
-    status === "OPEN"
-      ? Prisma.sql`(COUNT(*) FILTER (WHERE r.reason = 'WRONG_ANSWER') > 0) DESC, COUNT(*) DESC, MIN(r.created_at), q.id`
-      : Prisma.sql`MAX(r.handled_at) DESC NULLS LAST, q.id`;
+  const open = status === "OPEN";
+  // Escalations wait on open reports only; the admin inbox lists them first
+  const escalation = open ? ESCALATION_JOIN : Prisma.sql`LEFT JOIN LATERAL (SELECT NULL::timestamp AS at, NULL::text AS note, NULL::text AS by_name) esc ON TRUE`;
+  const escalatedOnly = open && state.filters.escalated.length > 0 ? Prisma.sql`AND esc.at IS NOT NULL` : Prisma.empty;
+  const escalatedFirst = open && !scope.ownerId ? Prisma.sql`(esc.at IS NOT NULL) DESC,` : Prisma.empty;
+  const order = open
+    ? Prisma.sql`${escalatedFirst} (COUNT(*) FILTER (WHERE r.reason = 'WRONG_ANSWER') > 0) DESC, COUNT(*) DESC, MIN(r.created_at), q.id`
+    : Prisma.sql`MAX(r.handled_at) DESC NULLS LAST, q.id`;
   return prisma.$queryRaw<GroupRow[]>`
     SELECT ${QUESTION_COLUMNS},
            COUNT(*)::int AS count,
@@ -187,6 +212,7 @@ async function reportRows(facultyId: string, status: "OPEN" | "FIXED" | "REJECTE
            MIN(r.created_at) AS "oldestAt", MAX(r.created_at) AS "newestAt", MAX(r.handled_at) AS "handledAt",
            (SELECT COALESCE(h.name, h.email) FROM question_reports r2 JOIN users h ON h.id = r2.handled_by_id
              WHERE r2.question_id = q.id AND r2.status::text = ${status} ORDER BY r2.handled_at DESC NULLS LAST LIMIT 1) AS "handledByName",
+           esc.at AS "escalatedAt", esc.note AS "escalationNote", esc.by_name AS "escalatedByName",
            COUNT(*) OVER ()::int AS "totalGroups"
     FROM question_reports r
     JOIN questions q ON q.id = r.question_id
@@ -194,9 +220,10 @@ async function reportRows(facultyId: string, status: "OPEN" | "FIXED" | "REJECTE
     JOIN modules m ON m.id = e.module_id
     JOIN faculty_years fy ON fy.id = m.faculty_year_id
     LEFT JOIN users u ON u.id = q.created_by_id
+    ${escalation}
     WHERE fy.faculty_id = ${facultyId} AND q.deleted_at IS NULL AND r.status::text = ${status}
-      ${ownerCondition(scope)} ${questionFilters(state)}
-    GROUP BY q.id, e.id, m.id, u.id
+      ${ownerCondition(scope)} ${questionFilters(state, scope)} ${escalatedOnly}
+    GROUP BY q.id, e.id, m.id, u.id, esc.at, esc.note, esc.by_name
     ${reasonHaving}
     ORDER BY ${order}
     LIMIT ${REPORT_LIST_SIZE}`;
@@ -207,12 +234,24 @@ async function suspectRows(facultyId: string, state: ReportState, scope: InboxSc
   const ids = [...suspects.values()].filter((s) => !s.hasOpenReports).map((s) => s.questionId);
   // Reasons don't apply to questions nobody reported
   if (ids.length === 0 || state.filters.reason.length > 0) return [];
-  const rows = await prisma.$queryRaw<Omit<GroupRow, "count" | "reasons" | "oldestAt" | "newestAt" | "handledAt" | "handledByName" | "totalGroups">[]>`
+  const rows = await prisma.$queryRaw<Pick<GroupRow, "questionId" | "examId" | "type" | "inCase" | "statement" | "authorName" | "examYear" | "period" | "moduleName">[]>`
     SELECT ${QUESTION_COLUMNS}
     ${FROM}
     LEFT JOIN users u ON u.id = q.created_by_id
-    WHERE fy.faculty_id = ${facultyId} AND q.id = ANY(${ids}) ${ownerCondition(scope)} ${questionFilters(state)}`;
-  return rows.map((r) => ({ ...r, count: 0, reasons: {}, oldestAt: null, newestAt: null, handledAt: null, handledByName: null, totalGroups: rows.length }));
+    WHERE fy.faculty_id = ${facultyId} AND q.id = ANY(${ids}) ${ownerCondition(scope)} ${questionFilters(state, scope)}`;
+  return rows.map((r) => ({
+    ...r,
+    count: 0,
+    reasons: {},
+    oldestAt: null,
+    newestAt: null,
+    handledAt: null,
+    handledByName: null,
+    escalatedAt: null,
+    escalationNote: null,
+    escalatedByName: null,
+    totalGroups: rows.length,
+  }));
 }
 
 /** One tab of the inbox: questions grouped, in priority order (first REPORT_LIST_SIZE). */
@@ -238,9 +277,10 @@ export async function listReportGroups(facultyId: string, tab: ReportTab, state:
       handledAt: r.handledAt?.toISOString() ?? null,
       handledByName: r.handledByName,
       suspect: suspectInfo(suspects.get(r.questionId)),
+      escalation: r.escalatedAt ? { at: r.escalatedAt.toISOString(), byName: r.escalatedByName, note: r.escalationNote ?? "" } : null,
     }),
   );
-  return { groups: sortReportGroups(tab, groups), total: rows[0]?.totalGroups ?? 0 };
+  return { groups: sortReportGroups(tab, groups, { escalatedFirst: !scope.ownerId }), total: rows[0]?.totalGroups ?? 0 };
 }
 
 // ------------------------------------------------------------
@@ -251,6 +291,9 @@ function closureOf(row: { createdAt: Date; actor: { name: string | null; email: 
   const after = (row.after ?? {}) as Record<string, unknown>;
   const actorName = row.actor ? (row.actor.name ?? row.actor.email) : null;
   if (after.suspectChecked === true) return { at: row.createdAt.toISOString(), actorName, kind: "CHECKED", count: 0, note: null };
+  if (after.escalated === true) {
+    return { at: row.createdAt.toISOString(), actorName, kind: "ESCALATED", count: 0, note: typeof after.note === "string" && after.note ? after.note : null };
+  }
   if (after.status !== "FIXED" && after.status !== "REJECTED") return null;
   return {
     at: row.createdAt.toISOString(),
@@ -327,6 +370,7 @@ export async function getReportGroup(facultyId: string, questionId: string, scop
   const closures = audits.map(closureOf).filter((c): c is ReportClosure => c !== null);
   const checked = closures.some((c) => c.kind === "CHECKED" && new Date(c.at) >= question.updatedAt);
   const correct = question.options.filter((o) => o.isCorrect).map((o) => o.label);
+  const escalation = activeEscalation(closures, reports.some((r) => r.status === "OPEN"));
 
   return {
     questionId,
@@ -362,6 +406,7 @@ export async function getReportGroup(facultyId: string, questionId: string, scop
       handledByName: r.handledBy ? (r.handledBy.name ?? r.handledBy.email) : null,
     })),
     closures,
+    escalation: escalation ? { at: escalation.at, byName: escalation.actorName, note: escalation.note ?? "" } : null,
   };
 }
 
@@ -407,8 +452,10 @@ export interface CloseOptions {
  */
 export async function closeReports(actor: Actor, facultyId: string, input: CloseReportsInput, options: CloseOptions = {}): Promise<CloseReportsResult> {
   const { now = new Date(), send = sendReportFixedEmail, allowThanks = (userId) => rateLimit("report-thanks", userId) } = options;
-  const question = await handledQuestion(actor, facultyId, input.questionId);
   const note = input.status === "REJECTED" ? input.note?.trim() || null : null;
+  // R1: a sub admin explains a rejection (an admin checks it later in the audit log)
+  if (input.status === "REJECTED" && rejectNoteMissing(actor.role, note)) throw new AdminError(REJECT_NOTE_REQUIRED);
+  const question = await handledQuestion(actor, facultyId, input.questionId);
 
   const closed = await prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<{ id: string; userId: string }[]>`
@@ -444,6 +491,43 @@ export async function closeReports(actor: Actor, facultyId: string, input: Close
     }),
   );
   return { closed: closed.length, thanked };
+}
+
+export const NOTHING_TO_ESCALATE = "Ces signalements ne sont plus ouverts. La liste a été mise à jour.";
+export const ALREADY_ESCALATED = "Tu as déjà demandé l'avis d'un admin sur cette question.";
+
+/**
+ * R2 "Demander à un admin": the reports stay open, the question gets the "Escaladé" tag and
+ * goes to the top of the admin inbox with the note. No table: one audit row, read by the inbox,
+ * until the next decision on the question's reports.
+ */
+export async function escalateReports(actor: Actor, facultyId: string, questionId: string, note: string): Promise<{ count: number }> {
+  await handledQuestion(actor, facultyId, questionId);
+  return prisma.$transaction(async (tx) => {
+    const open = await tx.questionReport.findMany({ where: { questionId, status: "OPEN" }, select: { id: true } });
+    if (open.length === 0) throw new AdminError(NOTHING_TO_ESCALATE);
+    // Only the latest decision matters: an escalation still pending, or a closing
+    const decisions = await tx.auditLog.findMany({
+      where: { entityType: "question_report", entityId: questionId },
+      orderBy: { createdAt: "desc" },
+      take: 1,
+      select: { after: true },
+    });
+    const kinds = decisions.map((d) => {
+      const after = (d.after ?? {}) as Record<string, unknown>;
+      return { kind: after.escalated === true ? ("ESCALATED" as const) : ("FIXED" as const) };
+    });
+    if (activeEscalation(kinds, true)) throw new AdminError(ALREADY_ESCALATED);
+    await writeAudit(tx, {
+      actorId: actor.id,
+      action: "UPDATE",
+      entityType: "question_report",
+      entityId: questionId,
+      facultyId,
+      after: { escalated: true, note: note.trim(), count: open.length, reportIds: open.map((r) => r.id) },
+    });
+    return { count: open.length };
+  });
 }
 
 /** G5: the admin checked a suspect question and its correction is right. Hidden until the question changes. */

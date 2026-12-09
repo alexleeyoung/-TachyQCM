@@ -34,7 +34,7 @@ interface WorkSidebarProps {
   area: WorkView;
   role: Role;
   counts: Record<WorkBadge, number> & {
-    /** Admins: open reports per faculty slug; inside a faculty its badge counts only its own. */
+    /** Open reports per faculty slug (sub admins: their own questions); inside a faculty its badge counts only its own. */
     reportsByFaculty: Record<string, number>;
     /** Sub admins: their sent-back drafts per faculty slug ("Mes questions" of that faculty). */
     sentBackByFaculty: Record<string, number>;
@@ -57,7 +57,7 @@ export function WorkSidebar({ area, role, counts, faculties }: WorkSidebarProps)
   const changeHref = area === "admin" ? ADMIN_ROOT : faculties.length > 1 ? EDITOR_ROOT : null;
   const badges: Record<WorkBadge, number> = {
     receipts: counts.receipts,
-    reports: area === "admin" && faculty ? (counts.reportsByFaculty[faculty.slug] ?? 0) : counts.reports,
+    reports: faculty ? (counts.reportsByFaculty[faculty.slug] ?? 0) : counts.reports,
     sentBack: faculty ? (counts.sentBackByFaculty[faculty.slug] ?? 0) : counts.sentBack,
   };
 

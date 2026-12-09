@@ -12,6 +12,13 @@ export interface SuspectInfo {
   total: number;
 }
 
+/** R2: a sub admin asked an admin about this question's open reports. */
+export interface Escalation {
+  at: string;
+  byName: string | null;
+  note: string;
+}
+
 /** One question of the inbox, with its reports of the tab's status (or none: "Suspectes"). */
 export interface ReportGroup {
   questionId: string;
@@ -34,6 +41,8 @@ export interface ReportGroup {
   handledAt: string | null;
   handledByName: string | null;
   suspect: SuspectInfo | null;
+  /** Open tab only: escalated since the last decision on this question. */
+  escalation: Escalation | null;
 }
 
 export type ReportTabCounts = Record<ReportTab, number>;
@@ -56,11 +65,11 @@ export interface ReportEntry {
   handledByName: string | null;
 }
 
-/** A past "Corrigé" / "Rejeté" / "Correction vérifiée" on this question (from the audit rows). */
+/** A past "Corrigé" / "Rejeté" / "Correction vérifiée" / "Escaladé" on this question (from the audit rows). */
 export interface ReportClosure {
   at: string;
   actorName: string | null;
-  kind: "FIXED" | "REJECTED" | "CHECKED";
+  kind: "FIXED" | "REJECTED" | "CHECKED" | "ESCALATED";
   count: number;
   note: string | null;
 }
@@ -82,6 +91,8 @@ export interface ReportGroupDetail {
   suspect: SuspectInfo | null;
   reports: ReportEntry[];
   closures: ReportClosure[];
+  /** Open reports escalated since the last decision (R2). */
+  escalation: Escalation | null;
 }
 
 export interface CloseReportsResult {

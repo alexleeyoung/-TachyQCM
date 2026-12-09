@@ -68,7 +68,7 @@ async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) 
             count={data.reports}
             label={data.reports === 1 ? "signalement ouvert" : "signalements ouverts"}
             emptyText="Aucun signalement"
-            action="soon"
+            action={{ href: editorFacultyPath(faculty.slug, "/reports"), label: "Voir les signalements" }}
           />
         </div>
       </WorkSection>

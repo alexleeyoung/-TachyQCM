@@ -1,18 +1,34 @@
-# Current Feature
+# Current Feature: Sub admin workspace Part 3 – Reports on their own questions
 
-<!-- Feature name and a short description -->
+Sub admins get the admin reports inbox (part 12) at `/redaction/[faculty]/reports`, limited to the questions they typed (spec: @context/features/redaction-3-spec.md, rules: @context/features/redaction-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **R1 – Inbox on own questions** (recommended): `/redaction/[faculty]/reports` mounts the admin `ReportInbox` with `ownerId = current user` (master / detail, list then detail below 1024px, `J` / `K` / `E` / `F` / `R`).
+  - Tabs Ouverts (n) / Corrigés / Rejetés / Suspectes (n); filters reason, level, module, exam kind, search; no "Auteur" filter.
+  - Detail: question as students see it with correction and option statistics, every report, past decisions.
+  - "Modifier la question" (`E`) → workspace editor with `?from=reports`, back to the workspace inbox after saving with "Corrigé" highlighted.
+  - "Corrigé" (`F`) closes the open reports they saw; thank-you emails as for an admin (G3 rules, same rate limit).
+  - "Rejeter…" (`R`) requires a note when the actor is a sub admin (Zod refined in the action, role checked again in the service).
+  - Suspectes: their published QCM / QCS with a wrong option chosen by ≥ 60 % of ≥ 20 answers; "Correction vérifiée" as in part 12.
+  - Sidebar "Signalements" `ready: true` with their open count; home "Signalements ouverts" card links here.
+- **R2 – Escalation** (recommended): "Demander à un admin" with a short note; group tagged "Escaladé", stays open, goes to the top of the admin inbox with the note; stored as an `UPDATE question_report` audit row `{ escalated: true, note }` (no new table); admin inbox filter "Escaladés".
+- **R3 – Daily email to the author on new reports** (optional, not recommended by default).
+- Admin only stays admin only: reports on other people's questions not listed and refused by the service; questions with a deleted / other author only for admins.
+- `reportEditorPath` / `reportsBackPath` / `reportsPath` take the area; links through `useWorkPaths`.
+- `script/check-redaction-3.ts`: two authors' questions, each sub admin sees and closes only their own (other ids refused), emails through the fake sender, sub admin rejection without a note refused, escalation visible in the admin inbox.
 
 ## Notes
 
-<!-- any extra notes-->
+- Services already support it: `ownerId`, `reports.handleOwn`, `canEditQuestion` in `closeReports`.
+- Page: `src/app/(editor)/redaction/[faculty]/reports/page.tsx`, reusing `src/components/admin/reports/*`.
+- Acceptance: sub admin sees / closes only own reports (UI and service); edit round trip stays in `/redaction`; admin inbox shows the sub admin's decisions (history, audit log); 375px usable; lint, tests, build pass.
+- Owner ran `start` without choosing: R1 + R2 built (recommended), R3 not built. No migration.
+- Decisions: an escalation is pending until the next Corrigé / Rejeté on the question (compared with `handled_at`); a second escalation while one is pending is refused; escalated questions come first only in the admin inbox; the sub admin's sidebar badge is now per faculty (`reportsByFaculty` filled for sub admins); students' names aren't links in the workspace (no access to `/admin/users`).
 
 ## History
 

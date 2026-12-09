@@ -554,6 +554,7 @@ const summarizeReport: Summarizer = (row, names, _n, _b, a) => {
   const k = num(a.count) ?? 0;
   if (a.status === "FIXED") return `a marqué ${count(k, "signalement corrigé", "signalements corrigés")} sur ${q}`;
   if (a.status === "REJECTED") return `a rejeté ${count(k, "signalement", "signalements")} sur ${q}`;
+  if (a.escalated === true) return `a demandé l'avis d'un admin sur les signalements de ${q}`;
   return `a traité les signalements de ${q}`;
 };
 
