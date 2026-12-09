@@ -1,18 +1,41 @@
-# Current Feature
+# Current Feature: Admin Part 14 – Admin dashboard numbers
 
-<!-- Feature name and a short description -->
+How the business and the content are doing, on the admin homes (spec: @context/features/admin-14-spec.md, rules: @context/features/admin-roadmap.md). Global numbers and a per-faculty breakdown on `/admin`, the same blocks scoped to one faculty on `/admin/[faculty]`, below "À traiter".
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+Owner picks the items before `start` (spec table "Choose what to build"). Recommended set:
+
+- **N1 KPI row**: Abonnés actifs (distinct users, `startsAt <= now < expiresAt`, Résidanat once), Nouveaux (first subscription ever in the period), Revenus (approved receipts + paid payments, Algiers time, codes excluded), Étudiants actifs (answered in the last 7 days); each with ▲ / ▼ vs the previous period (colored, previous value in a tooltip); period switch 30 j / 12 mois
+- **N2 charts**: `/admin` subscribers and revenue per faculty (horizontal bars, faculty colors); faculty home subscribers per level (`year-style.ts` colors); revenue per month over 12 months (line, label on the last point)
+- **N3 activity**: answers per day over 30 days (bars, missing days = 0)
+- **N4 upcoming expirations**: periods ending in the next 30 days without a renewal, count per faculty year ("3A · Oran") + "Voir" (users list filtered by faculty and level)
+- **N5 content health** (faculty home only, per level): published questions, drafts, % without explanation, exams with 0 published question, open reports; each links to the filtered page of that faculty
+- **N7 faculty scope**: `/admin` = KPIs for all faculties + per-faculty table (subscribers, revenue, answers, color dot, sorted by revenue; hidden ones tagged "Masquée"; "Bientôt" ones show `FacultyInterest` counts; launch price note "Prix de lancement jusqu'au …"; footnote that rows can add up to more than the total); `/admin/[faculty]` = the same blocks for that faculty
+- **N9 content coverage per faculty**: exams typed vs the years × periods grid (Part 4 coverage), as a % per level
+- Not recommended now: N6 weekly summary email (later), N8 faculty funnel (needs a visit counter on `/[faculty]`)
 
 ## Notes
 
-<!-- any extra notes-->
+- Service `src/server/admin/stats.ts`: `getBusinessStats(range, facultyId?)`, `getFacultyBreakdown(range)`, `getContentHealth(facultyId)`; few grouped SQL queries; `"use cache"` + `cacheLife("minutes")` with the faculty id in the arguments ("À traiter" cards stay live)
+- Pure `src/lib/admin/stats.ts` (period ranges, change %, series filling) with tests
+- UI `src/components/admin/stats/` (`KpiCard`, `BarList`, `LineChart`, `DailyBars`, `ContentHealthTable`): SVG, no chart library, dataviz rules (one accent color, readable labels, accessible names, hidden data table per chart)
+- Time zone Africa/Algiers for days and months; admins only (`admin.access`), sub admins never see business numbers
+- Definitions per faculty: subscriber counted once per faculty, once in the global total (rows can exceed the total); revenue by the faculty year of the receipt / payment at the amount paid
+- Acceptance: `script/check-admin-stats.ts` compares every number with direct SQL on the dev branch; page under ~1.5 s warm; charts readable in light / dark and at 375px; lint, tests, build pass
+- No migration expected for the recommended set (N8 would need a visit counter)
+
+### Implementation (2026-12-09)
+
+- Built the recommended set (N1–N5, N7, N9); N6 and N8 not built; no migration
+- Decisions: revenue = approved receipts only, by approval date (same as the payments page; Chargily joins when online payment lands); "Nouveaux" = first subscription ever (global) or first one in that faculty (faculty home), by `created_at`; "Abonnés actifs" previous value = running at the start of the period; periods are whole Algiers days / months up to now (30 j = today + 29 days, 12 mois = this month + 11), compared with the same length just before; "Étudiants actifs" always the last 7 days; "Examens vides" = no live question (matches the exams list `content=empty` filter); level bars use the one accent (no cycling year colors, dataviz rule), faculty bars their faculty color; the global bars show subscribers per faculty, revenue per faculty is in the table
+- Expirations "Voir" opens `/admin/users?faculty=…&level=…` (every subscriber of that level: the users list has no "expiring" filter)
+- Checks: 16 new Vitest tests (521 total); `npm run admin-stats:check` (read-only, every number vs plain Prisma reads, global + each faculty, both periods, content health) 146/146 first run; lint, type-check, build pass
+- Browser (dev server, admin): `/admin` desktop (KPIs, bars, line, daily bars with hover tooltip, expirations, table); `/admin/alger?range=12m` at 375px, no overflow, no console errors; warm reload 1.7 s to the last byte on the dev server (not measured on a production build)
 
 ## History
 

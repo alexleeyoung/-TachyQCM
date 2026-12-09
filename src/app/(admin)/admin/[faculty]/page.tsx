@@ -4,15 +4,22 @@ import { CreditCard, FilePenLine, FilePlus2, FileStack, Flag, KeyRound } from "l
 
 import Link from "next/link";
 
+import { BusinessStatsBlock } from "@/components/admin/stats/BusinessStatsBlock";
+import { ContentHealthTable } from "@/components/admin/stats/ContentHealthTable";
+import { PeriodSwitch } from "@/components/admin/stats/PeriodSwitch";
+import { StatsSkeleton, TableCardSkeleton } from "@/components/admin/stats/StatsSkeleton";
 import { CountCard, SoonShortcut, WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
 import { Button } from "@/components/ui/button";
 import { codesPath } from "@/lib/admin/codes";
 import { reportsPath } from "@/lib/admin/reports";
+import { statRangeFromParams } from "@/lib/admin/stats";
 import { ADMIN_ROOT, adminFacultyPath } from "@/lib/faculty/paths";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { requirePermission } from "@/server/auth";
+import { getBusinessStats, getContentHealth } from "@/server/admin/stats";
 import { getAdminHomeData, getStaffUser } from "@/server/staff";
+import type { StatRange } from "@/types/admin-stats";
 
 // The layout's title template only reaches child segments, not this page: the faculty is added here
 export async function generateMetadata({ params }: PageProps<"/admin/[faculty]">): Promise<Metadata> {
@@ -20,17 +27,22 @@ export async function generateMetadata({ params }: PageProps<"/admin/[faculty]">
   return { title: `Accueil · ${faculty.name}` };
 }
 
-export default function AdminFacultyHomePage({ params }: PageProps<"/admin/[faculty]">) {
+export default function AdminFacultyHomePage({ params, searchParams }: PageProps<"/admin/[faculty]">) {
   return (
     <Suspense fallback={<WorkHomeSkeleton />}>
-      <AdminFacultyHome params={params} />
+      <AdminFacultyHome params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-/** Today's admin home, scoped to the faculty of the URL. */
-async function AdminFacultyHome({ params }: { params: Promise<{ faculty: string }> }) {
-  const [session, faculty] = await Promise.all([requirePermission("admin.access"), params.then((p) => resolveAdminFaculty(p.faculty))]);
+/** Today's admin home, scoped to the faculty of the URL, then its numbers and content health. */
+async function AdminFacultyHome({ params, searchParams }: PageProps<"/admin/[faculty]">) {
+  const [session, faculty, query] = await Promise.all([
+    requirePermission("admin.access"),
+    params.then((p) => resolveAdminFaculty(p.faculty)),
+    searchParams,
+  ]);
+  const range = statRangeFromParams(query.range);
   const [user, data] = await Promise.all([getStaffUser(session.id), getAdminHomeData(faculty.id)]);
 
   return (
@@ -66,6 +78,18 @@ async function AdminFacultyHome({ params }: { params: Promise<{ faculty: string 
         </div>
       </WorkSection>
 
+      <WorkSection title={`Chiffres · ${faculty.name}`} action={<PeriodSwitch range={range} basePath={adminFacultyPath(faculty.slug)} />}>
+        <Suspense key={range} fallback={<StatsSkeleton />}>
+          <FacultyStats facultyId={faculty.id} range={range} />
+        </Suspense>
+      </WorkSection>
+
+      <WorkSection title="Santé du contenu">
+        <Suspense fallback={<TableCardSkeleton label="la santé du contenu" />}>
+          <FacultyContentHealth facultyId={faculty.id} slug={faculty.slug} />
+        </Suspense>
+      </WorkSection>
+
       <WorkSection title="Raccourcis">
         <div className="flex flex-wrap gap-2">
           <SoonShortcut icon={FileStack} label="Nouvel examen" />
@@ -79,4 +103,13 @@ async function AdminFacultyHome({ params }: { params: Promise<{ faculty: string 
       </WorkSection>
     </div>
   );
+}
+
+/** This faculty's numbers, cached a few minutes per range. */
+async function FacultyStats({ facultyId, range }: { facultyId: string; range: StatRange }) {
+  return <BusinessStatsBlock stats={await getBusinessStats(range, facultyId)} scope="faculty" />;
+}
+
+async function FacultyContentHealth({ facultyId, slug }: { facultyId: string; slug: string }) {
+  return <ContentHealthTable slug={slug} rows={await getContentHealth(facultyId)} />;
 }

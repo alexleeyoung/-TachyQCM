@@ -6,29 +6,37 @@ import { Plus } from "lucide-react";
 
 import { CodeSearch } from "@/components/admin/codes/CodeSearch";
 import { ContinueFacultyCard, FacultyAdminCard, GlobalAdminLinks } from "@/components/admin/faculties/FacultyCards";
+import { BusinessStatsBlock } from "@/components/admin/stats/BusinessStatsBlock";
+import { FacultyBreakdownTable } from "@/components/admin/stats/FacultyBreakdownTable";
+import { PeriodSwitch } from "@/components/admin/stats/PeriodSwitch";
+import { StatsSkeleton } from "@/components/admin/stats/StatsSkeleton";
 import { TransferSubscriptionDialog } from "@/components/admin/subscriptions/TransferSubscriptionDialog";
 import { WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
 import { Button } from "@/components/ui/button";
-import { ADMIN_FACULTIES_PATH, ADMIN_FACULTY_COOKIE } from "@/lib/faculty/paths";
+import { statRangeFromParams } from "@/lib/admin/stats";
+import { ADMIN_FACULTIES_PATH, ADMIN_FACULTY_COOKIE, ADMIN_ROOT } from "@/lib/faculty/paths";
 import { can } from "@/lib/permissions";
 import { getFacultyCards } from "@/server/admin/faculties";
+import { getBusinessStats, getFacultyBreakdown } from "@/server/admin/stats";
+import type { StatRange } from "@/types/admin-stats";
 import { requirePermission } from "@/server/auth";
 import { getStaffUser } from "@/server/staff";
 
 export const metadata: Metadata = { title: "Facultés" };
 
-export default function AdminHomePage() {
+export default function AdminHomePage({ searchParams }: PageProps<"/admin">) {
   return (
     <Suspense fallback={<WorkHomeSkeleton />}>
-      <AdminFaculties />
+      <AdminFaculties searchParams={searchParams} />
     </Suspense>
   );
 }
 
-/** `/admin`: one card per faculty, then what every faculty shares. */
-async function AdminFaculties() {
-  const [session, cookieStore] = await Promise.all([requirePermission("admin.access"), cookies()]);
+/** `/admin`: one card per faculty, the numbers of every faculty, then what every faculty shares. */
+async function AdminFaculties({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
+  const [session, cookieStore, query] = await Promise.all([requirePermission("admin.access"), cookies(), searchParams]);
+  const range = statRangeFromParams(query.range);
   const [user, data] = await Promise.all([getStaffUser(session.id), getFacultyCards()]);
   const lastSlug = cookieStore.get(ADMIN_FACULTY_COOKIE)?.value;
   const last = data.cards.find((c) => c.slug === lastSlug);
@@ -67,6 +75,12 @@ async function AdminFaculties() {
         )}
       </WorkSection>
 
+      <WorkSection title="Chiffres · toutes les facultés" action={<PeriodSwitch range={range} basePath={ADMIN_ROOT} />}>
+        <Suspense key={range} fallback={<StatsSkeleton />}>
+          <GlobalStats range={range} />
+        </Suspense>
+      </WorkSection>
+
       {(manage || transfer || codes) && (
         <WorkSection title="Toutes les facultés" action={transfer && <TransferSubscriptionDialog />}>
           {manage && <GlobalAdminLinks pendingReceipts={data.pendingReceipts} />}
@@ -81,6 +95,17 @@ async function AdminFaculties() {
           )}
         </WorkSection>
       )}
+    </div>
+  );
+}
+
+/** Numbers of every faculty (cached a few minutes), then one row per faculty. */
+async function GlobalStats({ range }: { range: StatRange }) {
+  const [stats, breakdown] = await Promise.all([getBusinessStats(range, null), getFacultyBreakdown(range)]);
+  return (
+    <div className="grid gap-4">
+      <BusinessStatsBlock stats={stats} scope="global" />
+      <FacultyBreakdownTable rows={breakdown} range={range} />
     </div>
   );
 }
