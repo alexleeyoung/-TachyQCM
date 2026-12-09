@@ -1,17 +1,17 @@
 "use client";
 
-import { ArrowRightLeft, EyeOff, Send, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, EyeOff, Inbox, Send, Trash2, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { bulkDeleteAction, bulkPublishAction, bulkUnpublishAction } from "@/actions/admin/question-bank";
+import { bulkDeleteAction, bulkPublishAction, bulkSendToReviewAction, bulkUnpublishAction } from "@/actions/admin/question-bank";
 import { ConfirmDialog } from "@/components/admin/kit/ConfirmDialog";
 import { ChangeCourseDialog } from "@/components/admin/questions/ChangeCourseDialog";
 import { useFaculty } from "@/components/faculty/FacultyProvider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { bulkCounts, sharedModule } from "@/lib/admin/question-bank";
+import { bulkCounts, sendableCount, sharedModule } from "@/lib/admin/question-bank";
 import { plural } from "@/lib/format";
 import type { BankOptions, BankRow, BulkResult } from "@/types/admin-question-bank";
 import type { ActionResult } from "@/lib/admin/action-result";
@@ -20,6 +20,8 @@ interface BulkBarProps {
   rows: BankRow[];
   courses: BankOptions["courses"];
   canPublish: boolean;
+  /** "Mes questions": "Envoyer en relecture" (their working drafts enter the admin queue). */
+  canSendToReview?: boolean;
   onClear: () => void;
 }
 
@@ -27,13 +29,14 @@ type Confirm = "publish" | "unpublish" | "delete";
 
 const questions = (n: number) => plural(n, "question");
 
-/** Sticky bar over the selection: Publier, Repasser en brouillon, Changer de cours, Supprimer. */
-export function BulkBar({ rows, courses, canPublish, onClear }: BulkBarProps) {
+/** Sticky bar over the selection: Publier, Repasser en brouillon / Envoyer en relecture, Changer de cours, Supprimer. */
+export function BulkBar({ rows, courses, canPublish, canSendToReview = false, onClear }: BulkBarProps) {
   const { slug: faculty } = useFaculty();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [moving, setMoving] = useState(false);
   const [pending, startTransition] = useTransition();
   const { drafts, published } = bulkCounts(rows);
+  const sendable = sendableCount(rows);
   const moduleId = sharedModule(rows);
   const ids = rows.map((r) => r.id);
 
@@ -86,6 +89,24 @@ export function BulkBar({ rows, courses, canPublish, onClear }: BulkBarProps) {
                 <EyeOff /> Repasser en brouillon{published > 0 && published !== rows.length ? ` (${published})` : ""}
               </Button>
             </>
+          )}
+          {canSendToReview && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span tabIndex={sendable > 0 ? -1 : 0}>
+                  <Button
+                    size="sm"
+                    disabled={sendable === 0 || pending}
+                    onClick={() =>
+                      run(bulkSendToReviewAction, (r) => `${questions(r.changed)} ${r.changed > 1 ? "envoyées" : "envoyée"} en relecture.`)
+                    }
+                  >
+                    <Inbox /> Envoyer en relecture{sendable > 0 && sendable !== rows.length ? ` (${sendable})` : ""}
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              {sendable === 0 && <TooltipContent>Aucun brouillon en cours parmi les questions choisies.</TooltipContent>}
+            </Tooltip>
           )}
           <Tooltip>
             <TooltipTrigger asChild>

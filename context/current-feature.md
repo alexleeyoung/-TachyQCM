@@ -1,18 +1,39 @@
-# Current Feature
+# Current Feature: Sub admin workspace Part 2 – "Mes questions", sent-back drafts and "Prête à relire"
 
-<!-- Feature name and a short description -->
+One list of everything a sub admin typed in the faculty, and the review loop closed with the admin (spec: @context/features/redaction-2-spec.md, rules: @context/features/redaction-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **S1 "Mes questions"** `/redaction/[faculty]/questions` (`?tab=all|sentBack|trash` via `UrlTabs`): the admin bank (`QuestionBankTable`, `BankToolbar`, `BulkBar`, `TrashTable`) with the author **forced to the current user** in the service (`listBank` / `listTrash` take `{ authorId }`; URL `author=` ignored).
+  - Toutes: live questions of the faculty (statement, type, course › module, exam, status Publiée / Brouillon / Renvoyée with comment tooltip, warnings, updated).
+  - Corbeille: own soft-deleted questions, "Restaurer" (appended to the exam, as a draft; part 7 rules).
+  - Filters as in part 7 without "Auteur"; saved views "Sans explication", "Brouillons de plus de 7 jours".
+  - Bulk on own questions only: Changer de cours, Supprimer (no Publier / Repasser en brouillon).
+  - Row → workspace editor, back to the list after saving (`EditorPaths.back`).
+  - Sidebar "Mes questions" `ready: true`; home "Brouillons" card links here.
+- **S2 Sent-back loop**:
+  - Tab "Renvoyées (n)": own drafts sent back, oldest first, the admin's full comment under each row, "Corriger" → editor.
+  - Home card "Renvoyées (n)", red when n > 0, → the tab.
+  - Editor banner "Renvoyée par Sara K. il y a 2 j : « … »" (from `reviewedById` / `reviewedAt` / `reviewNote`); saving clears it, toast "Corrigée · elle retourne dans la file de relecture".
+  - Sidebar badge on "Mes questions": sent-back count, added to `getStaffCounts` for sub admins.
+- **S3 "Prête à relire"** (optional, recommended if several sub admins type at once): migration `questions.ready_for_review_at`; footer "Enregistrer et envoyer en relecture"; bulk "Envoyer en relecture"; admin queue (`isAwaitingReview`) only shows ready drafts (admin-created drafts count as ready); sending back clears the date, editing keeps it; faculty home counts ready drafts only; admin bank status "En relecture"; `markReadyAction` (`question.editOwn`, own drafts).
+- **S4** (optional): email "Ta question a été renvoyée" with comment and link, 5 per author per day then a daily summary.
+- **S5** (optional): personal numbers on the home (typed this week / month, published share).
+- `script/check-redaction-2.ts`: two sub admins + an admin in one faculty; own lists only, `author=` ignored, bulk delete of another's question refused, send back → in "Renvoyées" with comment → save clears it; with S3, a non-ready draft is absent from the admin queue.
+- Acceptance: never another author's question whatever the URL; sent-back comment on home, list and editor, fixing returns it to the queue; restore own questions only; 375px usable; lint, tests, build pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner decision (2026-12-09): build S1, S2, S3; S4 (email) and S5 (personal numbers) not built.
+- Decisions while building: an admin's draft (or one whose author was deleted) counts as ready by rule (`isReadyForReview`, no data written); existing unsent drafts were backfilled as ready by the migration so the queue didn't change; saving a sent-back draft puts it back in the queue without a second click (`readyAfterSave`); "Envoyer en relecture" doesn't move `updatedAt`; new status "En relecture" (blue) in the admin bank; the "Brouillons de plus de 7 jours" view now covers `draft,review`.
+- Done so far: migration `20261209140000_ready_for_review` applied on the dev branch; lint, type-check, 537 tests and build pass; `npm run redaction-2:check` 30/30; `admin-question-bank:check` (fixture updated for S3), `redaction-1:check`, `admin-questions:check` pass.
+- Browser (dev branch, `subadmin@`, after the dev server restart): desktop home with the red "Renvoyées" card and the sidebar badge, list with "En relecture" / "Renvoyé" statuses, Renvoyées tab with the comment, "Corriger" → editor banner → Enregistrer → toast "Corrigée · …", back on the tab with 0 and no badge; 375px list without overflow; no console errors. Fixed during the check: the kit `DataTable` mobile cards widened the page to 559px with long titles (implicit grid column; now `grid-cols-1`, also fixes the admin bank). The test question's review fields were restored and its 3 audit rows deleted.
+- S3 is the only item needing a migration (`…_ready_for_review`); `DRAFT` / `PUBLISHED` stay unchanged so student queries don't change.
+- Services already check `canEditQuestion` for sub admins; the author filter must be forced in the service, never trusted from the URL.
 
 ## History
 

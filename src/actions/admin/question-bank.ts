@@ -15,6 +15,7 @@ import {
   bulkChangeCourse,
   bulkDelete,
   bulkPublish,
+  bulkSendToReview,
   bulkUnpublish,
   publishReviewed,
   restoreQuestion,
@@ -46,13 +47,23 @@ export const bulkChangeCourseAction = facultyAction("question.editOwn", bulkChan
 
 export const bulkDeleteAction = facultyAction("question.editOwn", bulkIdsSchema, async (input, user, faculty) => {
   const result = await bulkDelete(user, faculty.id, input.ids);
-  contentChanged(faculty.id);
+  // Drafts only (a sub admin's usual case): students see nothing change
+  if (result.touchedPublished) contentChanged(faculty.id);
+  else refresh();
+  return result;
+});
+
+/** "Envoyer en relecture" ("Mes questions", S3): only drafts, so students see nothing new. */
+export const bulkSendToReviewAction = facultyAction("question.editOwn", bulkIdsSchema, async (input, user, faculty) => {
+  const result = await bulkSendToReview(user, faculty.id, input.ids);
+  refresh();
   return result;
 });
 
 export const restoreQuestionAction = facultyAction("question.editOwn", restoreQuestionSchema, async (input, user, faculty) => {
   const result = await restoreQuestion(user, faculty.id, input.id);
-  contentChanged(faculty.id);
+  if (result.touchedPublished) contentChanged(faculty.id);
+  else refresh();
   return result;
 });
 

@@ -18,13 +18,13 @@ function afterSave(facultyId: string, touchedPublished: boolean): void {
 }
 
 export const createQuestionAction = facultyAction("question.create", createQuestionSchema, async (input, user, faculty) => {
-  const result = await createQuestion(user, faculty.id, input.examId, input.values, new Date(), input.caseId ?? null);
+  const result = await createQuestion(user, faculty.id, input.examId, input.values, new Date(), input.caseId ?? null, input.sendToReview);
   if (result.ok) afterSave(faculty.id, result.published);
   return result;
 });
 
 export const updateQuestionAction = facultyAction("question.editOwn", updateQuestionSchema, async (input, user, faculty) => {
-  const result = await updateQuestion(user, faculty.id, input.id, input.values, new Date(input.expectedUpdatedAt), input.confirmCorrection);
+  const result = await updateQuestion(user, faculty.id, input.id, input.values, new Date(input.expectedUpdatedAt), input.confirmCorrection, new Date(), input.sendToReview);
   if (result.ok) afterSave(faculty.id, result.published || result.wasPublished);
   return result;
 });

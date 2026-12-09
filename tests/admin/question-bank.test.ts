@@ -10,12 +10,18 @@ import {
   bankTabFromParams,
   bulkCounts,
   daysAgo,
+  EDITOR_VIEW_KEYS,
+  editorBankTabFromParams,
+  editorBankTabLabels,
   idQuery,
   isAwaitingReview,
+  isReadyForReview,
   likeContains,
   nextAfterRemoval,
+  readyAfterSave,
   reviewKeyAction,
   savedViews,
+  sendableCount,
   sharedModule,
   stepIn,
   validDay,
@@ -32,17 +38,57 @@ describe("bank tabs and status", () => {
     expect(bankTabFromParams({ tab: "bogus" })).toBe("all");
   });
 
-  it("a sent-back question is a draft with a comment", () => {
-    expect(bankStatus({ status: "PUBLISHED", reviewNote: null })).toBe("published");
-    expect(bankStatus({ status: "DRAFT", reviewNote: null })).toBe("draft");
-    expect(bankStatus({ status: "DRAFT", reviewNote: "Corrige B" })).toBe("sentBack");
+  it("a sent-back question is a draft with a comment; a ready draft is in review", () => {
+    expect(bankStatus({ status: "PUBLISHED", reviewNote: null, ready: true })).toBe("published");
+    expect(bankStatus({ status: "DRAFT", reviewNote: null, ready: false })).toBe("draft");
+    expect(bankStatus({ status: "DRAFT", reviewNote: null, ready: true })).toBe("review");
+    expect(bankStatus({ status: "DRAFT", reviewNote: "Corrige B", ready: false })).toBe("sentBack");
   });
 
-  it("only live drafts without a comment wait for review", () => {
-    expect(isAwaitingReview({ status: "DRAFT", reviewNote: null, deletedAt: null })).toBe(true);
-    expect(isAwaitingReview({ status: "DRAFT", reviewNote: "x", deletedAt: null })).toBe(false);
-    expect(isAwaitingReview({ status: "PUBLISHED", reviewNote: null, deletedAt: null })).toBe(false);
-    expect(isAwaitingReview({ status: "DRAFT", reviewNote: null, deletedAt: NOW })).toBe(false);
+  it("only live ready drafts without a comment wait for review", () => {
+    expect(isAwaitingReview({ status: "DRAFT", reviewNote: null, deletedAt: null, ready: true })).toBe(true);
+    expect(isAwaitingReview({ status: "DRAFT", reviewNote: null, deletedAt: null, ready: false })).toBe(false);
+    expect(isAwaitingReview({ status: "DRAFT", reviewNote: "x", deletedAt: null, ready: true })).toBe(false);
+    expect(isAwaitingReview({ status: "PUBLISHED", reviewNote: null, deletedAt: null, ready: true })).toBe(false);
+    expect(isAwaitingReview({ status: "DRAFT", reviewNote: null, deletedAt: NOW, ready: true })).toBe(false);
+  });
+});
+
+describe("Prête à relire (redaction part 2)", () => {
+  it("a sub admin's draft is ready once sent; admins' and orphan drafts always are", () => {
+    expect(isReadyForReview({ readyForReviewAt: null, authorRole: "SUB_ADMIN" })).toBe(false);
+    expect(isReadyForReview({ readyForReviewAt: NOW, authorRole: "SUB_ADMIN" })).toBe(true);
+    expect(isReadyForReview({ readyForReviewAt: null, authorRole: "ADMIN" })).toBe(true);
+    expect(isReadyForReview({ readyForReviewAt: null, authorRole: null })).toBe(true);
+  });
+
+  it("saving keeps a ready draft ready, sends on request, and sends a fixed sent-back draft", () => {
+    const earlier = new Date("2026-12-01T08:00:00Z");
+    expect(readyAfterSave({ readyForReviewAt: earlier, wasSentBack: false, sendToReview: false }, NOW)).toBe(earlier);
+    expect(readyAfterSave({ readyForReviewAt: null, wasSentBack: false, sendToReview: false }, NOW)).toBeNull();
+    expect(readyAfterSave({ readyForReviewAt: null, wasSentBack: false, sendToReview: true }, NOW)).toBe(NOW);
+    expect(readyAfterSave({ readyForReviewAt: null, wasSentBack: true, sendToReview: false }, NOW)).toBe(NOW);
+  });
+
+  it("bulk send counts only working drafts", () => {
+    expect(
+      sendableCount([
+        { status: "DRAFT", reviewNote: null, ready: false },
+        { status: "DRAFT", reviewNote: null, ready: true },
+        { status: "DRAFT", reviewNote: "x", ready: false },
+        { status: "PUBLISHED", reviewNote: null, ready: false },
+      ]),
+    ).toBe(1);
+  });
+
+  it("workspace tabs and views", () => {
+    expect(editorBankTabFromParams({ tab: "sentBack" })).toBe("sentBack");
+    expect(editorBankTabFromParams({ tab: "review" })).toBe("all");
+    expect(editorBankTabLabels({ all: 4, sentBack: 2, trash: 0 }).sentBack).toBe("Renvoyées (2)");
+    expect(savedViews(NOW, EDITOR_VIEW_KEYS).map((v) => v.key)).toEqual(["noExplanation", "oldDrafts"]);
+    const old = savedViews(NOW).find((v) => v.key === "oldDrafts")!;
+    expect(activeSavedView(old.params, NOW, EDITOR_VIEW_KEYS)).toBe("oldDrafts");
+    expect(activeSavedView({ flag: "reported" }, NOW, EDITOR_VIEW_KEYS)).toBeNull();
   });
 });
 
@@ -121,13 +167,13 @@ describe("saved views", () => {
   const views = savedViews(NOW);
 
   it("drafts older than 7 days: created on or before 8 days ago, oldest first", () => {
-    expect(views.find((v) => v.key === "oldDrafts")?.params).toEqual({ status: "draft", createdTo: "2026-11-30", sort: "oldest" });
+    expect(views.find((v) => v.key === "oldDrafts")?.params).toEqual({ status: "draft,review", createdTo: "2026-11-30", sort: "oldest" });
   });
 
   it("is active only when the URL has exactly its filters (search, page and tab aside)", () => {
     expect(activeSavedView({ flag: "noExplanation" }, NOW)).toBe("noExplanation");
     expect(activeSavedView({ flag: "reported", tab: "all", q: "coeur", page: "2" }, NOW)).toBe("reported");
-    expect(activeSavedView({ status: "draft", createdTo: "2026-11-30", sort: "oldest" }, NOW)).toBe("oldDrafts");
+    expect(activeSavedView({ status: "draft,review", createdTo: "2026-11-30", sort: "oldest" }, NOW)).toBe("oldDrafts");
     expect(activeSavedView({ flag: "reported", module: "m1" }, NOW)).toBeNull();
     expect(activeSavedView({}, NOW)).toBeNull();
   });

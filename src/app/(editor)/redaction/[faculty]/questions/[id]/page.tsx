@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { QuestionEditorClient, QuestionEditorSkeleton } from "@/components/questions/editor/QuestionEditor";
+import { editorFacultyPath } from "@/lib/faculty/paths";
+import { first, type Params } from "@/lib/sessions/url";
 import { questionEditorPaths } from "@/lib/work/paths";
 import { contentImagesEnabled } from "@/server/admin/images";
 import { getQuestionForEdit } from "@/server/admin/questions";
@@ -10,17 +12,24 @@ import { requireFacultyAccess } from "@/server/auth";
 
 export const metadata: Metadata = { title: "Question" };
 
-export default function EditorQuestionPage({ params }: PageProps<"/redaction/[faculty]/questions/[id]">) {
+export default function EditorQuestionPage({ params, searchParams }: PageProps<"/redaction/[faculty]/questions/[id]">) {
   return (
     <Suspense fallback={<QuestionEditorSkeleton />}>
-      <QuestionContent params={params} />
+      <QuestionContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
+/** Opened from "Mes questions" (`?from=mine` / `?from=sentBack`): first in the breadcrumb, and where a save returns. */
+function backTo(slug: string, from: string | undefined) {
+  if (from === "mine") return { href: editorFacultyPath(slug, "/questions"), label: "Mes questions" };
+  if (from === "sentBack") return { href: editorFacultyPath(slug, "/questions?tab=sentBack"), label: "Renvoyées" };
+  return undefined;
+}
+
 /** Own question: the editor. Someone else's: a read-only preview (`canEdit` false). */
-async function QuestionContent({ params }: { params: Promise<{ faculty: string; id: string }> }) {
-  const { faculty: slug, id } = await params;
+async function QuestionContent({ params, searchParams }: { params: Promise<{ faculty: string; id: string }>; searchParams: Promise<Params> }) {
+  const [{ faculty: slug, id }, query] = await Promise.all([params, searchParams]);
   const { user, faculty } = await requireFacultyAccess("question.editOwn", slug);
   // A question of another faculty (or soft-deleted) is not found here
   const data = await getQuestionForEdit(user, faculty.id, id);
@@ -32,7 +41,7 @@ async function QuestionContent({ params }: { params: Promise<{ faculty: string; 
       data={data}
       faculty={faculty.slug}
       imagesEnabled={contentImagesEnabled()}
-      paths={questionEditorPaths("editor", faculty.slug, data.exam.id, data.clinicalCase?.id ?? null)}
+      paths={{ ...questionEditorPaths("editor", faculty.slug, data.exam.id, data.clinicalCase?.id ?? null), back: backTo(faculty.slug, first(query.from)) }}
     />
   );
 }

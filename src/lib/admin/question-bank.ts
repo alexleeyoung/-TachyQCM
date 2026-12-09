@@ -22,28 +22,67 @@ export function bankTabLabels(counts: Record<BankTab, number>): Record<BankTab, 
   return { all: "Toutes", review: `À relire (${counts.review})`, trash: "Corbeille" };
 }
 
+/** "Mes questions" of the sub admin workspace (redaction part 2): their own questions only. */
+export const EDITOR_BANK_TABS = ["all", "sentBack", "trash"] as const;
+export type EditorBankTab = (typeof EDITOR_BANK_TABS)[number];
+
+/** A tab the bank service lists (admin and workspace tabs together). */
+export type BankListTab = BankTab | EditorBankTab;
+
+export function editorBankTabFromParams(params: Params): EditorBankTab {
+  return oneOf(EDITOR_BANK_TABS, [first(params.tab) ?? ""])[0] ?? "all";
+}
+
+export function editorBankTabLabels(counts: Record<EditorBankTab, number>): Record<EditorBankTab, string> {
+  return { all: "Toutes", sentBack: `Renvoyées (${counts.sentBack})`, trash: "Corbeille" };
+}
+
 // ------------------------------------------------------------
 // Status of a question as the bank shows it
 // ------------------------------------------------------------
 
-export const BANK_STATUSES = ["published", "draft", "sentBack"] as const;
+export const BANK_STATUSES = ["published", "draft", "review", "sentBack"] as const;
 export type BankStatus = (typeof BANK_STATUSES)[number];
 
 export const BANK_STATUS_LABELS: Record<BankStatus, string> = {
   published: "Publiée",
   draft: "Brouillon",
+  review: "En relecture",
   sentBack: "Renvoyée",
 };
 
-/** A sent-back question is a draft that still carries the reviewer's comment. */
-export function bankStatus(q: { status: "DRAFT" | "PUBLISHED"; reviewNote: string | null }): BankStatus {
-  if (q.status === "PUBLISHED") return "published";
-  return q.reviewNote ? "sentBack" : "draft";
+/**
+ * "Prête à relire" (redaction part 2, S3): a draft is in the review queue once its author
+ * sent it. Drafts of admins count as ready (they don't need the step), and so do drafts
+ * whose author's account is gone (nobody could send them anymore).
+ */
+export function isReadyForReview(q: { readyForReviewAt: Date | string | null; authorRole: "ADMIN" | "SUB_ADMIN" | "USER" | null }): boolean {
+  return q.readyForReviewAt !== null || q.authorRole === null || q.authorRole === "ADMIN";
 }
 
-/** In the review queue: a draft nobody sent back (or that its author saved again since). */
-export function isAwaitingReview(q: { status: "DRAFT" | "PUBLISHED"; reviewNote: string | null; deletedAt: Date | string | null }): boolean {
-  return q.status === "DRAFT" && !q.reviewNote && q.deletedAt === null;
+/**
+ * Published; a draft sent back (it still carries the reviewer's comment); a draft waiting
+ * in the review queue ("En relecture"); else a working draft.
+ */
+export function bankStatus(q: { status: "DRAFT" | "PUBLISHED"; reviewNote: string | null; ready: boolean }): BankStatus {
+  if (q.status === "PUBLISHED") return "published";
+  if (q.reviewNote) return "sentBack";
+  return q.ready ? "review" : "draft";
+}
+
+/** In the review queue: a ready draft nobody sent back (or that its author saved again since). */
+export function isAwaitingReview(q: { status: "DRAFT" | "PUBLISHED"; reviewNote: string | null; deletedAt: Date | string | null; ready: boolean }): boolean {
+  return q.status === "DRAFT" && !q.reviewNote && q.deletedAt === null && q.ready;
+}
+
+/**
+ * What the author's save does to the draft's place in the queue: a ready draft stays
+ * ready; "Enregistrer et envoyer en relecture" sends it; fixing a sent-back draft answers
+ * the comment, so it goes back to the queue (decision: no second click needed).
+ */
+export function readyAfterSave(q: { readyForReviewAt: Date | null; wasSentBack: boolean; sendToReview: boolean }, now: Date): Date | null {
+  if (q.readyForReviewAt) return q.readyForReviewAt;
+  return q.sendToReview || q.wasSentBack ? now : null;
 }
 
 // ------------------------------------------------------------
@@ -188,26 +227,31 @@ export interface SavedView {
 /** Drafts older than this are "Brouillons de plus de 7 jours". */
 export const OLD_DRAFT_DAYS = 7;
 
-/** The views as of `now` (the 7-day bound moves with the date). */
-export function savedViews(now: Date): SavedView[] {
-  return [
+/** "Mes questions" offers these two (reports come with redaction part 3). */
+export const EDITOR_VIEW_KEYS: readonly SavedViewKey[] = ["noExplanation", "oldDrafts"];
+
+/** The views as of `now` (the 7-day bound moves with the date), optionally only some of them. */
+export function savedViews(now: Date, keys: readonly SavedViewKey[] = SAVED_VIEW_KEYS): SavedView[] {
+  const all: SavedView[] = [
     { key: "noExplanation", label: "Sans explication", params: { flag: "noExplanation" } },
     {
       key: "oldDrafts",
       label: `Brouillons de plus de ${OLD_DRAFT_DAYS} jours`,
-      params: { status: "draft", createdTo: daysAgo(now, OLD_DRAFT_DAYS + 1), sort: "oldest" },
+      // Working drafts and drafts waiting in the queue (not the sent-back ones: they have their tab)
+      params: { status: "draft,review", createdTo: daysAgo(now, OLD_DRAFT_DAYS + 1), sort: "oldest" },
     },
     { key: "reported", label: "Signalées", params: { flag: "reported" } },
   ];
+  return all.filter((view) => keys.includes(view.key));
 }
 
 /** Params a saved view leaves as they are (tab, page size, search). */
 const VIEW_KEPT_KEYS = ["tab", "size", "q", "page"];
 
 /** The view the URL shows exactly (same filters, nothing more; search and page aside), if any. */
-export function activeSavedView(params: Params, now: Date): SavedViewKey | null {
+export function activeSavedView(params: Params, now: Date, keys: readonly SavedViewKey[] = SAVED_VIEW_KEYS): SavedViewKey | null {
   const present = Object.entries(params).filter(([key, value]) => !VIEW_KEPT_KEYS.includes(key) && first(value));
-  for (const view of savedViews(now)) {
+  for (const view of savedViews(now, keys)) {
     const wanted = Object.entries(view.params);
     if (present.length === wanted.length && wanted.every(([key, value]) => first(params[key]) === value)) return view.key;
   }
@@ -220,8 +264,13 @@ export function activeSavedView(params: Params, now: Date): SavedViewKey | null 
 
 export const BULK_LIMIT = 200;
 
-export const BULK_ACTIONS = ["publish", "unpublish", "changeCourse", "delete"] as const;
+export const BULK_ACTIONS = ["publish", "unpublish", "changeCourse", "delete", "sendToReview"] as const;
 export type BulkAction = (typeof BULK_ACTIONS)[number];
+
+/** Rows "Envoyer en relecture" would send: working drafts (not the sent-back or already ready ones). */
+export function sendableCount(rows: readonly { status: "DRAFT" | "PUBLISHED"; reviewNote: string | null; ready: boolean }[]): number {
+  return rows.filter((r) => bankStatus(r) === "draft").length;
+}
 
 /** The module every selected row shares (course change needs one), else null. */
 export function sharedModule(rows: readonly { moduleId: string }[]): string | null {

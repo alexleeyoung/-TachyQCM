@@ -138,7 +138,7 @@ export function DataTable<T>({ label, columns, rows, getRowId, mobileCard, rowAc
         </Table>
       </Card>
 
-      <ul className="grid gap-2 md:hidden" aria-label={label}>
+      <ul className="grid grid-cols-1 gap-2 md:hidden" aria-label={label}>
         {rows.map((row) => {
           const card = mobileCard(row);
           return (

@@ -42,6 +42,10 @@ export interface EditorQuestion {
   sessionsCount: number;
   /** Next question in exam order (inside its case for a case question), for "Enregistrer et suivante". */
   nextQuestionId: string | null;
+  /** A draft an admin sent back with a comment (cleared when its author saves it). */
+  sentBack: { note: string; byName: string | null; at: string | null } | null;
+  /** A draft waiting in the admin review queue ("En relecture"). */
+  ready: boolean;
 }
 
 export interface QuestionEditorData {
@@ -70,7 +74,17 @@ export interface SimilarQuestion {
 }
 
 export type SaveQuestionResult =
-  | { ok: true; id: string; updatedAt: string; published: boolean; wasPublished: boolean }
+  | {
+      ok: true;
+      id: string;
+      updatedAt: string;
+      published: boolean;
+      wasPublished: boolean;
+      /** A draft now in the review queue. */
+      ready: boolean;
+      /** It was sent back: this save answered the admin's comment. */
+      wasSentBack?: boolean;
+    }
   /** Someone saved the question after the form loaded it: "Recharger". */
   | { ok: false; reason: "stale" }
   /** The correction of an answered question changes: the admin confirms (no regrade). */

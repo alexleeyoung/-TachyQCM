@@ -47,12 +47,13 @@ interface CountCardProps {
   emptyText?: string;
   /** Link to the page handling these items; "soon" when that page doesn't exist yet. */
   action?: { href: string; label: string } | "soon";
+  className?: string;
 }
 
 /** One "À traiter" card: a count and where to handle it. */
-export function CountCard({ icon: Icon, tone, count, label, emptyText, action }: CountCardProps) {
+export function CountCard({ icon: Icon, tone, count, label, emptyText, action, className }: CountCardProps) {
   return (
-    <Card className="gap-0 py-0">
+    <Card className={cn("gap-0 py-0", className)}>
       <CardContent className="flex h-full flex-col gap-3 p-5">
         <div className="flex items-start justify-between gap-2">
           <span className={cn("flex size-10 items-center justify-center rounded-xl", tone)}>

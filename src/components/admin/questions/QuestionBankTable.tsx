@@ -11,8 +11,8 @@ import { RowMenu } from "@/components/admin/kit/RowControls";
 import { BankStatusBadge, QuestionTypeBadge, WarningIcons } from "@/components/admin/questions/BankBadges";
 import { BankToolbar } from "@/components/admin/questions/BankToolbar";
 import { BulkBar } from "@/components/admin/questions/BulkBar";
-import { useAdminFacultyPath } from "@/components/faculty/FacultyProvider";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import type { SavedView, SavedViewKey } from "@/lib/admin/question-bank";
 import type { BankOptions, BankPage, BankRow } from "@/types/admin-question-bank";
 
@@ -26,17 +26,19 @@ interface QuestionBankTableProps {
   totalAll: number;
   now: number;
   canPublish: boolean;
+  /** "Mes questions" (workspace): one author's questions, no author column, back to the list after saving. */
+  mine?: boolean;
 }
 
 /** Tab "Toutes": search, filters, the table with checkboxes and the bulk action bar. */
-export function QuestionBankTable({ page, size, options, views, activeView, totalAll, now, canPublish }: QuestionBankTableProps) {
-  const adminPath = useAdminFacultyPath();
+export function QuestionBankTable({ page, size, options, views, activeView, totalAll, now, canPublish, mine = false }: QuestionBankTableProps) {
+  const { path } = useWorkPaths();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   // Only ids of the page shown count (a new page or a refresh drops the others)
   const selected = useMemo(() => new Set(page.rows.filter((r) => picked.has(r.id)).map((r) => r.id)), [page.rows, picked]);
   const selectedRows = page.rows.filter((r) => selected.has(r.id));
 
-  const href = (r: BankRow) => adminPath(`/questions/${r.id}`);
+  const href = (r: BankRow) => path(`/questions/${r.id}${mine ? "?from=mine" : ""}`);
   const statement = (r: BankRow) => (
     // The whole row opens the editor (the link's box covers it; checkboxes and menus sit above)
     <Link href={href(r)} className="line-clamp-2 text-sm whitespace-normal outline-none after:absolute after:inset-0 hover:text-primary focus-visible:underline">
@@ -44,7 +46,7 @@ export function QuestionBankTable({ page, size, options, views, activeView, tota
     </Link>
   );
 
-  const columns: Column<BankRow>[] = [
+  const allColumns: Column<BankRow>[] = [
     { key: "statement", header: "Énoncé", className: "min-w-64 max-w-md", cell: statement },
     { key: "type", header: "Type", cell: (r) => <QuestionTypeBadge type={r.type} inCase={r.inCase} /> },
     {
@@ -64,6 +66,7 @@ export function QuestionBankTable({ page, size, options, views, activeView, tota
     { key: "updated", header: "Modifiée", className: "text-xs text-muted-foreground whitespace-nowrap", cell: (r) => <RelativeTime iso={r.updatedAt} now={now} /> },
     { key: "warnings", header: <span className="sr-only">Alertes</span>, cell: (r) => <WarningIcons row={r} /> },
   ];
+  const columns = mine ? allColumns.filter((c) => c.key !== "author") : allColumns;
 
   function toggle(id: string) {
     setPicked((current) => {
@@ -90,7 +93,7 @@ export function QuestionBankTable({ page, size, options, views, activeView, tota
           rowLabel: (r) => `Choisir la question « ${r.excerpt.slice(0, 60)} »`,
         }}
         empty={{
-          title: totalAll === 0 ? "Aucune question" : "Aucune question ne correspond",
+          title: totalAll === 0 ? (mine ? "Tu n'as encore saisi aucune question" : "Aucune question") : "Aucune question ne correspond",
           description: totalAll === 0 ? "Les questions se saisissent depuis la page d'un examen." : "Change la recherche ou les filtres.",
         }}
         mobileCard={(r) => ({
@@ -113,7 +116,7 @@ export function QuestionBankTable({ page, size, options, views, activeView, tota
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <Link href={adminPath(`/exams/${r.examId}`)}>
+                <Link href={path(`/exams/${r.examId}`)}>
                   <FileStack /> Voir l&apos;examen
                 </Link>
               </DropdownMenuItem>
@@ -123,7 +126,7 @@ export function QuestionBankTable({ page, size, options, views, activeView, tota
       />
       {page.total > 0 && <Pagination total={page.total} window={page.window} size={size} />}
       {selectedRows.length > 0 && (
-        <BulkBar rows={selectedRows} courses={options.courses} canPublish={canPublish} onClear={() => setPicked(new Set())} />
+        <BulkBar rows={selectedRows} courses={options.courses} canPublish={canPublish} canSendToReview={mine} onClear={() => setPicked(new Set())} />
       )}
     </div>
   );

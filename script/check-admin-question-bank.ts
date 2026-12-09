@@ -67,8 +67,9 @@ async function fixture(yearId: string, admin: Actor, sub: Actor | null) {
   const outside = await prisma.course.create({ data: { moduleId: other.id, name: `${PREFIX}ailleurs` }, select: { id: true } });
   const exam = await prisma.exam.create({ data: { moduleId: m.id, kind: "EXTERNAT", examYear: 2002, period: "P2" }, select: { id: true } });
 
+  // `sendToReview`: a sub admin's draft reaches the queue once sent (redaction part 2); admins' drafts always do
   const make = async (actor: Actor, patch: Partial<QuestionFormValues>, caseId: string | null = null) => {
-    const r = await questions.createQuestion(actor, facultyId, exam.id, values({ courseId: course.id, options: opts(["Oui", true], ["Non"]), ...patch }), new Date(), caseId);
+    const r = await questions.createQuestion(actor, facultyId, exam.id, values({ courseId: course.id, options: opts(["Oui", true], ["Non"]), ...patch }), new Date(), caseId, true);
     if (!r.ok) throw new Error("create failed");
     return r.id;
   };
@@ -96,7 +97,9 @@ async function checkSearch(f: Fixture) {
   const inModule = await list(facultyId, { module: f.moduleId });
   expect("module filter: the 4 fixture questions", inModule.total === 4, String(inModule.total));
   expect("case filter", ids(await list(facultyId, { module: f.moduleId, type: "CASE" })).join() === f.q4);
-  expect("status filter: drafts", (await list(facultyId, { module: f.moduleId, status: "draft" })).total === 3);
+  // Every fixture draft is ready (admins' drafts, the sub admin's sent): "En relecture", none "Brouillon"
+  expect("status filter: drafts in review", (await list(facultyId, { module: f.moduleId, status: "review" })).total === 3);
+  expect("status filter: no working draft", (await list(facultyId, { module: f.moduleId, status: "draft" })).total === 0);
   const noExplanation = ids(await list(facultyId, { module: f.moduleId, flag: "noExplanation" }));
   expect("flag: without explanation", noExplanation.length === 2 && !noExplanation.includes(f.q1) && !noExplanation.includes(f.q3));
   expect("course filter", (await list(facultyId, { course: f.course2Id })).total === 0);

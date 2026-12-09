@@ -3,6 +3,7 @@ import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { AdminError } from "@/lib/admin/action-result";
 import { examAdminLabel, excerpt, orderExamContent } from "@/lib/admin/exams";
+import { isReadyForReview, readyAfterSave } from "@/lib/admin/question-bank";
 import { correctionChanged, formFromSaved, type EditorQuestionType, type SavedOption } from "@/lib/admin/question-form";
 import type { Role } from "@/lib/auth/roles";
 import { can, canEditCase, canEditQuestion } from "@/lib/permissions";
@@ -168,7 +169,11 @@ export async function getQuestionForEdit(actor: Actor, facultyId: string, id: st
       clinicalCaseId: true,
       createdById: true,
       updatedAt: true,
-      createdBy: { select: { name: true, email: true } },
+      reviewNote: true,
+      reviewedAt: true,
+      readyForReviewAt: true,
+      reviewedBy: { select: { name: true, email: true } },
+      createdBy: { select: { name: true, email: true, role: true } },
       options: { orderBy: { label: "asc" }, select: { label: true, text: true, isCorrect: true } },
     },
   });
@@ -206,6 +211,12 @@ export async function getQuestionForEdit(actor: Actor, facultyId: string, id: st
       answersCount,
       sessionsCount: sessions, // one row per session containing it
       nextQuestionId: inCase ? (inCase[caseIndex + 1] ?? null) : (order.ids[index + 1] ?? null),
+      // Sent back by an admin: the editor's banner (the comment stays until its author saves)
+      sentBack:
+        q.status === "DRAFT" && q.reviewNote
+          ? { note: q.reviewNote, byName: q.reviewedBy?.name ?? q.reviewedBy?.email ?? null, at: q.reviewedAt?.toISOString() ?? null }
+          : null,
+      ready: q.status === "DRAFT" && !q.reviewNote && isReadyForReview({ readyForReviewAt: q.readyForReviewAt, authorRole: q.createdBy?.role ?? null }),
     },
     canEdit: canEditQuestion(actor, q.createdById),
     ...permissionsOf(actor),
@@ -255,6 +266,11 @@ function publishAudit(actorId: string, facultyId: string, questionId: string): A
   return { actorId, facultyId, action: "PUBLISH", entityType: "question", entityId: questionId, before: { status: "DRAFT" }, after: { status: "PUBLISHED" } };
 }
 
+/** The audit row of a draft sent to the review queue (editor or "Mes questions" bulk). */
+export function readyAudit(actorId: string, facultyId: string, questionId: string): AuditEntry {
+  return { actorId, facultyId, action: "UPDATE", entityType: "question", entityId: questionId, before: { readyForReview: false }, after: { readyForReview: true } };
+}
+
 /**
  * A question appended at the end of the exam, or at the end of one of its clinical cases
  * (`caseId`). Sub admins always create drafts; the course must belong to the exam's module
@@ -267,10 +283,13 @@ export async function createQuestion(
   values: QuestionSave,
   now: Date = new Date(),
   caseId: string | null = null,
+  sendToReview = false,
 ): Promise<SaveQuestionResult> {
   if (!can(actor.role, "question.create")) throw new AdminError(NOT_YOURS);
   assertImageUrl(facultyId, values.imageUrl, null);
   const status = can(actor.role, "question.publish") ? values.status : "DRAFT";
+  // "Prête à relire": only a draft its author sends enters the review queue
+  const ready = status === "DRAFT" && sendToReview;
   return prisma.$transaction(async (tx) => {
     await assertExamIn(tx, facultyId, examId);
     if (caseId) {
@@ -300,6 +319,7 @@ export async function createQuestion(
         status,
         createdById: actor.id,
         updatedById: actor.id,
+        readyForReviewAt: ready ? now : null,
         options: { create: values.options.map((o) => ({ label: o.label, text: o.text, isCorrect: o.isCorrect })) },
       },
       select: { id: true, updatedAt: true },
@@ -316,7 +336,8 @@ export async function createQuestion(
       after: { examId, clinicalCaseId: caseId, position, ...snapshot({ ...values, status }) },
     });
     if (published) await writeAudit(tx, publishAudit(actor.id, facultyId, created.id));
-    return { ok: true, id: created.id, updatedAt: created.updatedAt.toISOString(), published, wasPublished: false };
+    if (ready) await writeAudit(tx, readyAudit(actor.id, facultyId, created.id));
+    return { ok: true, id: created.id, updatedAt: created.updatedAt.toISOString(), published, wasPublished: false, ready };
   }, TX);
 }
 
@@ -334,6 +355,7 @@ export async function updateQuestion(
   expectedUpdatedAt: Date,
   confirmCorrection: boolean,
   now: Date = new Date(),
+  sendToReview = false,
 ): Promise<SaveQuestionResult> {
   return prisma.$transaction(async (tx): Promise<SaveQuestionResult> => {
     const { examId, moduleId } = await assertQuestionIn(tx, facultyId, id);
@@ -350,6 +372,8 @@ export async function updateQuestion(
         status: true,
         createdById: true,
         updatedAt: true,
+        reviewNote: true,
+        readyForReviewAt: true,
         options: { orderBy: { label: "asc" }, select: { label: true, text: true, isCorrect: true } },
       },
     });
@@ -365,6 +389,10 @@ export async function updateQuestion(
     }
 
     const publishing = status === "PUBLISHED" && before.status !== "PUBLISHED";
+    const wasSentBack = before.status === "DRAFT" && before.reviewNote !== null;
+    // A draft keeps its place in the queue; sending it or fixing a sent-back one puts it there
+    const readyForReviewAt =
+      status === "DRAFT" ? readyAfterSave({ readyForReviewAt: before.readyForReviewAt, wasSentBack, sendToReview }, now) : before.readyForReviewAt;
     const claimed = await tx.question.updateMany({
       where: { id, updatedAt: before.updatedAt, deletedAt: null },
       data: {
@@ -380,6 +408,7 @@ export async function updateQuestion(
         updatedAt: now,
         // Saving a sent-back question answers the comment: it goes back to the review queue (part 7)
         reviewNote: null,
+        readyForReviewAt,
         ...(publishing ? { reviewedById: actor.id, reviewedAt: now } : {}),
       },
     });
@@ -401,7 +430,9 @@ export async function updateQuestion(
       after: snapshot({ ...values, status }),
     });
     if (published && !wasPublished) await writeAudit(tx, publishAudit(actor.id, facultyId, id));
-    return { ok: true, id, updatedAt: now.toISOString(), published, wasPublished };
+    const sent = !published && before.readyForReviewAt === null && readyForReviewAt !== null;
+    if (sent) await writeAudit(tx, readyAudit(actor.id, facultyId, id));
+    return { ok: true, id, updatedAt: now.toISOString(), published, wasPublished, ready: readyForReviewAt !== null, wasSentBack };
   }, TX);
 }
 

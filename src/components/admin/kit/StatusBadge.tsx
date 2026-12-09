@@ -7,6 +7,7 @@ const TONES = {
   orange: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   red: "bg-red-500/12 text-red-700 dark:text-red-400",
   grey: "bg-muted text-muted-foreground",
+  blue: "bg-sky-500/12 text-sky-700 dark:text-sky-400",
 } as const;
 
 /** One color per status, the same on every admin screen. */
