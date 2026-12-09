@@ -671,6 +671,10 @@ export async function setRole(actorId: string, input: RoleInput): Promise<{ role
       select: { id: true },
     });
     await tx.staffFaculty.deleteMany({ where: { userId: target.id, facultyId: { notIn: wanted } } });
+    // Exams still being typed in the faculties they leave go back to "Non attribué"
+    await tx.examAssignment.deleteMany({
+      where: { userId: target.id, doneAt: null, exam: { module: { facultyYear: { facultyId: { notIn: wanted } } } } },
+    });
     if (wanted.length > 0) {
       await tx.staffFaculty.createMany({ data: wanted.map((facultyId) => ({ userId: target.id, facultyId })), skipDuplicates: true });
     }

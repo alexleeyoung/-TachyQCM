@@ -9,6 +9,7 @@ import { ExamOutline } from "@/components/admin/exams/ExamOutline";
 import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { SourceKindBadge } from "@/components/admin/kit/SourceKindBadge";
+import { AssignmentBanner } from "@/components/work/AssignmentBanner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { examAdminLabel } from "@/lib/admin/exams";
@@ -83,6 +84,7 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
           {exam.cases} cas clinique{exam.cases > 1 ? "s" : ""}
         </span>
       </p>
+      <AssignmentBanner faculty={faculty.slug} examId={exam.id} assignee={exam.assignee} viewerId={user.id} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <ExamOutline examId={exam.id} items={outline.items} deleted={exam.deleted} viewer={{ id: user.id, role: user.role }} paths={editorExamPaths(faculty.slug, exam.id)} />
         <CourseCoverageCard moduleName={exam.moduleName} courses={outline.courses} />

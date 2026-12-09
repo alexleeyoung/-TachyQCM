@@ -4,13 +4,14 @@ import { Suspense, type ReactNode } from "react";
 import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { EditorExamsBrowser } from "@/components/work/EditorExamsBrowser";
-import { EXAM_TABLE, examsViewFromParams } from "@/lib/admin/exams";
+import { EXAM_TABLE } from "@/lib/admin/exams";
 import { tableStateFromParams } from "@/lib/admin/table-url";
 import { editorFacultyPath } from "@/lib/faculty/paths";
 import { plural } from "@/lib/format";
 import { SOURCE_KINDS } from "@/lib/sessions/filters";
 import { first, oneOf, type Params } from "@/lib/sessions/url";
-import { getExamCoverage, getExamFormOptions, listExamsAdmin } from "@/server/admin/exams";
+import { editorExamsView } from "@/lib/work/paths";
+import { getExamCoverage, getExamFormOptions, listAssignedExams, listExamsAdmin } from "@/server/admin/exams";
 import { requireFacultyAccess } from "@/server/auth";
 
 export const metadata: Metadata = { title: "Examens" };
@@ -36,25 +37,35 @@ async function ExamsFrame({ params, searchParams }: { params: Promise<{ faculty:
   const { user, faculty } = await requireFacultyAccess("editor.access", (await params).faculty);
   const query = await searchParams;
   const author = { authorId: user.id, mineOnly: first(query.mine) === "1" };
-  const [summary, options] = await Promise.all([listExamsAdmin(faculty.id, tableStateFromParams({}, EXAM_TABLE), { ...author, mineOnly: false }), getExamFormOptions(faculty.id)]);
-  const view = examsViewFromParams(query);
+  const [summary, options, assigned] = await Promise.all([
+    listExamsAdmin(faculty.id, tableStateFromParams({}, EXAM_TABLE), { ...author, mineOnly: false }),
+    getExamFormOptions(faculty.id),
+    listAssignedExams(faculty.id, user.id),
+  ]);
+  const assignedOpen = assigned.filter((e) => !e.assignee?.doneAt).length;
+  const { view, defaultView } = editorExamsView(query, assignedOpen > 0);
   const now = requestTime();
+  const common = { faculty: faculty.slug, viewerId: user.id, options, now, defaultView, assignedOpen };
 
   let content: ReactNode;
-  if (view === "coverage") {
+  if (view === "assigned") {
+    content = <EditorExamsBrowser {...common} view="assigned" assigned={assigned} />;
+  } else if (view === "coverage") {
     const coverage = await getExamCoverage(options, first(query.module), oneOf(SOURCE_KINDS, [first(query.kind) ?? ""])[0], new Date(now));
-    content = <EditorExamsBrowser view="coverage" coverage={coverage} options={options} now={now} />;
+    content = <EditorExamsBrowser {...common} view="coverage" coverage={coverage} />;
   } else {
     const state = tableStateFromParams(query, EXAM_TABLE);
     const page = await listExamsAdmin(faculty.id, state, author);
-    content = <EditorExamsBrowser view="table" page={page} size={state.size} options={options} now={now} />;
+    content = <EditorExamsBrowser {...common} view="table" page={page} size={state.size} />;
   }
 
   return (
     <AdminPage
       breadcrumb={[{ label: faculty.name, href: editorFacultyPath(faculty.slug) }, { label: "Examens" }]}
       title={`Examens · ${faculty.name}`}
-      summary={`${plural(summary.totalAll, "examen")} · tu as saisi ${plural(summary.mineQuestions ?? 0, "question")}`}
+      summary={`${plural(summary.totalAll, "examen")} · tu as saisi ${plural(summary.mineQuestions ?? 0, "question")}${
+        assignedOpen > 0 ? ` · ${plural(assignedOpen, "examen")} à saisir` : ""
+      }`}
     >
       {content}
     </AdminPage>

@@ -38,6 +38,21 @@ export function questionEditorPaths(area: WorkArea, slug: string, examId: string
   };
 }
 
+/** The workspace exam picker's views: "À saisir" (assigned to the viewer, T1), table, coverage. */
+export const EDITOR_EXAMS_VIEWS = ["assigned", "table", "coverage"] as const;
+export type EditorExamsView = (typeof EDITOR_EXAMS_VIEWS)[number];
+
+/** Table params: a link carrying one (`?mine=1` from the home) opens the table. */
+export const TABLE_KEYS = ["mine", "q", "studyYear", "module", "kind", "examYear", "period", "content", "assignment", "sort", "page"];
+
+/** `?view=` when valid, else "À saisir" when the viewer has exams to type (and no table filter is set), else the table. */
+export function editorExamsView(params: Record<string, string | string[] | undefined>, hasAssigned: boolean): { view: EditorExamsView; defaultView: EditorExamsView } {
+  const defaultView: EditorExamsView = hasAssigned ? "assigned" : "table";
+  const raw = typeof params.view === "string" ? params.view : undefined;
+  if ((EDITOR_EXAMS_VIEWS as readonly string[]).includes(raw ?? "")) return { view: raw as EditorExamsView, defaultView };
+  return { view: TABLE_KEYS.some((k) => params[k] !== undefined) ? "table" : defaultView, defaultView };
+}
+
 /** Links of the case editor (`CasePaths`). */
 export function caseEditorPaths(area: WorkArea, slug: string, examId: string) {
   const path = (p: string) => workFacultyPath(area, slug, p);

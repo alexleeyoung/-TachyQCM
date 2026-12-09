@@ -2,6 +2,7 @@
 // Pure: the service loads every exam row once, these functions do the rest.
 
 import { pageWindow, type TableConfig, type TableState } from "@/lib/admin/table-url";
+import { ASSIGNMENT_LABELS, ASSIGNMENT_STATES, assignmentState } from "@/lib/admin/team";
 import { normalizeSearch, searchTerms } from "@/lib/sessions/exam-filters";
 import { compareKinds, comparePeriods, PERIOD_ORDER, periodLabel, type ExamPeriod } from "@/lib/sessions/exams";
 import { kindLabel, SOURCE_KINDS, type SourceKind } from "@/lib/sessions/filters";
@@ -46,7 +47,7 @@ export function examContent(exam: Pick<AdminExamRow, "published" | "drafts">): E
 
 export const EXAM_SORTS = ["recent", "module", "year", "fewest"] as const;
 export type ExamSort = (typeof EXAM_SORTS)[number];
-export const EXAM_FILTERS = ["studyYear", "module", "kind", "examYear", "period", "content"] as const;
+export const EXAM_FILTERS = ["studyYear", "module", "kind", "examYear", "period", "content", "assignment"] as const;
 export type ExamFilter = (typeof EXAM_FILTERS)[number];
 
 export const EXAM_SORT_LABELS: Record<ExamSort, string> = {
@@ -59,7 +60,15 @@ export const EXAM_SORT_LABELS: Record<ExamSort, string> = {
 export const EXAM_TABLE: TableConfig<ExamSort, ExamFilter> = {
   sorts: EXAM_SORTS,
   defaultSort: "recent",
-  filters: { studyYear: null, module: null, kind: SOURCE_KINDS, examYear: null, period: PERIOD_ORDER, content: EXAM_CONTENTS },
+  filters: {
+    studyYear: null,
+    module: null,
+    kind: SOURCE_KINDS,
+    examYear: null,
+    period: PERIOD_ORDER,
+    content: EXAM_CONTENTS,
+    assignment: ASSIGNMENT_STATES,
+  },
 };
 
 export type ExamTableState = TableState<ExamSort, ExamFilter>;
@@ -91,6 +100,8 @@ function filterValue(row: AdminExamRow, key: ExamFilter): string {
       return row.period;
     case "content":
       return examContent(row);
+    case "assignment":
+      return assignmentState(row.assignee);
   }
 }
 
@@ -177,6 +188,11 @@ export function queryExams(all: AdminExamRow[], state: ExamTableState): AdminExa
         label: EXAM_CONTENT_LABELS[value],
         count: poolFor("content").filter((r) => examContent(r) === value).length,
       })).sort(contentOrder),
+      assignment: ASSIGNMENT_STATES.map((value) => ({
+        value,
+        label: ASSIGNMENT_LABELS[value],
+        count: poolFor("assignment").filter((r) => assignmentState(r.assignee) === value).length,
+      })),
     },
   };
 }
@@ -189,7 +205,7 @@ const BASE_PERIODS: ExamPeriod[] = ["P1", "P2", "P3", "RATTRAPAGE", "SYNTHESE"];
 /** At least this many years shown, so the gaps of recent years are visible. */
 const MIN_YEARS_SHOWN = 5;
 
-type CoverageExam = Pick<AdminExamRow, "id" | "kind" | "examYear" | "period" | "published" | "drafts">;
+type CoverageExam = Pick<AdminExamRow, "id" | "kind" | "examYear" | "period" | "published" | "drafts" | "assignee">;
 
 /** The kind with the most exams in the module (ties: Externat first). */
 export function pickCoverageKind(exams: Pick<AdminExamRow, "kind">[]): SourceKind {
@@ -221,7 +237,10 @@ export function buildCoverage(moduleExams: CoverageExam[], kind: SourceKind, now
       year,
       cells: periods.map((period) => {
         const exam = byCell.get(`${year}:${period}`);
-        return { period, exam: exam ? { id: exam.id, published: exam.published, drafts: exam.drafts } : null };
+        return {
+          period,
+          exam: exam ? { id: exam.id, published: exam.published, drafts: exam.drafts, assignee: exam.assignee ?? null } : null,
+        };
       }),
     });
   }

@@ -16,9 +16,12 @@ export interface StaffCounts {
   /** Sub admins: their drafts sent back by an admin, in all their faculties and per faculty slug. */
   sentBack: number;
   sentBackByFaculty: Record<string, number>;
+  /** Admins: open requests for a missing exam or course (workspace part 5), in all faculties and per faculty slug. */
+  requests: number;
+  requestsByFaculty: Record<string, number>;
 }
 
-const NO_COUNTS: StaffCounts = { receipts: 0, reports: 0, reportsByFaculty: {}, sentBack: 0, sentBackByFaculty: {} };
+const NO_COUNTS: StaffCounts = { receipts: 0, reports: 0, reportsByFaculty: {}, sentBack: 0, sentBackByFaculty: {}, requests: 0, requestsByFaculty: {} };
 
 /** Prisma filter: questions of exams in a faculty this sub admin is assigned to (F4). */
 export function inAssignedFaculties(userId: string) {
@@ -38,7 +41,7 @@ export function ownQuestions(userId: string) {
 export const getStaffCounts = cache(async (userId: string, role: Role): Promise<StaffCounts> => {
   if (role === "USER") return NO_COUNTS;
   if (role === "ADMIN") {
-    const [receipts, byFaculty] = await Promise.all([
+    const [receipts, byFaculty, requestRows] = await Promise.all([
       prisma.paymentProof.count({ where: { status: "PENDING" } }),
       // Every faculty's open reports at once: their sum is the switcher's total
       prisma.$queryRaw<{ slug: string; n: number }[]>`
@@ -51,9 +54,22 @@ export const getStaffCounts = cache(async (userId: string, role: Role): Promise<
         JOIN faculties f ON f.id = fy.faculty_id
         WHERE r.status = 'OPEN' AND q.deleted_at IS NULL
         GROUP BY 1`,
+      prisma.$queryRaw<{ slug: string; n: number }[]>`
+        SELECT f.slug, COUNT(*)::int AS n
+        FROM content_requests cr JOIN faculties f ON f.id = cr.faculty_id
+        WHERE cr.status = 'OPEN'
+        GROUP BY 1`,
     ]);
-    const reportsByFaculty = Object.fromEntries(byFaculty.map((r) => [r.slug, r.n]));
-    return { receipts, reports: byFaculty.reduce((sum, r) => sum + r.n, 0), reportsByFaculty, sentBack: 0, sentBackByFaculty: {} };
+    const sum = (rows: { n: number }[]) => rows.reduce((s, r) => s + r.n, 0);
+    return {
+      receipts,
+      reports: sum(byFaculty),
+      reportsByFaculty: Object.fromEntries(byFaculty.map((r) => [r.slug, r.n])),
+      sentBack: 0,
+      sentBackByFaculty: {},
+      requests: sum(requestRows),
+      requestsByFaculty: Object.fromEntries(requestRows.map((r) => [r.slug, r.n])),
+    };
   }
   const [reportRows, sentBackRows] = await Promise.all([
     // Open reports on their own questions per assigned faculty (the "Signalements" badge of each one)
@@ -86,12 +102,14 @@ export const getStaffCounts = cache(async (userId: string, role: Role): Promise<
     reportsByFaculty: Object.fromEntries(reportRows.map((r) => [r.slug, r.n])),
     sentBack: sentBackRows.reduce((sum, r) => sum + r.n, 0),
     sentBackByFaculty: Object.fromEntries(sentBackRows.map((r) => [r.slug, r.n])),
+    requests: 0,
+    requestsByFaculty: {},
   };
 });
 
 /** The view switcher's badge: everything waiting for this staff member. */
 export function staffBadge(counts: StaffCounts): number {
-  return counts.receipts + counts.reports + counts.sentBack;
+  return counts.receipts + counts.reports + counts.sentBack + counts.requests;
 }
 
 export interface StaffUser {
@@ -113,21 +131,26 @@ export const getStaffUser = cache(async (userId: string): Promise<StaffUser> => 
   return { id: userId, name, firstName: name.split(" ")[0], email: user.email, image: user.image, role: user.role };
 });
 
-export interface AdminHomeData extends Omit<StaffCounts, "reportsByFaculty" | "sentBack" | "sentBackByFaculty"> {
+export interface AdminHomeData {
+  receipts: number;
+  reports: number;
   /** Drafts waiting for review (not the ones sent back to their author). */
   drafts: number;
+  /** Open requests of the faculty's sub admins for a missing exam or course. */
+  requests: number;
 }
 
-/** One faculty's admin home: its pending receipts, open reports and drafts. */
+/** One faculty's admin home: its pending receipts, open reports, drafts and requests. */
 export async function getAdminHomeData(facultyId: string): Promise<AdminHomeData> {
   const inFaculty = { exam: { module: { facultyYear: { facultyId } } } };
-  const [receipts, reports, drafts] = await Promise.all([
+  const [receipts, reports, drafts, requests] = await Promise.all([
     prisma.paymentProof.count({ where: { status: "PENDING", facultyYear: { facultyId } } }),
     prisma.questionReport.count({ where: { status: "OPEN", question: { deletedAt: null, ...inFaculty } } }),
     // The review queue's count: sent-back drafts wait for their author, unsent ones are still being typed
     prisma.question.count({ where: awaitingReviewWhere(facultyId) }),
+    prisma.contentRequest.count({ where: { facultyId, status: "OPEN" } }),
   ]);
-  return { receipts, reports, drafts };
+  return { receipts, reports, drafts, requests };
 }
 
 /** A card of `/redaction`: one assigned faculty with the staff member's own questions there. */

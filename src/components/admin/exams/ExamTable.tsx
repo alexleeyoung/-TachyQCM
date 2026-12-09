@@ -7,6 +7,7 @@ import { DataTable, type Column } from "@/components/admin/kit/DataTable";
 import { RelativeTime } from "@/components/admin/kit/RelativeTime";
 import { RowMenu } from "@/components/admin/kit/RowControls";
 import { SourceKindBadge } from "@/components/admin/kit/SourceKindBadge";
+import { AssigneeChip } from "@/components/admin/team/AssigneeChip";
 import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
@@ -23,6 +24,8 @@ interface ExamTableProps {
   now: number;
   /** Admin panel: ⋮ Modifier / Supprimer. Left out in the workspace (read-only list). */
   manage?: { onEdit: (exam: AdminExamRow) => void; onDelete: (exam: AdminExamRow) => void };
+  /** Workspace: their own assignments read "Toi". */
+  viewerId?: string;
 }
 
 function FreeTag() {
@@ -37,7 +40,7 @@ function Count({ n, tone }: { n: number; tone?: string }) {
   return <span className={cn(n === 0 ? "text-muted-foreground/60" : tone)}>{n}</span>;
 }
 
-export function ExamTable({ rows, totalAll, now, manage }: ExamTableProps) {
+export function ExamTable({ rows, totalAll, now, manage, viewerId }: ExamTableProps) {
   const { path } = useWorkPaths();
   // Workspace: the viewer's own live questions in each exam
   const showMine = rows.some((r) => r.mine !== undefined);
@@ -69,6 +72,11 @@ export function ExamTable({ rows, totalAll, now, manage }: ExamTableProps) {
       : []),
     { key: "drafts", header: "Brouil.", numeric: true, cell: (e) => <Count n={e.drafts} tone="font-medium text-amber-700 dark:text-amber-400" /> },
     { key: "cases", header: "Cas", numeric: true, cell: (e) => <Count n={e.cases} /> },
+    {
+      key: "assignee",
+      header: "Attribué à",
+      cell: (e) => (e.assignee ? <AssigneeChip assignee={e.assignee} you={e.assignee.id === viewerId} /> : <span className="text-muted-foreground/60">–</span>),
+    },
     { key: "created", header: "Créé", className: "text-xs text-muted-foreground", cell: (e) => <RelativeTime iso={e.createdAt} now={now} /> },
   ];
 
@@ -94,6 +102,7 @@ export function ExamTable({ rows, totalAll, now, manage }: ExamTableProps) {
             {kindLabel(e.kind)} · {e.studyYearName} {e.isFreeSample && <FreeTag />}
           </span>,
           `${plural(e.published, "publiée")} · ${plural(e.drafts, "brouillon")} · ${e.cases} cas${e.mine !== undefined ? ` · ${e.mine} à moi` : ""}`,
+          ...(e.assignee ? [<AssigneeChip key="assignee" assignee={e.assignee} you={e.assignee.id === viewerId} />] : []),
         ],
       })}
       rowActions={

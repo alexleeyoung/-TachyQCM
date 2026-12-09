@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { MessageSquarePlus, Plus, UserRound } from "lucide-react";
 
 import { useTableParams } from "@/components/admin/kit/use-table-params";
 import { useWorkPaths } from "@/components/work/WorkPathsProvider";
@@ -11,17 +11,34 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { examAdminLabel } from "@/lib/admin/exams";
 import { periodLabel, type ExamPeriod } from "@/lib/sessions/exams";
 import { kindLabel, type SourceKind } from "@/lib/sessions/filters";
+import { cn } from "@/lib/utils";
 import type { ExamCoverage, ExamFormOptions } from "@/types/admin-exams";
+import type { ExamAssignee } from "@/types/admin-team";
+
+/** ", attribué à Amine B." / ", terminé par Amine B." (empty when nobody). */
+function assigneeText(assignee: ExamAssignee | null | undefined): string {
+  if (!assignee) return "";
+  return assignee.doneAt ? `, terminé par ${assignee.name}` : `, attribué à ${assignee.name}`;
+}
 
 interface CoverageGridProps {
   coverage: ExamCoverage;
   options: ExamFormOptions;
   /** Admins: "+" on an empty cell creates the exam. Left out in the workspace (read-only grid). */
-  onCreate?: (prefill: { moduleId: string; kind: SourceKind; examYear: number; period: ExamPeriod }) => void;
+  onCreate?: (prefill: CoveragePrefill) => void;
+  /** Workspace: an empty cell asks an admin for the exam ("Demander un examen", T3). */
+  onRequest?: (prefill: CoveragePrefill) => void;
+}
+
+export interface CoveragePrefill {
+  moduleId: string;
+  kind: SourceKind;
+  examYear: number;
+  period: ExamPeriod;
 }
 
 /** One module and one exam kind: which exams exist per year and period, "+" to create the missing ones. */
-export function CoverageGrid({ coverage, options, onCreate }: CoverageGridProps) {
+export function CoverageGrid({ coverage, options, onCreate, onRequest }: CoverageGridProps) {
   const { setParams, pending } = useTableParams();
   const { module, grid, kind } = coverage;
   const kindName = kindLabel(kind);
@@ -98,14 +115,31 @@ export function CoverageGrid({ coverage, options, onCreate }: CoverageGridProps)
                       {cell.exam ? (
                         <Link
                           href={path(`/exams/${cell.exam.id}`)}
-                          aria-label={`${label} : ${cell.exam.published} publiées, ${cell.exam.drafts} brouillons`}
-                          className="flex h-9 items-center justify-center gap-1 rounded-md bg-primary/8 font-semibold tabular-nums hover:bg-primary/15"
+                          aria-label={`${label} : ${cell.exam.published} publiées, ${cell.exam.drafts} brouillons${assigneeText(cell.exam.assignee)}`}
+                          title={cell.exam.assignee ? assigneeText(cell.exam.assignee).slice(2) : undefined}
+                          className="relative flex h-9 items-center justify-center gap-1 rounded-md bg-primary/8 font-semibold tabular-nums hover:bg-primary/15"
                         >
                           {cell.exam.published}
                           {cell.exam.drafts > 0 && (
                             <span className="text-xs font-medium text-amber-700 dark:text-amber-400">+{cell.exam.drafts}</span>
                           )}
+                          {cell.exam.assignee && (
+                            <UserRound
+                              className={cn("absolute top-0.5 right-0.5 size-3", cell.exam.assignee.doneAt ? "text-correct" : "text-primary")}
+                              aria-hidden="true"
+                            />
+                          )}
                         </Link>
+                      ) : onRequest ? (
+                        <button
+                          type="button"
+                          onClick={() => onRequest({ moduleId: module.id, kind, examYear: row.year, period: cell.period })}
+                          aria-label={`Demander ${label} à un admin`}
+                          title="Aucun examen · demande-le à un admin"
+                          className="flex h-9 w-full items-center justify-center rounded-md border border-dashed text-muted-foreground/60 hover:border-primary/50 hover:text-primary"
+                        >
+                          <MessageSquarePlus className="size-4" aria-hidden="true" />
+                        </button>
                       ) : !onCreate ? (
                         <span
                           title="Aucun examen · demande-le à un admin"
@@ -133,8 +167,9 @@ export function CoverageGrid({ coverage, options, onCreate }: CoverageGridProps)
         </table>
       </Card>
       <p className="text-xs text-muted-foreground">
-        Chiffre = questions publiées, <span className="text-amber-700 dark:text-amber-400">+n</span> = brouillons.{" "}
-        {onCreate ? "Une case vide crée l'examen." : "Une case vide : aucun examen, demande-le à un admin."}
+        Chiffre = questions publiées, <span className="text-amber-700 dark:text-amber-400">+n</span> = brouillons,{" "}
+        <UserRound className="inline size-3 text-primary" aria-hidden="true" /> = attribué à un sous-admin.{" "}
+        {onCreate ? "Une case vide crée l'examen." : onRequest ? "Une case vide demande l'examen à un admin." : "Une case vide : aucun examen, demande-le à un admin."}
       </p>
     </div>
   );

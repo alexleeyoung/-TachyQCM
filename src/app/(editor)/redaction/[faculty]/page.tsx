@@ -7,7 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { CountCard, WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
+import { MyRequestsList } from "@/components/work/requests/MyRequestsList";
+import { examAdminLabel } from "@/lib/admin/exams";
 import { editorFacultyPath } from "@/lib/faculty/paths";
+import { plural } from "@/lib/format";
+import { kindLabel } from "@/lib/sessions/filters";
+import { listAssignedExams } from "@/server/admin/exams";
+import { listMyRequests } from "@/server/admin/team";
 import { requireFacultyAccess } from "@/server/auth";
 import { getFacultyBySlug } from "@/server/faculties";
 import { getEditorHomeData, getStaffUser, type EditorLastExam } from "@/server/staff";
@@ -17,6 +23,9 @@ export async function generateMetadata({ params }: PageProps<"/redaction/[facult
   const faculty = await getFacultyBySlug((await params).faculty);
   return { title: faculty ? `Accueil · ${faculty.name}` : "Accueil" };
 }
+
+/** Assigned exams listed on the home; the rest are on the exam picker's "À saisir". */
+const ASSIGNED_ON_HOME = 5;
 
 export default function EditorFacultyHomePage({ params }: PageProps<"/redaction/[faculty]">) {
   return (
@@ -29,7 +38,13 @@ export default function EditorFacultyHomePage({ params }: PageProps<"/redaction/
 /** The workspace home of one faculty: the staff member's own questions there. */
 async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) {
   const { user: session, faculty } = await requireFacultyAccess("editor.access", (await params).faculty);
-  const [user, data] = await Promise.all([getStaffUser(session.id), getEditorHomeData(session.id, faculty.id)]);
+  const [user, data, assigned, requests] = await Promise.all([
+    getStaffUser(session.id),
+    getEditorHomeData(session.id, faculty.id),
+    listAssignedExams(faculty.id, session.id),
+    listMyRequests(session.id, faculty.id),
+  ]);
+  const toType = assigned.filter((e) => !e.assignee?.doneAt);
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-8">
@@ -73,9 +88,39 @@ async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) 
         </div>
       </WorkSection>
 
+      {toType.length > 0 && (
+        <WorkSection
+          title={`Mes examens à saisir · ${toType.length}`}
+          action={
+            <Button asChild variant="ghost" size="sm">
+              <Link href={editorFacultyPath(faculty.slug, "/exams")}>Tout voir</Link>
+            </Button>
+          }
+        >
+          <Card className="gap-0 py-0">
+            <ul className="divide-y">
+              {toType.slice(0, ASSIGNED_ON_HOME).map((exam) => (
+                <li key={exam.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <Link href={editorFacultyPath(faculty.slug, `/exams/${exam.id}`)} className="min-w-0 flex-1 font-medium hover:text-primary hover:underline">
+                    {examAdminLabel(exam)} <span className="font-normal text-muted-foreground">· {kindLabel(exam.kind)}</span>
+                  </Link>
+                  <span className="text-sm text-muted-foreground tabular-nums">{(exam.mine ?? 0) === 0 ? "Pas commencé" : `${plural(exam.mine ?? 0, "question")} saisie${(exam.mine ?? 0) > 1 ? "s" : ""}`}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </WorkSection>
+      )}
+
       <WorkSection title="Continuer la saisie">
         <LastExamCard exam={data.lastExam} slug={faculty.slug} />
       </WorkSection>
+
+      {requests.open.length + requests.handled.length > 0 && (
+        <WorkSection title="Mes demandes">
+          <MyRequestsList slug={faculty.slug} requests={requests} />
+        </WorkSection>
+      )}
 
       <WorkSection title="Raccourcis">
         <div className="flex flex-wrap gap-2">

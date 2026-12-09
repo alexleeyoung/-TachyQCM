@@ -46,6 +46,7 @@ export const AUDIT_ENTITY_TYPES = [
   "payment_proof",
   "subscription",
   "user",
+  "content_request",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -64,6 +65,7 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
   payment_proof: "Reçu",
   subscription: "Abonnement",
   user: "Utilisateur",
+  content_request: "Demande",
 };
 
 export function entityTypeLabel(type: string): string {
@@ -260,6 +262,7 @@ export const ID_KEYS: Record<string, keyof AuditRefs> = {
   userId: "users",
   staffAdded: "users",
   staffRemoved: "users",
+  assignedTo: "users",
 };
 
 function scanIds(value: unknown, refs: AuditRefs, depth = 0): void {
@@ -429,11 +432,29 @@ function examName(row: AuditRow, names: AuditNames, b: Obj, a: Obj): string {
   return examLabel({ examYear, period: str(s.period)!, kind: str(s.kind)!, moduleName });
 }
 
-const summarizeExam: Summarizer = (row, names, _n, b, a) => {
+const summarizeExam: Summarizer = (row, names, n, b, a) => {
   const exam = `l'examen ${examName(row, names, b, a)}`;
   if (row.action === "CREATE") return `a créé ${exam}`;
   if (row.action === "DELETE") return `a supprimé ${exam}`;
+  // Workspace part 5: assignments
+  if ("assignedTo" in a) return a.assignedTo ? `a attribué ${exam} à ${n.user(str(a.assignedTo))}` : `a retiré l'attribution de ${exam}`;
+  if ("assignmentDone" in a) return a.assignmentDone === true ? `a marqué ${exam} comme terminé` : `a rouvert la saisie de ${exam}`;
   return `a modifié ${exam}`;
+};
+
+const summarizeRequest: Summarizer = (row, names, n, _b, a) => {
+  if (row.action === "CREATE") {
+    if (a.kind === "COURSE") return `a demandé le cours « ${cut(str(a.courseName) ?? "?")} » (${n.module(str(a.moduleId))})`;
+    const examYear = num(a.examYear);
+    const what =
+      examYear !== null && str(a.period) && str(a.examKind)
+        ? examLabel({ examYear, period: str(a.period)!, kind: str(a.examKind)!, moduleName: names.modules[str(a.moduleId) ?? ""]?.name })
+        : "un examen";
+    return `a demandé l'examen ${what}`;
+  }
+  const label = str(a.label) ?? "une demande";
+  if (a.status === "REJECTED") return `a refusé la demande ${label}`;
+  return `a traité la demande ${label}`;
 };
 
 function renamed(kind: string, b: Obj, a: Obj): string | null {
@@ -612,6 +633,7 @@ const SUMMARIZERS: Record<AuditEntityType, Summarizer> = {
   payment_proof: summarizeProof,
   subscription: summarizeSubscription,
   user: summarizeUser,
+  content_request: summarizeRequest,
 };
 
 const ACTION_VERBS: Record<AuditActionName, string> = {
@@ -686,6 +708,8 @@ export function auditEntityLink(row: AuditRow, names: AuditNames): AuditEntityLi
     }
     case "user":
       return names.users[id] ? { href: userPath(id), label: "Ouvrir l'utilisateur" } : null;
+    case "content_request":
+      return inFaculty("/team?tab=requests", "Voir les demandes");
   }
   return null;
 }
