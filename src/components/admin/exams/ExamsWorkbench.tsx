@@ -68,6 +68,7 @@ export function ExamsWorkbench(props: ExamsWorkbenchProps) {
               { key: "examYear", label: "Année d'examen", options: props.page.options.examYear },
               { key: "period", label: "Période", options: props.page.options.period },
               { key: "content", label: "Contenu", options: props.page.options.content },
+              { key: "assignment", label: "Attribution", options: props.page.options.assignment },
             ]}
             sorts={EXAM_SORTS.map((value) => ({ value, label: EXAM_SORT_LABELS[value] }))}
             defaultSort="recent"

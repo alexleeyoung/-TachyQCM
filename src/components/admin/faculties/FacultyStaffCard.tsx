@@ -1,26 +1,29 @@
 "use client";
 
-import { UserMinus, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { ChartColumn, UserMinus, UserPlus } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { assignStaffAction, unassignStaffAction } from "@/actions/admin/faculties";
 import { ConfirmDialog } from "@/components/admin/kit/ConfirmDialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { teamPath } from "@/lib/admin/team";
 import { plural } from "@/lib/format";
 import type { FacultyStaffMember } from "@/types/admin-faculties";
 
 interface FacultyStaffCardProps {
   facultyId: string;
+  facultySlug: string;
   facultyName: string;
   staff: FacultyStaffMember[];
 }
 
 /** "Équipe" (E1): the faculty's sub admins with their questions there; add by email, remove after a confirmation. */
-export function FacultyStaffCard({ facultyId, facultyName, staff }: FacultyStaffCardProps) {
+export function FacultyStaffCard({ facultyId, facultySlug, facultyName, staff }: FacultyStaffCardProps) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<FacultyStaffMember | null>(null);
@@ -60,6 +63,15 @@ export function FacultyStaffCard({ facultyId, facultyName, staff }: FacultyStaff
         <CardDescription>
           {staff.length === 0 ? "Aucun sous-admin ne travaille sur cette faculté." : `${plural(staff.length, "sous-admin")} sur cette faculté`}
         </CardDescription>
+        {staff.length > 0 && (
+          <CardAction>
+            <Button asChild variant="outline" size="sm">
+              <Link href={teamPath(facultySlug)}>
+                <ChartColumn /> Suivi de l&apos;équipe
+              </Link>
+            </Button>
+          </CardAction>
+        )}
       </CardHeader>
       <CardContent className="grid gap-4">
         {staff.length > 0 && (

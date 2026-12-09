@@ -1084,6 +1084,71 @@ model UserCourseStat {
 }
 
 // ============================================
+// TEAM FOLLOW-UP (sub admin workspace part 5)
+// ============================================
+
+// T1: who types which exam. One owner per exam at a time (the exam id is the key);
+// reassigning replaces the row. A sub admin marks it "Terminé" (doneAt).
+model ExamAssignment {
+  examId       String    @id @map("exam_id")
+  userId       String    @map("user_id")
+  assignedById String?   @map("assigned_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  doneAt       DateTime? @map("done_at")
+
+  exam       Exam  @relation(fields: [examId], references: [id], onDelete: Cascade)
+  user       User  @relation("ExamAssignedTo", fields: [userId], references: [id], onDelete: Cascade)
+  assignedBy User? @relation("ExamAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, doneAt])
+  @@index([assignedById])
+  @@map("exam_assignments")
+}
+
+enum ContentRequestKind {
+  EXAM
+  COURSE
+}
+
+enum ContentRequestStatus {
+  OPEN
+  DONE
+  REJECTED
+}
+
+// T3: a sub admin asks an admin for a missing exam or course of a module.
+// EXAM: examKind + examYear + period; COURSE: courseName (CHECK constraint in the migration).
+model ContentRequest {
+  id            String               @id @default(cuid())
+  facultyId     String               @map("faculty_id")
+  kind          ContentRequestKind
+  moduleId      String               @map("module_id")
+  examKind      SourceKind?          @map("exam_kind")
+  examYear      Int?                 @map("exam_year")
+  period        ExamPeriod?
+  courseName    String?              @map("course_name")
+  note          String?              @db.Text
+  requestedById String?              @map("requested_by_id")
+  status        ContentRequestStatus @default(OPEN)
+  handledById   String?              @map("handled_by_id")
+  handledAt     DateTime?            @map("handled_at")
+  responseNote  String?              @map("response_note") @db.Text // admin's note on a rejection
+  resultId      String?              @map("result_id") // exam or course created for it (no FK: either table)
+  createdAt     DateTime             @default(now()) @map("created_at")
+
+  faculty     Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  module      Module  @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  requestedBy User?   @relation("RequestAuthor", fields: [requestedById], references: [id], onDelete: SetNull)
+  handledBy   User?   @relation("RequestHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@index([facultyId, status, createdAt])
+  @@index([requestedById, status])
+  @@index([moduleId])
+  @@index([handledById])
+  @@map("content_requests")
+}
+
+// ============================================
 // ADMIN TRACKING
 // ============================================
 model AuditLog {

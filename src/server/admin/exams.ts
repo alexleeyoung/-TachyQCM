@@ -38,11 +38,34 @@ function examInFaculty(facultyId: string) {
 // Read
 // ------------------------------------------------------------
 
-type ExamRowRaw = Omit<AdminExamRow, "createdAt"> & { createdAt: Date };
+type ExamRowRaw = Omit<AdminExamRow, "createdAt" | "assignee"> & {
+  createdAt: Date;
+  assigneeId: string | null;
+  assigneeName: string | null;
+  assigneeEmail: string | null;
+  assignedAt: Date | null;
+  assignmentDoneAt: Date | null;
+};
+
+function toExamRow({ assigneeId, assigneeName, assigneeEmail, assignedAt, assignmentDoneAt, ...r }: ExamRowRaw): AdminExamRow {
+  return {
+    ...r,
+    createdAt: r.createdAt.toISOString(),
+    assignee:
+      assigneeId && assignedAt
+        ? {
+            id: assigneeId,
+            name: authorName({ name: assigneeName, email: assigneeEmail ?? "" }),
+            assignedAt: assignedAt.toISOString(),
+            doneAt: assignmentDoneAt?.toISOString() ?? null,
+          }
+        : null,
+  };
+}
 
 /**
- * Every exam (or the ones matching `where`) with its module, faculty year, kind and content
- * counts, in one query. With `authorId`, also that author's live questions (`mine`).
+ * Every exam (or the ones matching `where`) with its module, faculty year, kind, content
+ * counts and assignee (T1), in one query. With `authorId`, also that author's live questions (`mine`).
  */
 async function loadExamRows(where: Prisma.Sql = Prisma.empty, authorId?: string): Promise<AdminExamRow[]> {
   const mine = authorId
@@ -57,12 +80,16 @@ async function loadExamRows(where: Prisma.Sql = Prisma.empty, authorId?: string)
            COALESCE(q.published, 0)::int AS "published",
            COALESCE(q.drafts, 0)::int AS "drafts",
            COALESCE(q.deleted, 0)::int AS "deleted",
-           (SELECT COUNT(*) FROM clinical_cases cc WHERE cc.exam_id = e.id AND cc.deleted_at IS NULL)::int AS "cases"
+           (SELECT COUNT(*) FROM clinical_cases cc WHERE cc.exam_id = e.id AND cc.deleted_at IS NULL)::int AS "cases",
+           ea.user_id AS "assigneeId", au.name AS "assigneeName", au.email AS "assigneeEmail",
+           ea.created_at AS "assignedAt", ea.done_at AS "assignmentDoneAt"
            ${mine}
     FROM exams e
     JOIN modules m ON m.id = e.module_id
     JOIN faculty_years fy ON fy.id = m.faculty_year_id
     JOIN study_years y ON y.id = fy.study_year_id
+    LEFT JOIN exam_assignments ea ON ea.exam_id = e.id
+    LEFT JOIN users au ON au.id = ea.user_id
     LEFT JOIN LATERAL (
       SELECT COUNT(*) FILTER (WHERE status = 'PUBLISHED' AND deleted_at IS NULL) AS published,
              COUNT(*) FILTER (WHERE status = 'DRAFT' AND deleted_at IS NULL) AS drafts,
@@ -70,7 +97,7 @@ async function loadExamRows(where: Prisma.Sql = Prisma.empty, authorId?: string)
       FROM questions WHERE exam_id = e.id
     ) q ON true
     ${where}`;
-  return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
+  return rows.map(toExamRow);
 }
 
 /** Once per request and faculty (and author): the page summary and the table share it. */
@@ -97,6 +124,24 @@ export async function listExamsAdmin(facultyId: string, state: ExamTableState, a
     mineAll: rows.filter((r) => (r.mine ?? 0) > 0).length,
     mineQuestions: rows.reduce((s, r) => s + (r.mine ?? 0), 0),
   };
+}
+
+/**
+ * "Mes examens à saisir" (T1): the exams of this faculty assigned to this user, with their
+ * own question counts; open ones first (oldest assignment first), then the done ones.
+ */
+export async function listAssignedExams(facultyId: string, userId: string): Promise<AdminExamRow[]> {
+  const rows = await loadFacultyExamRows(facultyId, userId);
+  const mine = rows.filter((r) => r.assignee?.id === userId);
+  const rank = (r: AdminExamRow) => (r.assignee?.doneAt ? 1 : 0);
+  return mine.sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      (rank(a) === 0
+        ? a.assignee!.assignedAt.localeCompare(b.assignee!.assignedAt)
+        : b.assignee!.doneAt!.localeCompare(a.assignee!.doneAt!)) ||
+      a.id.localeCompare(b.id),
+  );
 }
 
 /** Every exam of this faculty with its counts (import page picker). */
@@ -145,6 +190,7 @@ export async function getExamCoverage(
       period: true,
       _count: { select: { questions: { where: { deletedAt: null, status: "PUBLISHED" } } } },
       questions: { where: { deletedAt: null, status: "DRAFT" }, select: { id: true } },
+      assignment: { select: { userId: true, createdAt: true, doneAt: true, user: { select: { name: true, email: true } } } },
     },
   });
   const rows = exams.map((e) => ({
@@ -154,6 +200,14 @@ export async function getExamCoverage(
     period: e.period,
     published: e._count.questions,
     drafts: e.questions.length,
+    assignee: e.assignment
+      ? {
+          id: e.assignment.userId,
+          name: authorName(e.assignment.user),
+          assignedAt: e.assignment.createdAt.toISOString(),
+          doneAt: e.assignment.doneAt?.toISOString() ?? null,
+        }
+      : null,
   }));
 
   const kinds = SOURCE_KINDS.map((k) => ({ kind: k, examsCount: rows.filter((e) => e.kind === k).length }));

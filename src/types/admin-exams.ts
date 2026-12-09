@@ -1,6 +1,7 @@
 import type { PageWindow } from "@/lib/admin/table-url";
 import type { ExamPeriod } from "@/lib/sessions/exams";
 import type { SourceKind } from "@/lib/sessions/filters";
+import type { ExamAssignee } from "@/types/admin-team";
 
 export type QuestionType = "QCM" | "QCS" | "QROC";
 
@@ -28,6 +29,8 @@ export interface AdminExamRow {
   cases: number;
   /** Workspace only: the viewer's own live questions in this exam ("Mes qst"). */
   mine?: number;
+  /** The sub admin typing it (T1); null / missing when nobody. */
+  assignee?: ExamAssignee | null;
 }
 
 export interface FacetOption {
@@ -56,6 +59,7 @@ export interface AdminExamPage {
     examYear: FacetOption[];
     period: FacetOption[];
     content: FacetOption[];
+    assignment: FacetOption[];
   };
 }
 
@@ -67,7 +71,7 @@ export interface ExamFormOptions {
 
 export interface CoverageCell {
   period: ExamPeriod;
-  exam: { id: string; published: number; drafts: number } | null;
+  exam: { id: string; published: number; drafts: number; assignee?: ExamAssignee | null } | null;
 }
 
 export interface CoverageGrid {

@@ -65,7 +65,7 @@ async function FacultyContent({ params, searchParams }: { params: Promise<{ id: 
           email={{ subject: email.subject, text: email.text, url: email.url }}
           now={now}
         />
-        <FacultyStaffCard facultyId={faculty.id} facultyName={faculty.name} staff={staff} />
+        <FacultyStaffCard facultyId={faculty.id} facultySlug={faculty.slug} facultyName={faculty.name} staff={staff} />
         <EntityHistory types={["faculty"]} entityId={faculty.id} />
       </div>
     </AdminPage>

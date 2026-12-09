@@ -10,12 +10,14 @@ import { ExamOutline } from "@/components/admin/exams/ExamOutline";
 import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { SourceKindBadge } from "@/components/admin/kit/SourceKindBadge";
+import { ExamAssignmentCard } from "@/components/admin/team/ExamAssignmentCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { examAdminLabel } from "@/lib/admin/exams";
 import { adminFacultyPath } from "@/lib/faculty/paths";
 import { plural } from "@/lib/format";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { getExamFormOptions, getExamOutline } from "@/server/admin/exams";
+import { listTeamMembers } from "@/server/admin/team";
 import { requirePermission } from "@/server/auth";
 
 export const metadata: Metadata = { title: "Examen" };
@@ -32,7 +34,7 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
   const [user, { faculty: slug, id }] = await Promise.all([requirePermission("structure.manage"), params]);
   const faculty = await resolveAdminFaculty(slug);
   // An exam of another faculty is not found here
-  const [outline, options] = await Promise.all([getExamOutline(faculty.id, id), getExamFormOptions(faculty.id)]);
+  const [outline, options, team] = await Promise.all([getExamOutline(faculty.id, id), getExamFormOptions(faculty.id), listTeamMembers(faculty.id)]);
   if (!outline) notFound();
   const { exam } = outline;
   const label = examAdminLabel(exam);
@@ -86,6 +88,7 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
           }}
         />
         <div className="grid gap-6">
+          <ExamAssignmentCard faculty={faculty.slug} examId={exam.id} assignee={exam.assignee} team={team} />
           <CourseCoverageCard moduleName={exam.moduleName} courses={outline.courses} />
           <EntityHistory types={["exam"]} entityId={exam.id} />
         </div>

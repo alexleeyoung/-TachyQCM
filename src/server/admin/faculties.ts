@@ -416,6 +416,8 @@ export async function unassignStaff(actorId: string, facultyId: string, userId: 
   await prisma.$transaction(async (tx) => {
     const removed = await tx.staffFaculty.deleteMany({ where: { userId, facultyId } });
     if (removed.count === 0) throw new AdminError("Ce sous-admin ne fait plus partie de l'équipe. Recharge la page.");
+    // Exams they were still typing here go back to "Non attribué" (done ones stay as history)
+    await tx.examAssignment.deleteMany({ where: { userId, doneAt: null, exam: { module: { facultyYear: { facultyId } } } } });
     await writeAudit(tx, { actorId, action: "UPDATE", entityType: "faculty", entityId: facultyId, facultyId, before: { staffRemoved: userId } });
   }, TX);
 }

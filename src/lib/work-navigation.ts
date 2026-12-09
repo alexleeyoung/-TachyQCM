@@ -12,6 +12,7 @@ import {
   ScrollText,
   Upload,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -20,7 +21,7 @@ import { ADMIN_ROOT, adminFacultyPath, EDITOR_ROOT, editorFacultyPath } from "@/
 import { can, type Permission } from "@/lib/permissions";
 import type { WorkView } from "@/lib/view";
 
-export type WorkBadge = "receipts" | "reports" | "sentBack";
+export type WorkBadge = "receipts" | "reports" | "sentBack" | "requests";
 
 export interface WorkNavItem {
   label: string;
@@ -61,6 +62,8 @@ function adminFacultyNav(slug: string): WorkNavSection[] {
       items: [
         { label: "Codes", href: path("/codes"), icon: KeyRound, permission: "codes.generate", ready: true },
         { label: "Signalements", href: path("/reports"), icon: Flag, permission: "reports.handleAny", ready: true, badge: "reports" },
+        // Sub admins of the faculty: numbers, exam assignments and their requests
+        { label: "Équipe", href: path("/team"), icon: UsersRound, permission: "structure.manage", ready: true, badge: "requests" },
       ],
     },
   ];
