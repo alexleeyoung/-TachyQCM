@@ -1,0 +1,45 @@
+import { Card } from "@/components/ui/card";
+
+interface ChartCardProps {
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+  /** The chart's numbers for screen readers (a hidden table). */
+  table?: { caption: string; columns: [string, string]; rows: [string, string][] };
+  children: React.ReactNode;
+}
+
+/** A chart block: title, one-line subtitle, the chart, and its data as a hidden table. */
+export function ChartCard({ title, subtitle, action, table, children }: ChartCardProps) {
+  return (
+    <Card className="min-w-0 gap-3 px-4 py-4 sm:px-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="grid gap-0.5">
+          <h3 className="font-semibold">{title}</h3>
+          {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+      {table && (
+        <table className="sr-only">
+          <caption>{table.caption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{table.columns[0]}</th>
+              <th scope="col">{table.columns[1]}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map(([a, b]) => (
+              <tr key={a}>
+                <th scope="row">{a}</th>
+                <td>{b}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
