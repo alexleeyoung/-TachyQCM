@@ -1,4 +1,4 @@
-import { CircleAlert, CircleHelp, Clock3, ImageOff, SpellCheck2, TriangleAlert, type LucideIcon } from "lucide-react";
+import { CircleAlert, CircleHelp, Clock3, ImageOff, Megaphone, SpellCheck2, TriangleAlert, type LucideIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { REASON_LABELS, suspectText } from "@/lib/admin/reports";
@@ -22,6 +22,16 @@ export function ReportReasonBadge({ reason, count, className }: { reason: Report
       <look.icon className="size-3" aria-hidden="true" />
       {REASON_LABELS[reason]}
       {count !== undefined && count > 1 && <span className="tabular-nums">×{count}</span>}
+    </Badge>
+  );
+}
+
+/** R2: a sub admin asked an admin about this question. */
+export function EscalatedBadge({ note }: { note?: string }) {
+  return (
+    <Badge variant="secondary" className="gap-1 border-transparent bg-orange-500/15 font-medium text-orange-700 dark:text-orange-300" title={note || undefined}>
+      <Megaphone className="size-3" aria-hidden="true" />
+      Escaladé
     </Badge>
   );
 }

@@ -11,7 +11,7 @@ import { awaitingReviewWhere } from "@/server/admin/question-bank";
 export interface StaffCounts {
   receipts: number;
   reports: number;
-  /** Admins: open reports per faculty slug (the sidebar badge inside a faculty). */
+  /** Open reports per faculty slug (the sidebar badge inside a faculty); sub admins: on their own questions. */
   reportsByFaculty: Record<string, number>;
   /** Sub admins: their drafts sent back by an admin, in all their faculties and per faculty slug. */
   sentBack: number;
@@ -55,8 +55,19 @@ export const getStaffCounts = cache(async (userId: string, role: Role): Promise<
     const reportsByFaculty = Object.fromEntries(byFaculty.map((r) => [r.slug, r.n]));
     return { receipts, reports: byFaculty.reduce((sum, r) => sum + r.n, 0), reportsByFaculty, sentBack: 0, sentBackByFaculty: {} };
   }
-  const [reports, sentBackRows] = await Promise.all([
-    prisma.questionReport.count({ where: { status: "OPEN", question: ownQuestions(userId) } }),
+  const [reportRows, sentBackRows] = await Promise.all([
+    // Open reports on their own questions per assigned faculty (the "Signalements" badge of each one)
+    prisma.$queryRaw<{ slug: string; n: number }[]>`
+      SELECT f.slug, COUNT(*)::int AS n
+      FROM question_reports r
+      JOIN questions q ON q.id = r.question_id
+      JOIN exams e ON e.id = q.exam_id
+      JOIN modules m ON m.id = e.module_id
+      JOIN faculty_years fy ON fy.id = m.faculty_year_id
+      JOIN faculties f ON f.id = fy.faculty_id
+      JOIN staff_faculties sf ON sf.faculty_id = f.id AND sf.user_id = ${userId}
+      WHERE r.status = 'OPEN' AND q.created_by_id = ${userId} AND q.deleted_at IS NULL
+      GROUP BY 1`,
     // Their sent-back drafts per assigned faculty (the "Mes questions" badge of each one)
     prisma.$queryRaw<{ slug: string; n: number }[]>`
       SELECT f.slug, COUNT(*)::int AS n
@@ -71,8 +82,8 @@ export const getStaffCounts = cache(async (userId: string, role: Role): Promise<
   ]);
   return {
     receipts: 0,
-    reports,
-    reportsByFaculty: {},
+    reports: reportRows.reduce((sum, r) => sum + r.n, 0),
+    reportsByFaculty: Object.fromEntries(reportRows.map((r) => [r.slug, r.n])),
     sentBack: sentBackRows.reduce((sum, r) => sum + r.n, 0),
     sentBackByFaculty: Object.fromEntries(sentBackRows.map((r) => [r.slug, r.n])),
   };

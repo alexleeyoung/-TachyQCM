@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  activeEscalation,
   keptReportParams,
   mainReason,
+  rejectNoteMissing,
   reportEditorPath,
   reportKeyAction,
   reportsBackPath,
+  reportsPath,
   reportStateFromParams,
   reportTabFromParams,
   reportTabLabels,
@@ -92,6 +95,7 @@ describe("reports inbox: URL, links and keys", () => {
       module: "m1",
       kind: null,
       author: null,
+      escalated: null,
     });
     expect(reportTabLabels({ open: 14, fixed: 3, rejected: 1, suspect: 2 })).toEqual({
       open: "Ouverts (14)",
@@ -104,6 +108,12 @@ describe("reports inbox: URL, links and keys", () => {
   it("goes to the editor and back to the same question", () => {
     expect(reportEditorPath("oran", "q7")).toBe("/admin/oran/questions/q7?from=reports");
     expect(reportsBackPath("oran", "q7")).toBe("/admin/oran/reports?id=q7&saved=1");
+  });
+
+  it("keeps the workspace round trip inside /redaction", () => {
+    expect(reportEditorPath("oran", "q7", "editor")).toBe("/redaction/oran/questions/q7?from=reports");
+    expect(reportsBackPath("oran", "q7", "editor")).toBe("/redaction/oran/reports?id=q7&saved=1");
+    expect(reportsPath("oran", {}, "editor")).toBe("/redaction/oran/reports");
   });
 
   it("maps J / K / E / F / R, never while typing or with a modifier", () => {
@@ -122,5 +132,40 @@ describe("reports inbox: URL, links and keys", () => {
     const item = suivi?.items.find((i) => i.label === "Signalements");
     expect(item).toMatchObject({ href: "/admin/oran/reports", ready: true, badge: "reports" });
     expect(isWorkNavActive("/admin/oran/reports", item!)).toBe(true);
+  });
+
+  it("opens Signalements in the sub admin workspace", () => {
+    const item = workNavFor("editor", "SUB_ADMIN", "oran")[0]?.items.find((i) => i.label === "Signalements");
+    expect(item).toMatchObject({ href: "/redaction/oran/reports", ready: true, badge: "reports" });
+  });
+});
+
+describe("workspace reports (redaction part 3)", () => {
+  it("requires a rejection note from sub admins only", () => {
+    expect(rejectNoteMissing("SUB_ADMIN", "")).toBe(true);
+    expect(rejectNoteMissing("SUB_ADMIN", "   ")).toBe(true);
+    expect(rejectNoteMissing("SUB_ADMIN", null)).toBe(true);
+    expect(rejectNoteMissing("SUB_ADMIN", "Conforme au cours")).toBe(false);
+    expect(rejectNoteMissing("ADMIN", "")).toBe(false);
+  });
+
+  it("puts escalated questions first in the admin inbox only", () => {
+    const groups = [group("wrong", { reasons: { WRONG_ANSWER: 3 }, count: 3 }), group("escalated", { escalation: { at: "2026-12-08T00:00:00.000Z" } })];
+    expect(sortReportGroups("open", groups, { escalatedFirst: true }).map((g) => g.questionId)).toEqual(["escalated", "wrong"]);
+    expect(sortReportGroups("open", groups).map((g) => g.questionId)).toEqual(["wrong", "escalated"]);
+  });
+
+  it("keeps an escalation pending until the next decision, while reports are open", () => {
+    const escalated = { kind: "ESCALATED" as const, id: "e" };
+    expect(activeEscalation([escalated, { kind: "FIXED" as const, id: "f" }], true)).toBe(escalated);
+    expect(activeEscalation([{ kind: "CHECKED" as const, id: "c" }, escalated], true)).toBe(escalated);
+    expect(activeEscalation([{ kind: "REJECTED" as const, id: "r" }, escalated], true)).toBeNull();
+    expect(activeEscalation([escalated], false)).toBeNull();
+    expect(activeEscalation([], true)).toBeNull();
+  });
+
+  it("reads the Escaladés filter", () => {
+    expect(reportStateFromParams({ escalated: "yes" }).filters.escalated).toEqual(["yes"]);
+    expect(reportStateFromParams({ escalated: "maybe" }).filters.escalated).toEqual([]);
   });
 });

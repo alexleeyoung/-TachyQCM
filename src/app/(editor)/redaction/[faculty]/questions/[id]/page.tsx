@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { QuestionEditorClient, QuestionEditorSkeleton } from "@/components/questions/editor/QuestionEditor";
+import { reportsBackPath } from "@/lib/admin/reports";
 import { editorFacultyPath } from "@/lib/faculty/paths";
 import { first, type Params } from "@/lib/sessions/url";
 import { questionEditorPaths } from "@/lib/work/paths";
@@ -20,10 +21,14 @@ export default function EditorQuestionPage({ params, searchParams }: PageProps<"
   );
 }
 
-/** Opened from "Mes questions" (`?from=mine` / `?from=sentBack`): first in the breadcrumb, and where a save returns. */
-function backTo(slug: string, from: string | undefined) {
+/**
+ * Opened from "Mes questions" (`?from=mine` / `?from=sentBack`) or the reports inbox
+ * (`?from=reports`): first in the breadcrumb, and where a save returns.
+ */
+function backTo(slug: string, id: string, from: string | undefined) {
   if (from === "mine") return { href: editorFacultyPath(slug, "/questions"), label: "Mes questions" };
   if (from === "sentBack") return { href: editorFacultyPath(slug, "/questions?tab=sentBack"), label: "Renvoyées" };
+  if (from === "reports") return { href: reportsBackPath(slug, id, "editor"), label: "Signalements" };
   return undefined;
 }
 
@@ -41,7 +46,7 @@ async function QuestionContent({ params, searchParams }: { params: Promise<{ fac
       data={data}
       faculty={faculty.slug}
       imagesEnabled={contentImagesEnabled()}
-      paths={{ ...questionEditorPaths("editor", faculty.slug, data.exam.id, data.clinicalCase?.id ?? null), back: backTo(faculty.slug, first(query.from)) }}
+      paths={{ ...questionEditorPaths("editor", faculty.slug, data.exam.id, data.clinicalCase?.id ?? null), back: backTo(faculty.slug, id, first(query.from)) }}
     />
   );
 }

@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, BadgeCheck, CheckCheck, Pencil, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CheckCheck, Megaphone, Pencil, ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { checkCorrectionAction, fixReportsAction, rejectReportsAction, reportGroupAction } from "@/actions/admin/reports";
+import { checkCorrectionAction, escalateReportsAction, fixReportsAction, rejectReportsAction, reportGroupAction } from "@/actions/admin/reports";
 import { RelativeTime } from "@/components/admin/kit/RelativeTime";
 import { QuestionTypeBadge } from "@/components/admin/questions/BankBadges";
+import { EscalateDialog } from "@/components/admin/reports/EscalateDialog";
 import { RejectDialog } from "@/components/admin/reports/RejectDialog";
 import { ReportGroupDetail, ReportGroupDetailSkeleton } from "@/components/admin/reports/ReportGroupDetail";
-import { ReportReasonBadge, SuspectBadge } from "@/components/admin/reports/ReportReasonBadge";
-import { useFaculty } from "@/components/faculty/FacultyProvider";
+import { EscalatedBadge, ReportReasonBadge, SuspectBadge } from "@/components/admin/reports/ReportReasonBadge";
+import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -56,9 +57,12 @@ const EMPTY: Record<ReportTab, { title: string; text: string }> = {
  * Reports grouped by question, most urgent first (list left, detail right; below 1024px
  * the list, then one question). Corrigé (F) and Rejeter (R) close every open report the
  * admin sees and move to the next question at once; refused → the question comes back.
+ * In the workspace (`/redaction`) the same inbox lists the sub admin's own questions: links
+ * stay there, a rejection needs a note, and "Demander à un admin" escalates (R2).
  */
 export function ReportInbox({ tab, list, initialDetail, initialId, saved, filtered, now }: ReportInboxProps) {
-  const { slug: faculty } = useFaculty();
+  const { slug: faculty, area } = useWorkPaths();
+  const workspace = area === "editor";
   const router = useRouter();
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const items = useMemo(() => list.groups.filter((g) => !removed.has(g.questionId)), [list.groups, removed]);
@@ -68,7 +72,9 @@ export function ReportInbox({ tab, list, initialDetail, initialId, saved, filter
   const [details, setDetails] = useState<Record<string, Detail>>(() => (initialDetail ? { [initialDetail.questionId]: initialDetail } : {}));
   const [failed, setFailed] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
+  const [escalating, setEscalating] = useState(false);
   const [, startTransition] = useTransition();
+  const [escalatePending, startEscalate] = useTransition();
 
   const current = items.find((g) => g.questionId === currentId) ?? items[0] ?? null;
   const detail = current ? details[current.questionId] : undefined;
@@ -96,6 +102,7 @@ export function ReportInbox({ tab, list, initialDetail, initialId, saved, filter
     setCurrentId(id);
     setFailed(null);
     setRejecting(false);
+    setEscalating(false);
     if (openOnPhone) setDetailOnPhone(id !== null);
     // In the URL so a refresh (or the editor's way back) reopens the same question
     const url = new URL(window.location.href);
@@ -151,6 +158,27 @@ export function ReportInbox({ tab, list, initialDetail, initialId, saved, filter
     [current, decide, detail, faculty, openIds],
   );
 
+  /** R2: stays in the list (still open), tagged "Escaladé" once the page refreshes. */
+  const escalate = useCallback(
+    (note: string) => {
+      if (!current) return;
+      const id = current.questionId;
+      startEscalate(async () => {
+        const result = await escalateReportsAction({ faculty, questionId: id, note });
+        if (!result.success) return void toast.error(result.error);
+        setEscalating(false);
+        // Read the detail again: it now shows the escalation
+        setDetails((all) => {
+          const rest = { ...all };
+          delete rest[id];
+          return rest;
+        });
+        toast.success("Demande envoyée : la question est en tête de la boîte des admins.");
+      });
+    },
+    [current, faculty],
+  );
+
   const checkCorrection = useCallback(() => {
     if (!current) return;
     decide(
@@ -170,7 +198,7 @@ export function ReportInbox({ tab, list, initialDetail, initialId, saved, filter
       }
       if (action === "edit") {
         event.preventDefault();
-        return router.push(reportEditorPath(faculty, current.questionId));
+        return router.push(reportEditorPath(faculty, current.questionId, area));
       }
       if (!canClose || !detail) return;
       event.preventDefault();
@@ -179,7 +207,7 @@ export function ReportInbox({ tab, list, initialDetail, initialId, saved, filter
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canClose, current, detail, faculty, fix, ids, router, select]);
+  }, [area, canClose, current, detail, faculty, fix, ids, router, select]);
 
   if (!current) {
     const empty = EMPTY[tab];
@@ -199,6 +227,8 @@ export function ReportInbox({ tab, list, initialDetail, initialId, saved, filter
   }
 
   const openCount = detail ? openIds(detail).length : current.count;
+  // Escalated already (list or detail): the admins have it
+  const escalated = (detail ? detail.escalation : current.escalation) !== null;
 
   return (
     <div className="grid gap-4">
@@ -219,7 +249,15 @@ export function ReportInbox({ tab, list, initialDetail, initialId, saved, filter
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start">
-        <GroupList tab={tab} items={items} currentId={current.questionId} onSelect={(id) => select(id)} now={now} className={cn(detailOnPhone && "hidden lg:grid")} />
+        <GroupList
+          tab={tab}
+          items={items}
+          currentId={current.questionId}
+          onSelect={(id) => select(id)}
+          now={now}
+          workspace={workspace}
+          className={cn(detailOnPhone && "hidden lg:grid")}
+        />
 
         <section aria-label="Question signalée" className={cn("grid gap-4", !detailOnPhone && "hidden lg:grid")}>
           <Button variant="ghost" size="sm" className="justify-self-start lg:hidden" onClick={() => setDetailOnPhone(false)}>
@@ -229,10 +267,15 @@ export function ReportInbox({ tab, list, initialDetail, initialId, saved, filter
           <Card className={cn("sticky top-16 z-10 flex-row flex-wrap items-center gap-2 px-4 py-3", highlightFix && "ring-2 ring-emerald-500/60")}>
             {highlightFix && <p className="w-full text-sm font-medium text-emerald-700 dark:text-emerald-400">Question enregistrée : marque les signalements comme corrigés.</p>}
             <Button asChild variant="outline">
-              <Link href={reportEditorPath(faculty, current.questionId)}>
+              <Link href={reportEditorPath(faculty, current.questionId, area)}>
                 <Pencil /> Modifier la question <Kbd className="hidden lg:inline-flex">E</Kbd>
               </Link>
             </Button>
+            {canClose && workspace && (
+              <Button variant="outline" disabled={!detail || escalated} onClick={() => setEscalating(true)} title={escalated ? "Déjà envoyée à un admin" : undefined}>
+                <Megaphone /> {escalated ? "Envoyée à un admin" : "Demander à un admin"}
+              </Button>
+            )}
             {canClose && (
               <>
                 <Button variant="outline" disabled={!detail} onClick={() => setRejecting(true)}>
@@ -260,7 +303,8 @@ export function ReportInbox({ tab, list, initialDetail, initialId, saved, filter
         </section>
       </div>
 
-      <RejectDialog open={rejecting} onOpenChange={setRejecting} count={openCount} onConfirm={reject} />
+      <RejectDialog open={rejecting} onOpenChange={setRejecting} count={openCount} noteRequired={workspace} onConfirm={reject} />
+      {workspace && <EscalateDialog open={escalating} onOpenChange={setEscalating} pending={escalatePending} onConfirm={escalate} />}
     </div>
   );
 }
@@ -271,10 +315,12 @@ interface GroupListProps {
   currentId: string;
   onSelect: (id: string) => void;
   now: number;
+  /** The sub admin's own questions: no author line. */
+  workspace: boolean;
   className?: string;
 }
 
-function GroupList({ tab, items, currentId, onSelect, now, className }: GroupListProps) {
+function GroupList({ tab, items, currentId, onSelect, now, workspace, className }: GroupListProps) {
   return (
     <Card className={cn("gap-0 overflow-hidden py-0 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto", className)}>
       <ul aria-label="Questions signalées" className="divide-y">
@@ -300,6 +346,7 @@ function GroupList({ tab, items, currentId, onSelect, now, className }: GroupLis
                 </span>
                 <span className="line-clamp-1 text-xs">{g.excerpt}</span>
                 <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  {g.escalation && <EscalatedBadge note={g.escalation.note} />}
                   {reason && <ReportReasonBadge reason={reason} count={g.reasons[reason]} />}
                   {g.count > 1 && <span className="tabular-nums">{plural(g.count, "signalement")}</span>}
                   {g.suspect && <SuspectBadge suspect={g.suspect} short />}
@@ -308,7 +355,13 @@ function GroupList({ tab, items, currentId, onSelect, now, className }: GroupLis
                     {time && <RelativeTime iso={time} now={now} />}
                   </span>
                 </span>
-                <span className="truncate text-xs text-muted-foreground">Auteur : {g.authorName ?? "—"}</span>
+                {/* The admin reads the sub admin's question first */}
+                {!workspace && g.escalation?.note && (
+                  <span className="line-clamp-2 text-xs text-orange-800 dark:text-orange-300">
+                    {g.escalation.byName ?? "Un sous-admin"} : « {g.escalation.note} »
+                  </span>
+                )}
+                {!workspace && <span className="truncate text-xs text-muted-foreground">Auteur : {g.authorName ?? "—"}</span>}
               </button>
             </li>
           );

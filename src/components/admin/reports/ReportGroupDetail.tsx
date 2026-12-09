@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { BadgeCheck, CircleX, History, ShieldCheck, TriangleAlert } from "lucide-react";
+import { BadgeCheck, CircleX, History, Megaphone, ShieldCheck, TriangleAlert } from "lucide-react";
 
 import { RelativeTime } from "@/components/admin/kit/RelativeTime";
 import { StatusBadge } from "@/components/admin/kit/StatusBadge";
 import { QuestionTypeBadge } from "@/components/admin/questions/BankBadges";
 import { ReportReasonBadge } from "@/components/admin/reports/ReportReasonBadge";
 import { StudentPreview } from "@/components/questions/editor/StudentPreview";
+import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,6 +19,8 @@ import type { ReportClosure, ReportEntry, ReportGroupDetail as Detail } from "@/
 
 /** The question as stored (correction visible), the students' choices, every report and past decisions. */
 export function ReportGroupDetail({ detail, now }: { detail: Detail; now: number }) {
+  // Sub admins can't open students' admin pages
+  const workspace = useWorkPaths().area === "editor";
   return (
     <div className="grid gap-4">
       <header className="grid gap-1">
@@ -32,6 +35,17 @@ export function ReportGroupDetail({ detail, now }: { detail: Detail; now: number
           Par {detail.authorName ?? "un auteur supprimé"} · {detail.courseName}
         </p>
       </header>
+
+      {detail.escalation && (
+        <Alert className="border-orange-500/40 bg-orange-500/5">
+          <Megaphone className="text-orange-600 dark:text-orange-300" aria-hidden="true" />
+          <AlertTitle>
+            {workspace ? "Envoyée à un admin" : `${detail.escalation.byName ?? "Un sous-admin"} demande l'avis d'un admin`} ·{" "}
+            <RelativeTime iso={detail.escalation.at} now={now} />
+          </AlertTitle>
+          <AlertDescription className="whitespace-pre-line">« {detail.escalation.note} »</AlertDescription>
+        </Alert>
+      )}
 
       {detail.suspect && (
         <Alert className="border-violet-500/40 bg-violet-500/5">
@@ -56,13 +70,13 @@ export function ReportGroupDetail({ detail, now }: { detail: Detail; now: number
         <p className="text-xs text-muted-foreground">Aucun étudiant n&apos;a encore répondu à cette question.</p>
       )}
 
-      <ReportList reports={detail.reports} now={now} />
+      <ReportList reports={detail.reports} now={now} linkStudents={!workspace} />
       {detail.closures.length > 0 && <ClosureList closures={detail.closures} now={now} />}
     </div>
   );
 }
 
-function ReportList({ reports, now }: { reports: ReportEntry[]; now: number }) {
+function ReportList({ reports, now, linkStudents }: { reports: ReportEntry[]; now: number; linkStudents: boolean }) {
   if (reports.length === 0) return null;
   const open = reports.filter((r) => r.status === "OPEN").length;
   return (
@@ -77,9 +91,13 @@ function ReportList({ reports, now }: { reports: ReportEntry[]; now: number }) {
               <ReportReasonBadge reason={r.reason} />
               {r.status !== "OPEN" && <StatusBadge status={r.status === "FIXED" ? "fixed" : "rejected"} />}
               <span className="ml-auto text-xs text-muted-foreground">
-                <Link href={`${ADMIN_ROOT}/users/${r.studentId}`} className="font-medium text-foreground hover:underline">
-                  {r.studentName}
-                </Link>{" "}
+                {linkStudents ? (
+                  <Link href={`${ADMIN_ROOT}/users/${r.studentId}`} className="font-medium text-foreground hover:underline">
+                    {r.studentName}
+                  </Link>
+                ) : (
+                  <span className="font-medium text-foreground">{r.studentName}</span>
+                )}{" "}
                 · <RelativeTime iso={r.createdAt} now={now} />
               </span>
             </div>
@@ -104,6 +122,7 @@ const CLOSURE_LOOK = {
   FIXED: { icon: BadgeCheck, label: "Corrigé", className: "text-emerald-600 dark:text-emerald-400" },
   REJECTED: { icon: CircleX, label: "Rejeté", className: "text-muted-foreground" },
   CHECKED: { icon: ShieldCheck, label: "Correction vérifiée", className: "text-violet-600 dark:text-violet-300" },
+  ESCALATED: { icon: Megaphone, label: "Escaladé", className: "text-orange-600 dark:text-orange-300" },
 } as const;
 
 function ClosureList({ closures, now }: { closures: ReportClosure[]; now: number }) {
