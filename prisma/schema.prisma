@@ -524,6 +524,9 @@ model Question {
   reviewNote     String?        @map("review_note") @db.Text
   reviewedById   String?        @map("reviewed_by_id")
   reviewedAt     DateTime?      @map("reviewed_at")
+  // "Prête à relire" (redaction part 2): when the author sent the draft to the review queue.
+  // Drafts of admins (or of deleted accounts) count as ready without it; sending back clears it.
+  readyForReviewAt DateTime?    @map("ready_for_review_at")
 
   exam             Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
   course           Course            @relation(fields: [courseId], references: [id], onDelete: Restrict)

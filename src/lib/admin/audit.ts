@@ -392,6 +392,7 @@ const summarizeQuestion: Summarizer = (row, names, n, b, a) => {
   }
   if (a.suspectChecked === true) return `a vérifié la correction de ${q}`;
   if ("reviewNote" in a && a.reviewNote) return `a renvoyé ${q} à son auteur`;
+  if (a.readyForReview === true) return `a envoyé ${q} en relecture`;
   if (b.deleted === true && a.deleted === false) return `a restauré ${q}`;
   if (onlyKeys(a, "courseId")) return `a changé le cours de ${q} : ${n.course(str(b.courseId))} → ${n.course(str(a.courseId))}`;
   if (onlyKeys(a, "position", "clinicalCaseId")) {

@@ -1,5 +1,5 @@
 import type { PageWindow } from "@/lib/admin/table-url";
-import type { BankTab } from "@/lib/admin/question-bank";
+import type { BankTab, EditorBankTab } from "@/lib/admin/question-bank";
 import type { EditorQuestionType, QuestionFormValues } from "@/lib/admin/question-form";
 import type { CaseInfo } from "@/lib/sessions/map";
 
@@ -12,6 +12,11 @@ export interface BankRow {
   inCase: boolean;
   status: "DRAFT" | "PUBLISHED";
   reviewNote: string | null;
+  /** Who reviewed it last (sent back or published) and when (ISO). */
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  /** A draft waiting in the review queue ("Prête à relire", or written by an admin). */
+  ready: boolean;
   courseId: string;
   courseName: string;
   moduleId: string;
@@ -54,6 +59,9 @@ export interface BankPage {
 }
 
 export type BankCounts = Record<BankTab, number>;
+
+/** Tab counts of "Mes questions" (one author). */
+export type EditorBankCounts = Record<EditorBankTab, number>;
 
 /** A question of the review queue, with everything the student preview needs (correction included). */
 export interface ReviewItem {

@@ -20,10 +20,12 @@ export function QuestionTypeBadge({ type, inCase }: { type: BankRow["type"]; inC
   );
 }
 
-/** Publié / Brouillon / Renvoyé; a sent-back question shows its comment on hover. */
-export function BankStatusBadge({ row }: { row: Pick<BankRow, "status" | "reviewNote"> }) {
+const BADGE = { published: "published", draft: "draft", review: "inReview" } as const;
+
+/** Publié / Brouillon / En relecture / Renvoyé; a sent-back question shows its comment on hover. */
+export function BankStatusBadge({ row }: { row: Pick<BankRow, "status" | "reviewNote" | "ready"> }) {
   const status = bankStatus(row);
-  if (status !== "sentBack") return <StatusBadge status={status === "published" ? "published" : "draft"} />;
+  if (status !== "sentBack") return <StatusBadge status={BADGE[status]} />;
   return (
     <Tooltip>
       <TooltipTrigger asChild>

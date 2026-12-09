@@ -1,4 +1,4 @@
-export type StatusTone = "green" | "orange" | "red" | "grey";
+export type StatusTone = "green" | "orange" | "red" | "grey" | "blue";
 
 /** Statuses shown by the admin screens, with one label and color each (roadmap → StatusBadge). */
 export const STATUS_META = {
@@ -6,6 +6,8 @@ export const STATUS_META = {
   draft: { label: "Brouillon", tone: "orange" },
   // A draft sent back to its author with a comment (review, admin part 7)
   sentBack: { label: "Renvoyé", tone: "red" },
+  // A sub admin's draft sent to the review queue (redaction part 2)
+  inReview: { label: "En relecture", tone: "blue" },
   deleted: { label: "Supprimé", tone: "grey" },
   open: { label: "Ouvert", tone: "red" },
   fixed: { label: "Corrigé", tone: "green" },

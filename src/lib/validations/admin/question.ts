@@ -75,8 +75,11 @@ export const questionFieldsSchema = z
 export type QuestionSave = z.output<typeof questionFieldsSchema>;
 export type { SavedOption };
 
+/** "Enregistrer et envoyer en relecture": the draft enters the admin review queue (redaction part 2, S3). */
+const sendToReview = z.boolean().default(false);
+
 /** `caseId`: the question goes at the end of this clinical case (of the same exam). */
-export const createQuestionSchema = z.object({ examId: id, caseId: id.optional(), values: questionFieldsSchema });
+export const createQuestionSchema = z.object({ examId: id, caseId: id.optional(), values: questionFieldsSchema, sendToReview });
 
 /**
  * `expectedUpdatedAt`: the version the form loaded (optimistic lock).
@@ -87,6 +90,7 @@ export const updateQuestionSchema = z.object({
   values: questionFieldsSchema,
   expectedUpdatedAt: z.iso.datetime(),
   confirmCorrection: z.boolean(),
+  sendToReview,
 });
 
 export const deleteQuestionSchema = z.object({ id });

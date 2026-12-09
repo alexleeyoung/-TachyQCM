@@ -73,6 +73,7 @@ const FIELD_LABELS: Record<string, string> = {
   imageAlt: "Texte de l'image",
   deleted: "Supprimée",
   reviewNote: "Commentaire de relecture",
+  readyForReview: "Envoyée en relecture",
   suspectChecked: "Correction vérifiée",
   importId: "Import",
   name: "Nom",

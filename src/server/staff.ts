@@ -5,6 +5,7 @@ import { cache } from "react";
 import type { Role } from "@/lib/auth/roles";
 import { prisma } from "@/lib/prisma";
 import { examLabel } from "@/lib/sessions/exams";
+import { awaitingReviewWhere } from "@/server/admin/question-bank";
 
 /** Items waiting for a staff member: receipts to review (admins) and open reports on questions. */
 export interface StaffCounts {
@@ -12,9 +13,12 @@ export interface StaffCounts {
   reports: number;
   /** Admins: open reports per faculty slug (the sidebar badge inside a faculty). */
   reportsByFaculty: Record<string, number>;
+  /** Sub admins: their drafts sent back by an admin, in all their faculties and per faculty slug. */
+  sentBack: number;
+  sentBackByFaculty: Record<string, number>;
 }
 
-const NO_COUNTS: StaffCounts = { receipts: 0, reports: 0, reportsByFaculty: {} };
+const NO_COUNTS: StaffCounts = { receipts: 0, reports: 0, reportsByFaculty: {}, sentBack: 0, sentBackByFaculty: {} };
 
 /** Prisma filter: questions of exams in a faculty this sub admin is assigned to (F4). */
 export function inAssignedFaculties(userId: string) {
@@ -49,13 +53,34 @@ export const getStaffCounts = cache(async (userId: string, role: Role): Promise<
         GROUP BY 1`,
     ]);
     const reportsByFaculty = Object.fromEntries(byFaculty.map((r) => [r.slug, r.n]));
-    return { receipts, reports: byFaculty.reduce((sum, r) => sum + r.n, 0), reportsByFaculty };
+    return { receipts, reports: byFaculty.reduce((sum, r) => sum + r.n, 0), reportsByFaculty, sentBack: 0, sentBackByFaculty: {} };
   }
-  const reports = await prisma.questionReport.count({ where: { status: "OPEN", question: ownQuestions(userId) } });
-  return { receipts: 0, reports, reportsByFaculty: {} };
+  const [reports, sentBackRows] = await Promise.all([
+    prisma.questionReport.count({ where: { status: "OPEN", question: ownQuestions(userId) } }),
+    // Their sent-back drafts per assigned faculty (the "Mes questions" badge of each one)
+    prisma.$queryRaw<{ slug: string; n: number }[]>`
+      SELECT f.slug, COUNT(*)::int AS n
+      FROM questions q
+      JOIN exams e ON e.id = q.exam_id
+      JOIN modules m ON m.id = e.module_id
+      JOIN faculty_years fy ON fy.id = m.faculty_year_id
+      JOIN faculties f ON f.id = fy.faculty_id
+      JOIN staff_faculties sf ON sf.faculty_id = f.id AND sf.user_id = ${userId}
+      WHERE q.created_by_id = ${userId} AND q.deleted_at IS NULL AND q.status = 'DRAFT' AND q.review_note IS NOT NULL
+      GROUP BY 1`,
+  ]);
+  return {
+    receipts: 0,
+    reports,
+    reportsByFaculty: {},
+    sentBack: sentBackRows.reduce((sum, r) => sum + r.n, 0),
+    sentBackByFaculty: Object.fromEntries(sentBackRows.map((r) => [r.slug, r.n])),
+  };
 });
+
+/** The view switcher's badge: everything waiting for this staff member. */
 export function staffBadge(counts: StaffCounts): number {
-  return counts.receipts + counts.reports;
+  return counts.receipts + counts.reports + counts.sentBack;
 }
 
 export interface StaffUser {
@@ -77,7 +102,7 @@ export const getStaffUser = cache(async (userId: string): Promise<StaffUser> => 
   return { id: userId, name, firstName: name.split(" ")[0], email: user.email, image: user.image, role: user.role };
 });
 
-export interface AdminHomeData extends Omit<StaffCounts, "reportsByFaculty"> {
+export interface AdminHomeData extends Omit<StaffCounts, "reportsByFaculty" | "sentBack" | "sentBackByFaculty"> {
   /** Drafts waiting for review (not the ones sent back to their author). */
   drafts: number;
 }
@@ -88,8 +113,8 @@ export async function getAdminHomeData(facultyId: string): Promise<AdminHomeData
   const [receipts, reports, drafts] = await Promise.all([
     prisma.paymentProof.count({ where: { status: "PENDING", facultyYear: { facultyId } } }),
     prisma.questionReport.count({ where: { status: "OPEN", question: { deletedAt: null, ...inFaculty } } }),
-    // The review queue's count: sent-back drafts wait for their author, not for the admin
-    prisma.question.count({ where: { status: "DRAFT", deletedAt: null, reviewNote: null, ...inFaculty } }),
+    // The review queue's count: sent-back drafts wait for their author, unsent ones are still being typed
+    prisma.question.count({ where: awaitingReviewWhere(facultyId) }),
   ]);
   return { receipts, reports, drafts };
 }
@@ -144,6 +169,8 @@ export interface EditorHomeData {
   drafts: number;
   published: number;
   reports: number;
+  /** Their drafts an admin sent back with a comment. */
+  sentBack: number;
   /** The exam they last added or edited a question in. */
   lastExam: EditorLastExam | null;
 }
@@ -151,9 +178,10 @@ export interface EditorHomeData {
 /** One faculty's workspace home (`/redaction/<slug>`): counts of the user's own questions there. */
 export async function getEditorHomeData(userId: string, facultyId: string): Promise<EditorHomeData> {
   const mine = { createdById: userId, deletedAt: null, exam: { module: { facultyYear: { facultyId } } } };
-  const [byStatus, ownReports, last] = await Promise.all([
+  const [byStatus, ownReports, sentBack, last] = await Promise.all([
     prisma.question.groupBy({ by: ["status"], where: mine, _count: { _all: true } }),
     prisma.questionReport.count({ where: { status: "OPEN", question: mine } }),
+    prisma.question.count({ where: { ...mine, status: "DRAFT", reviewNote: { not: null } } }),
     prisma.question.findFirst({
       where: mine,
       orderBy: { updatedAt: "desc" },
@@ -175,5 +203,5 @@ export async function getEditorHomeData(userId: string, facultyId: string): Prom
       }
     : null;
 
-  return { drafts: count("DRAFT"), published: count("PUBLISHED"), reports: ownReports, lastExam };
+  return { drafts: count("DRAFT"), published: count("PUBLISHED"), reports: ownReports, sentBack, lastExam };
 }

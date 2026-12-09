@@ -133,7 +133,7 @@ From the dashboard the student sees two entry points.
 - Question types: **QCM** (several correct options), **QCS** (one correct option), **QROC** (short open answer).
 - **Clinical cases**: one shared statement (and optional image) followed by several questions. A clinical case is always served as a whole block, in order.
 - Each question has options A–E, a verified correction, an optional **explanation**, and an optional **image** (ECG, X-ray, histology…).
-- Content workflow: sub admins create questions as `DRAFT`, admins review and `PUBLISH`.
+- Content workflow: sub admins create questions as `DRAFT` and send them to review when finished ("Prête à relire"); admins review them, then `PUBLISH` or send them back with a comment. Sub admins see and fix their sent-back drafts in "Mes questions".
 - Questions are **soft-deleted**, so sessions that already contain them keep working.
 
 ### D. Student features
@@ -891,6 +891,9 @@ model Question {
   reviewNote     String?        @map("review_note") @db.Text
   reviewedById   String?        @map("reviewed_by_id")
   reviewedAt     DateTime?      @map("reviewed_at")
+  // "Prête à relire" (redaction part 2): when the author sent the draft to the review queue.
+  // Drafts of admins (or of deleted accounts) count as ready without it; sending back clears it.
+  readyForReviewAt DateTime?    @map("ready_for_review_at")
 
   exam             Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
   course           Course            @relation(fields: [courseId], references: [id], onDelete: Restrict)

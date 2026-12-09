@@ -8,9 +8,9 @@ import {
   algiersDayStart,
   idQuery,
   likeContains,
+  type BankListTab,
   type BankSort,
   type BankState,
-  type BankTab,
   type BankType,
 } from "@/lib/admin/question-bank";
 import { formFromSaved } from "@/lib/admin/question-form";
@@ -23,8 +23,8 @@ import { algiersDay } from "@/lib/streak";
 import { writeAudit, writeAudits, type AuditEntry } from "@/server/audit";
 import { appendPlace, compactExam, lockExam } from "@/server/admin/ordering";
 import { NOT_IN_FACULTY } from "@/server/admin/scope";
-import { NOT_YOURS, SIMILAR_THRESHOLD, type Actor } from "@/server/admin/questions";
-import type { BankCounts, BankOptions, BankPage, BankRow, BulkResult, ReviewItem, ReviewQueue } from "@/types/admin-question-bank";
+import { NOT_YOURS, readyAudit, SIMILAR_THRESHOLD, type Actor } from "@/server/admin/questions";
+import type { BankCounts, BankOptions, EditorBankCounts, BankPage, BankRow, BulkResult, ReviewItem, ReviewQueue } from "@/types/admin-question-bank";
 
 // Question bank, review queue and trash of one faculty (admin part 7). Every read starts
 // from `fy.faculty_id = <faculty>`; every write first checks that all the ids it got
@@ -46,7 +46,7 @@ export const REVIEW_QUEUE_SIZE = 50;
 // Shared SQL
 // ------------------------------------------------------------
 
-/** Questions of the faculty, with their exam, module, level, course and author. */
+/** Questions of the faculty, with their exam, module, level, course and author (`u`). */
 const FROM = Prisma.sql`
   FROM questions q
   JOIN exams e ON e.id = q.exam_id
@@ -55,12 +55,34 @@ const FROM = Prisma.sql`
   JOIN courses c ON c.id = q.course_id
   LEFT JOIN users u ON u.id = q.created_by_id`;
 
-const AWAITING_REVIEW = Prisma.sql`q.deleted_at IS NULL AND q.status = 'DRAFT' AND q.review_note IS NULL`;
+/** `isReadyForReview` in SQL (needs the author joined as `u`): sent by its author, or written by an admin / a deleted account. */
+const READY = Prisma.sql`(q.ready_for_review_at IS NOT NULL OR u.id IS NULL OR u.role = 'ADMIN')`;
 
-function tabCondition(tab: BankTab): Prisma.Sql {
+const AWAITING_REVIEW = Prisma.sql`q.deleted_at IS NULL AND q.status = 'DRAFT' AND q.review_note IS NULL AND ${READY}`;
+
+const SENT_BACK = Prisma.sql`q.deleted_at IS NULL AND q.status = 'DRAFT' AND q.review_note IS NOT NULL`;
+
+/** `isAwaitingReview` as a Prisma filter (review queue, faculty home counts). */
+export function awaitingReviewWhere(facultyId: string) {
+  return {
+    deletedAt: null,
+    status: "DRAFT" as const,
+    reviewNote: null,
+    exam: { module: { facultyYear: { facultyId } } },
+    OR: [{ readyForReviewAt: { not: null } }, { createdById: null }, { createdBy: { role: "ADMIN" as const } }],
+  };
+}
+
+function tabCondition(tab: BankListTab): Prisma.Sql {
   if (tab === "trash") return Prisma.sql`q.deleted_at IS NOT NULL`;
   if (tab === "review") return AWAITING_REVIEW;
+  if (tab === "sentBack") return SENT_BACK;
   return Prisma.sql`q.deleted_at IS NULL`;
+}
+
+/** "Mes questions": every read is limited to one author, whatever the URL's filters say. */
+export interface BankScope {
+  authorId?: string;
 }
 
 /** Accent-insensitive: every word must appear in the statement or in one of the options. */
@@ -92,7 +114,8 @@ function typeCondition(types: string[]): Prisma.Sql {
 function statusCondition(statuses: string[]): Prisma.Sql {
   const parts = statuses.map((s) => {
     if (s === "published") return Prisma.sql`q.status = 'PUBLISHED'`;
-    if (s === "draft") return Prisma.sql`(q.status = 'DRAFT' AND q.review_note IS NULL)`;
+    if (s === "draft") return Prisma.sql`(q.status = 'DRAFT' AND q.review_note IS NULL AND NOT ${READY})`;
+    if (s === "review") return Prisma.sql`(q.status = 'DRAFT' AND q.review_note IS NULL AND ${READY})`;
     return Prisma.sql`(q.status = 'DRAFT' AND q.review_note IS NOT NULL)`;
   });
   return Prisma.sql`(${Prisma.join(parts, " OR ")})`;
@@ -104,10 +127,12 @@ const FLAG_SQL: Record<string, Prisma.Sql> = {
   reported: Prisma.sql`EXISTS (SELECT 1 FROM question_reports r WHERE r.question_id = q.id AND r.status = 'OPEN')`,
 };
 
-/** Search and filters: OR inside a filter, AND between them; flags all must hold. */
-function filterConditions(state: BankState): Prisma.Sql[] {
+/** Search and filters: OR inside a filter, AND between them; flags all must hold. A scoped author replaces the "Auteur" filter. */
+function filterConditions(state: BankState, scope: BankScope = {}): Prisma.Sql[] {
   const f = state.filters;
   const where: Prisma.Sql[] = [];
+  if (scope.authorId) where.push(Prisma.sql`q.created_by_id = ${scope.authorId}`);
+  else if (f.author.length) where.push(Prisma.sql`q.created_by_id IN (${Prisma.join(f.author)})`);
   const text = textCondition(state.q);
   if (text) where.push(text);
   if (f.level.length) where.push(Prisma.sql`fy.id IN (${Prisma.join(f.level)})`);
@@ -117,7 +142,6 @@ function filterConditions(state: BankState): Prisma.Sql[] {
   if (f.kind.length) where.push(Prisma.sql`e.kind::text IN (${Prisma.join(f.kind)})`);
   if (f.type.length) where.push(typeCondition(f.type));
   if (f.status.length) where.push(statusCondition(f.status));
-  if (f.author.length) where.push(Prisma.sql`q.created_by_id IN (${Prisma.join(f.author)})`);
   for (const flag of f.flag) where.push(FLAG_SQL[flag]);
   const { createdFrom, createdTo, updatedFrom, updatedTo } = state.dates;
   if (createdFrom) where.push(Prisma.sql`q.created_at >= ${algiersDayStart(createdFrom)}`);
@@ -133,9 +157,11 @@ const SORT_SQL: Record<BankSort, Prisma.Sql> = {
   oldest: Prisma.sql`q.created_at ASC, q.id`,
 };
 
-function orderFor(tab: BankTab, sort: BankSort): Prisma.Sql {
+function orderFor(tab: BankListTab, sort: BankSort): Prisma.Sql {
   if (tab === "trash") return Prisma.sql`q.deleted_at DESC, q.id`;
   if (tab === "review") return SORT_SQL.oldest;
+  // Sent back the longest ago first: they've waited for their author the longest
+  if (tab === "sentBack") return Prisma.sql`q.reviewed_at ASC NULLS FIRST, q.id`;
   return SORT_SQL[sort];
 }
 
@@ -150,6 +176,9 @@ type RawRow = {
   inCase: boolean;
   status: BankRow["status"];
   reviewNote: string | null;
+  reviewedByName: string | null;
+  reviewedAt: Date | null;
+  ready: boolean;
   courseId: string;
   courseName: string;
   moduleId: string;
@@ -168,8 +197,8 @@ type RawRow = {
   total: bigint;
 };
 
-async function queryPage(facultyId: string, tab: BankTab, state: BankState, skip: number, take: number): Promise<RawRow[]> {
-  const where = [Prisma.sql`fy.faculty_id = ${facultyId}`, tabCondition(tab), ...filterConditions(state)];
+async function queryPage(facultyId: string, tab: BankListTab, state: BankState, scope: BankScope, skip: number, take: number): Promise<RawRow[]> {
+  const where = [Prisma.sql`fy.faculty_id = ${facultyId}`, tabCondition(tab), ...filterConditions(state, scope)];
   // Who deleted it: the latest DELETE audit row (bulk or editor), else the last editor
   const deletedBy =
     tab === "trash"
@@ -180,6 +209,8 @@ async function queryPage(facultyId: string, tab: BankTab, state: BankState, skip
   return prisma.$queryRaw<RawRow[]>`
     SELECT q.id, q.statement, q.question_type::text AS "type", (q.clinical_case_id IS NOT NULL) AS "inCase",
            q.status::text AS "status", q.review_note AS "reviewNote",
+           (SELECT COALESCE(ru.name, ru.email) FROM users ru WHERE ru.id = q.reviewed_by_id) AS "reviewedByName",
+           q.reviewed_at AS "reviewedAt", ${READY} AS "ready",
            c.id AS "courseId", c.name AS "courseName", m.id AS "moduleId", m.name AS "moduleName",
            e.id AS "examId", e.exam_year AS "examYear", e.period::text AS "period",
            COALESCE(u.name, u.email) AS "authorName",
@@ -220,6 +251,9 @@ function toRow(r: RawRow, similar: Set<string>): BankRow {
     inCase: r.inCase,
     status: r.status,
     reviewNote: r.reviewNote,
+    reviewedByName: r.reviewedByName,
+    reviewedAt: r.reviewedAt?.toISOString() ?? null,
+    ready: r.ready,
     courseId: r.courseId,
     courseName: r.courseName,
     moduleId: r.moduleId,
@@ -241,17 +275,17 @@ function toRow(r: RawRow, similar: Set<string>): BankRow {
 /**
  * One page of the faculty's questions for a tab: one SQL with the filters and the total
  * (`COUNT(*) OVER ()`), then the look-alike check for the page's rows only. A page past
- * the end is clamped to the last one.
+ * the end is clamped to the last one. `scope.authorId`: "Mes questions" (one author only).
  */
-export async function listQuestionsAdmin(facultyId: string, tab: BankTab, state: BankState): Promise<BankPage> {
+export async function listQuestionsAdmin(facultyId: string, tab: BankListTab, state: BankState, scope: BankScope = {}): Promise<BankPage> {
   const skip = (state.page - 1) * state.size;
-  let rows = await queryPage(facultyId, tab, state, skip, state.size);
+  let rows = await queryPage(facultyId, tab, state, scope, skip, state.size);
   let total = Number(rows[0]?.total ?? 0);
   if (rows.length === 0 && skip > 0) {
-    const [probe] = await queryPage(facultyId, tab, state, 0, 1);
+    const [probe] = await queryPage(facultyId, tab, state, scope, 0, 1);
     total = Number(probe?.total ?? 0);
     const last = pageWindow(total, state.page, state.size);
-    rows = total > 0 ? await queryPage(facultyId, tab, state, last.skip, state.size) : [];
+    rows = total > 0 ? await queryPage(facultyId, tab, state, scope, last.skip, state.size) : [];
   }
   const window = pageWindow(total, state.page, state.size);
   const similar = tab === "trash" ? new Set<string>() : await similarIds(rows.map((r) => r.id));
@@ -268,8 +302,23 @@ export async function getBankCounts(facultyId: string): Promise<BankCounts> {
     JOIN exams e ON e.id = q.exam_id
     JOIN modules m ON m.id = e.module_id
     JOIN faculty_years fy ON fy.id = m.faculty_year_id
+    LEFT JOIN users u ON u.id = q.created_by_id
     WHERE fy.faculty_id = ${facultyId}`;
   return row ?? { all: 0, review: 0, trash: 0 };
+}
+
+/** Tab counts of "Mes questions": one author's live, sent-back and deleted questions in the faculty. */
+export async function getEditorBankCounts(facultyId: string, authorId: string): Promise<EditorBankCounts> {
+  const [row] = await prisma.$queryRaw<EditorBankCounts[]>`
+    SELECT COUNT(*) FILTER (WHERE q.deleted_at IS NULL)::int AS "all",
+           COUNT(*) FILTER (WHERE ${SENT_BACK})::int AS "sentBack",
+           COUNT(*) FILTER (WHERE q.deleted_at IS NOT NULL)::int AS "trash"
+    FROM questions q
+    JOIN exams e ON e.id = q.exam_id
+    JOIN modules m ON m.id = e.module_id
+    JOIN faculty_years fy ON fy.id = m.faculty_year_id
+    WHERE fy.faculty_id = ${facultyId} AND q.created_by_id = ${authorId}`;
+  return row ?? { all: 0, sentBack: 0, trash: 0 };
 }
 
 /** Levels, modules, courses, exams and authors of the faculty, for the filters and the course dialog. */
@@ -343,7 +392,7 @@ export async function examOrders(examIds: string[]) {
  * correction, the total waiting and what this admin reviewed today (Algiers day).
  */
 export async function getReviewQueue(facultyId: string, actorId: string, now: Date = new Date()): Promise<ReviewQueue> {
-  const where = { deletedAt: null, status: "DRAFT" as const, reviewNote: null, exam: { module: { facultyYear: { facultyId } } } };
+  const where = awaitingReviewWhere(facultyId);
   const [total, reviewedToday, questions] = await Promise.all([
     prisma.question.count({ where }),
     prisma.question.count({
@@ -420,6 +469,8 @@ interface TargetRow {
   createdById: string | null;
   clinicalCaseId: string | null;
   position: number;
+  reviewNote: string | null;
+  readyForReviewAt: Date | null;
 }
 
 /**
@@ -429,7 +480,8 @@ interface TargetRow {
 async function loadTargets(tx: Tx, facultyId: string, ids: readonly string[], deleted = false): Promise<TargetRow[]> {
   const rows = await tx.$queryRaw<TargetRow[]>`
     SELECT q.id, q.exam_id AS "examId", e.module_id AS "moduleId", q.status::text AS "status", q.course_id AS "courseId",
-           q.created_by_id AS "createdById", q.clinical_case_id AS "clinicalCaseId", q.position
+           q.created_by_id AS "createdById", q.clinical_case_id AS "clinicalCaseId", q.position,
+           q.review_note AS "reviewNote", q.ready_for_review_at AS "readyForReviewAt"
     FROM questions q
     JOIN exams e ON e.id = q.exam_id
     JOIN modules m ON m.id = e.module_id
@@ -574,6 +626,24 @@ export async function bulkDelete(actor: Actor, facultyId: string, ids: readonly 
   }, TX);
 }
 
+/**
+ * "Envoyer en relecture" (S3): the author's working drafts enter the admin review queue.
+ * Published, sent-back (they are fixed by saving them) and already ready drafts are skipped.
+ */
+export async function bulkSendToReview(actor: Actor, facultyId: string, ids: readonly string[], now: Date = new Date()): Promise<BulkResult> {
+  return prisma.$transaction(async (tx) => {
+    const rows = await loadTargets(tx, facultyId, ids);
+    assertCanEdit(actor, rows);
+    const sending = rows.filter((r) => r.status === "DRAFT" && r.reviewNote === null && r.readyForReviewAt === null);
+    if (sending.length > 0) {
+      // updatedAt untouched: the question itself didn't change (an open editor stays valid)
+      await tx.question.updateMany({ where: { id: { in: sending.map((r) => r.id) } }, data: { readyForReviewAt: now } });
+      await writeAudits(tx, sending.map((r) => readyAudit(actor.id, facultyId, r.id)));
+    }
+    return { changed: sending.length, skipped: rows.length - sending.length, touchedPublished: false };
+  }, TX);
+}
+
 // ------------------------------------------------------------
 // Write: trash
 // ------------------------------------------------------------
@@ -659,7 +729,8 @@ export async function sendBack(actor: Actor, facultyId: string, id: string, note
     await loadWaiting(tx, facultyId, id, expectedUpdatedAt);
     await tx.question.update({
       where: { id },
-      data: { reviewNote: note, reviewedById: actor.id, reviewedAt: now, updatedAt: now },
+      // Out of the queue until its author fixes it (saving sends it back: readyAfterSave)
+      data: { reviewNote: note, reviewedById: actor.id, reviewedAt: now, updatedAt: now, readyForReviewAt: null },
       select: { id: true },
     });
     await writeAudit(tx, {

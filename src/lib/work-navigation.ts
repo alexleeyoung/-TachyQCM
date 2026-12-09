@@ -20,7 +20,7 @@ import { ADMIN_ROOT, adminFacultyPath, EDITOR_ROOT, editorFacultyPath } from "@/
 import { can, type Permission } from "@/lib/permissions";
 import type { WorkView } from "@/lib/view";
 
-export type WorkBadge = "receipts" | "reports";
+export type WorkBadge = "receipts" | "reports" | "sentBack";
 
 export interface WorkNavItem {
   label: string;
@@ -98,7 +98,7 @@ function editorNav(slug: string | null): WorkNavSection[] {
         { label: "Accueil", href: path("/"), icon: House, permission: "editor.access", ready: true, exact: true },
         // A question always starts from an exam ("+ Question" on the exam page)
         { label: "Examens", href: path("/exams"), icon: FileStack, permission: "question.create", ready: true, alsoActiveOn: [path("/cases")] },
-        { label: "Mes questions", href: path("/questions"), icon: FilePenLine, permission: "question.editOwn", ready: false },
+        { label: "Mes questions", href: path("/questions"), icon: FilePenLine, permission: "question.editOwn", ready: true, badge: "sentBack" },
         { label: "Signalements", href: path("/reports"), icon: Flag, permission: "reports.handleOwn", ready: false, badge: "reports" },
       ],
     },

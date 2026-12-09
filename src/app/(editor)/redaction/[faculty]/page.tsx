@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CircleCheck, FilePenLine, FilePlus2, Flag, NotebookPen, Plus } from "lucide-react";
+import { CircleCheck, FilePenLine, FilePlus2, Flag, MessageSquareWarning, NotebookPen, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -36,15 +36,24 @@ async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) 
       <WorkHomeHeader eyebrow={`Gestion des questions · ${faculty.name}`} firstName={user.firstName} subtitle="Tes questions de cette faculté en un coup d'œil." />
 
       <WorkSection title="Mes questions">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <CountCard
+            icon={MessageSquareWarning}
+            // Red only when something waits for them
+            tone={data.sentBack > 0 ? "bg-wrong/10 text-wrong" : "bg-muted text-muted-foreground"}
+            count={data.sentBack}
+            label={data.sentBack === 1 ? "question renvoyée" : "questions renvoyées"}
+            emptyText="Aucune question renvoyée"
+            className={data.sentBack > 0 ? "border-wrong/40" : undefined}
+            action={data.sentBack > 0 ? { href: editorFacultyPath(faculty.slug, "/questions?tab=sentBack"), label: "Corriger" } : undefined}
+          />
           <CountCard
             icon={FilePenLine}
             tone="bg-qroc/10 text-qroc"
             count={data.drafts}
             label={data.drafts === 1 ? "brouillon" : "brouillons"}
             emptyText="Aucun brouillon"
-            // Until "Mes questions" (part 2): the exams holding their questions
-            action={{ href: editorFacultyPath(faculty.slug, "/exams?mine=1"), label: "Mes examens" }}
+            action={{ href: editorFacultyPath(faculty.slug, "/questions?status=draft%2Creview%2CsentBack"), label: "Mes questions" }}
           />
           <CountCard
             icon={CircleCheck}
