@@ -19,7 +19,8 @@ import { readImportFile } from "@/server/admin/import-file";
 import { appendPlace, compactExam, lockExam } from "@/server/admin/ordering";
 import { SIMILAR_MIN_LENGTH, SIMILAR_THRESHOLD, type Actor } from "@/server/admin/questions";
 import { NOT_IN_FACULTY } from "@/server/admin/scope";
-import type { CommitImportResult, ImportHistoryRow, ImportPreview, PreviewFileResult, UndoImportResult } from "@/types/admin-import";
+import { listFacultyExams } from "@/server/admin/exams";
+import type { CommitImportResult, ImportExamOption, ImportHistoryRow, ImportPreview, PreviewFileResult, UndoImportResult } from "@/types/admin-import";
 
 // Bulk import (admin part 8). The file is read and every row checked on the server (pure
 // rules of `src/lib/admin/import/`); the client only shows the result, edits cells and
@@ -31,7 +32,9 @@ type Db = Tx | typeof prisma;
 /** A whole exam in one transaction: generous on a slow network. */
 const TX = { timeout: 45_000, maxWait: 15_000 };
 
-export const NOT_ALLOWED = "Seuls les administrateurs importent des questions.";
+export const NOT_ALLOWED = "Tu ne peux pas importer de questions.";
+export const DRAFTS_ONLY = "Tes questions importées restent en brouillon : un admin les publie.";
+export const NOT_YOUR_IMPORT = "Tu ne peux annuler que tes propres imports.";
 
 /** Ids written by hand so one statement per table creates the whole import (cuid-like). */
 function newId(): string {
@@ -56,6 +59,21 @@ async function findExam(db: Db, facultyId: string, examId: string): Promise<Impo
 
 async function moduleCourses(db: Db, moduleId: string) {
   return db.course.findMany({ where: { moduleId }, select: { id: true, name: true } });
+}
+
+/** Step ①: this faculty's exams by level, module, newest first. */
+export async function listImportExams(facultyId: string): Promise<ImportExamOption[]> {
+  const rows = await listFacultyExams(facultyId);
+  return [...rows]
+    .sort((a, b) => a.studyYearOrder - b.studyYearOrder || a.moduleName.localeCompare(b.moduleName, "fr") || b.examYear - a.examYear)
+    .map((e) => ({
+      id: e.id,
+      label: examLabel(e),
+      studyYearName: e.studyYearName,
+      moduleId: e.moduleId,
+      moduleName: e.moduleName,
+      questionsCount: e.published + e.drafts,
+    }));
 }
 
 // ------------------------------------------------------------
@@ -137,6 +155,8 @@ export interface CommitInput {
   /** Rows the admin excluded (history only). */
   skipped: number;
   publish: boolean;
+  /** Sub admins: drafts straight into the review queue. Admin drafts are always in it. */
+  sendToReview?: boolean;
 }
 
 function questionSnapshot(q: ImportQuestion, status: string) {
@@ -156,11 +176,16 @@ function questionSnapshot(q: ImportQuestion, status: string) {
 /**
  * Cases, questions and options appended after the exam's last block, in one transaction:
  * nothing is saved when anything fails. Refused while a row has an error.
+ * Sub admins (workspace part 4) import drafts only, owned by them (questions and cases).
  */
 export async function commitImport(actor: Actor, facultyId: string, input: CommitInput, now: Date = new Date()): Promise<CommitImportResult> {
-  if (!can(actor.role, "question.import")) throw new AdminError(NOT_ALLOWED);
-  const publish = input.publish && can(actor.role, "question.publish");
+  if (!can(actor.role, "question.importOwn")) throw new AdminError(NOT_ALLOWED);
+  if (input.publish && !(can(actor.role, "question.import") && can(actor.role, "question.publish"))) throw new AdminError(DRAFTS_ONLY);
+  const publish = input.publish;
   const status = publish ? "PUBLISHED" : "DRAFT";
+  // Admin drafts count as ready anyway (`isReadyForReview`); a sub admin chooses
+  const sentToReview = !publish && !can(actor.role, "question.publish") && input.sendToReview === true;
+  const readyForReviewAt = sentToReview ? now : null;
 
   return prisma.$transaction(async (tx) => {
     const exam = await findExam(tx, facultyId, input.examId);
@@ -192,6 +217,7 @@ export async function commitImport(actor: Actor, facultyId: string, input: Commi
         status,
         createdById: actor.id,
         updatedById: actor.id,
+        readyForReviewAt,
         createdAt: now,
         updatedAt: now,
       });
@@ -202,7 +228,7 @@ export async function commitImport(actor: Actor, facultyId: string, input: Commi
         action: "CREATE",
         entityType: "question",
         entityId: id,
-        after: { examId: exam.id, clinicalCaseId: caseId, position, ...questionSnapshot(q, status) },
+        after: { examId: exam.id, clinicalCaseId: caseId, position, ...questionSnapshot(q, status), ...(sentToReview ? { readyForReview: true } : {}) },
       });
       if (publish) {
         audits.push({ actorId: actor.id, facultyId, action: "PUBLISH", entityType: "question", entityId: id, before: { status: "DRAFT" }, after: { status: "PUBLISHED" } });
@@ -251,10 +277,20 @@ export async function commitImport(actor: Actor, facultyId: string, input: Commi
       action: "CREATE",
       entityType: "import",
       entityId: importId,
-      after: { examId: exam.id, fileName: input.fileName, questions: questionIds.length, cases: caseIds.length, skipped: input.skipped, published: publish, questionIds, caseIds },
+      after: {
+        examId: exam.id,
+        fileName: input.fileName,
+        questions: questionIds.length,
+        cases: caseIds.length,
+        skipped: input.skipped,
+        published: publish,
+        ...(sentToReview ? { readyForReview: true } : {}),
+        questionIds,
+        caseIds,
+      },
     });
     await writeAudits(tx, audits);
-    return { importId, examId: exam.id, questions: questionIds.length, cases: caseIds.length, published: publish };
+    return { importId, examId: exam.id, questions: questionIds.length, cases: caseIds.length, published: publish, sentToReview };
   }, TX);
 }
 
@@ -265,15 +301,17 @@ export async function commitImport(actor: Actor, facultyId: string, input: Commi
 /**
  * Soft-deletes everything the import created (questions, then its cases left without live
  * questions). Refused after 24 h, when already undone, or when a student answered one.
+ * Sub admins undo their own imports only.
  */
 export async function undoImport(actor: Actor, facultyId: string, importId: string, now: Date = new Date()): Promise<UndoImportResult> {
-  if (!can(actor.role, "question.import")) throw new AdminError(NOT_ALLOWED);
+  if (!can(actor.role, "question.importOwn")) throw new AdminError(NOT_ALLOWED);
   return prisma.$transaction(async (tx) => {
     const imp = await tx.questionImport.findFirst({
       where: { id: importId, exam: { module: { facultyYear: { facultyId } } } },
-      select: { examId: true, createdAt: true, undoneAt: true, questionIds: true, caseIds: true },
+      select: { examId: true, createdAt: true, undoneAt: true, questionIds: true, caseIds: true, createdById: true },
     });
     if (!imp) throw new AdminError(NOT_IN_FACULTY);
+    if (!can(actor.role, "question.import") && imp.createdById !== actor.id) throw new AdminError(NOT_YOUR_IMPORT);
     if (imp.undoneAt) throw new AdminError("Cet import a déjà été annulé.");
     if (!canUndoImport(imp, now)) throw new AdminError("Plus de 24 h depuis l'import : supprime ses questions depuis la banque.");
 
@@ -313,10 +351,10 @@ export async function undoImport(actor: Actor, facultyId: string, importId: stri
 
 export const HISTORY_LIMIT = 50;
 
-/** This faculty's latest imports, newest first. */
-export async function listImports(facultyId: string, now: Date = new Date()): Promise<ImportHistoryRow[]> {
+/** This faculty's latest imports, newest first; a sub admin's history passes `authorId`. */
+export async function listImports(facultyId: string, now: Date = new Date(), scope: { authorId?: string } = {}): Promise<ImportHistoryRow[]> {
   const rows = await prisma.questionImport.findMany({
-    where: { exam: { module: { facultyYear: { facultyId } } } },
+    where: { exam: { module: { facultyYear: { facultyId } } }, ...(scope.authorId ? { createdById: scope.authorId } : {}) },
     orderBy: { createdAt: "desc" },
     take: HISTORY_LIMIT,
     select: {

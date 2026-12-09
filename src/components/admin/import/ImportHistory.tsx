@@ -8,7 +8,7 @@ import { UndoImportDialog, type UndoTarget } from "@/components/admin/import/Und
 import { DataTable } from "@/components/admin/kit/DataTable";
 import { RelativeTime } from "@/components/admin/kit/RelativeTime";
 import { StatusBadge } from "@/components/admin/kit/StatusBadge";
-import { useAdminFacultyPath } from "@/components/faculty/FacultyProvider";
+import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import { Button } from "@/components/ui/button";
 import { plural } from "@/lib/format";
 import type { ImportHistoryRow } from "@/types/admin-import";
@@ -23,9 +23,9 @@ function Status({ row }: { row: ImportHistoryRow }) {
   return <StatusBadge status={row.published ? "published" : "draft"} />;
 }
 
-/** This faculty's imports, newest first, with "Annuler" during 24 h. */
-export function ImportHistory({ rows, now }: { rows: ImportHistoryRow[]; now: number }) {
-  const adminPath = useAdminFacultyPath();
+/** This faculty's imports (a sub admin's own with `mine`), newest first, with "Annuler" during 24 h. */
+export function ImportHistory({ rows, now, mine = false }: { rows: ImportHistoryRow[]; now: number; mine?: boolean }) {
+  const { path } = useWorkPaths();
   const [undoing, setUndoing] = useState<UndoTarget | null>(null);
   const undoButton = (row: ImportHistoryRow) =>
     row.canUndo ? (
@@ -40,7 +40,7 @@ export function ImportHistory({ rows, now }: { rows: ImportHistoryRow[]; now: nu
         Historique
       </h2>
       <DataTable
-        label="Imports de la faculté"
+        label={mine ? "Mes imports" : "Imports de la faculté"}
         rows={rows}
         getRowId={(r) => r.id}
         columns={[
@@ -49,14 +49,14 @@ export function ImportHistory({ rows, now }: { rows: ImportHistoryRow[]; now: nu
             key: "exam",
             header: "Examen",
             cell: (r) => (
-              <Link href={adminPath(`/exams/${r.examId}`)} className="font-medium hover:underline">
+              <Link href={path(`/exams/${r.examId}`)} className="font-medium hover:underline">
                 {r.examLabel}
               </Link>
             ),
           },
           { key: "file", header: "Fichier", cell: (r) => <span className="line-clamp-1 break-all text-muted-foreground">{r.fileName}</span> },
           { key: "rows", header: "Lignes", cell: (r) => rowsLabel(r) },
-          { key: "author", header: "Auteur", cell: (r) => r.authorName ?? "—" },
+          ...(mine ? [] : [{ key: "author", header: "Auteur", cell: (r: ImportHistoryRow) => r.authorName ?? "—" }]),
           { key: "status", header: "Statut", cell: (r) => <Status row={r} /> },
         ]}
         mobileCard={(r) => ({
@@ -64,7 +64,10 @@ export function ImportHistory({ rows, now }: { rows: ImportHistoryRow[]; now: nu
           meta: [`${rowsLabel(r)} · ${r.fileName}`, r.undoneAt ? "Annulé" : r.published ? "Publiées" : "En brouillon"],
         })}
         rowActions={undoButton}
-        empty={{ title: "Aucun import", description: "Les fichiers importés dans cette faculté apparaîtront ici." }}
+        empty={{
+          title: "Aucun import",
+          description: mine ? "Les fichiers que tu importes dans cette faculté apparaîtront ici." : "Les fichiers importés dans cette faculté apparaîtront ici.",
+        }}
       />
       <UndoImportDialog target={undoing} onClose={() => setUndoing(null)} />
     </section>

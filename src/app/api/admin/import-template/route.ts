@@ -5,9 +5,9 @@ import { exportFormatSchema } from "@/lib/validations/admin/import";
 import { requirePermission } from "@/server/auth";
 import { fileResponse, tableToCsv, tableToXlsx } from "@/server/admin/import-file";
 
-/** The import template, the same for every faculty (`?format=xlsx|csv`). Admins only. */
+/** The import template, the same for every faculty (`?format=xlsx|csv`). Admins and sub admins. */
 export async function GET(request: NextRequest) {
-  await requirePermission("question.import");
+  await requirePermission("question.importOwn");
   const format = exportFormatSchema.parse(request.nextUrl.searchParams.get("format") ?? "xlsx");
   const table = examToTable(TEMPLATE_EXAMPLE);
   const name = "modele-import-tachyqcm";

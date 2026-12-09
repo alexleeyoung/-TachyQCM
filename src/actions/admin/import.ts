@@ -7,20 +7,25 @@ import { contentChanged } from "@/actions/admin/revalidate";
 import { AdminError, type ActionResult } from "@/lib/admin/action-result";
 import { MAX_IMPORT_BYTES } from "@/lib/admin/import/parse";
 import { IMPORT_FILE_NAME_MAX, checkImportSchema, commitImportSchema, undoImportSchema } from "@/lib/validations/admin/import";
+import { can } from "@/lib/permissions";
 import { getStaffFacultyIds, requirePermission } from "@/server/auth";
+import { rateLimit } from "@/server/rate-limit";
 import { checkImportRows, commitImport, previewImport, undoImport } from "@/server/admin/import";
 import { findAdminFaculty } from "@/server/admin/resolve-faculty";
 import { assertStaffFaculty } from "@/server/staff-faculties";
 import type { ImportFilePreview } from "@/types/admin-import";
 
-// Bulk import (admin part 8), inside the faculty of the URL. Admins only (`question.import`).
+// Bulk import (admin part 8), inside the faculty of the URL. Admins and, as drafts only,
+// sub admins in their assigned faculties (`question.importOwn`, workspace part 4).
+
+const IMPORT_LIMIT_REACHED = "10 imports par jour au plus : réessaie demain.";
 
 /**
  * Step ② → ③: the file, so FormData (`faculty`, `examId`, `file`). Nothing is saved; the
  * preview comes back with every row checked.
  */
 export async function previewImportAction(formData: FormData): Promise<ActionResult<ImportFilePreview>> {
-  const user = await requirePermission("question.import");
+  const user = await requirePermission("question.importOwn");
   const slug = formData.get("faculty");
   const examId = formData.get("examId");
   const file = formData.get("file");
@@ -41,18 +46,20 @@ export async function previewImportAction(formData: FormData): Promise<ActionRes
 }
 
 /** Rows checked again after a fix, an exclusion or a new course. */
-export const checkImportRowsAction = facultyAction("question.import", checkImportSchema, async (input, _user, faculty) => {
+export const checkImportRowsAction = facultyAction("question.importOwn", checkImportSchema, async (input, _user, faculty) => {
   return checkImportRows(faculty.id, input.examId, input.rows);
 });
 
-export const commitImportAction = facultyAction("question.import", commitImportSchema, async (input, user, faculty) => {
+export const commitImportAction = facultyAction("question.importOwn", commitImportSchema, async (input, user, faculty) => {
+  // Sub admins: 10 saved imports a day (admins aren't limited)
+  if (!can(user.role, "question.import") && !(await rateLimit("import", user.id))) throw new AdminError(IMPORT_LIMIT_REACHED);
   const result = await commitImport(user, faculty.id, input);
   if (result.published) contentChanged(faculty.id);
   else refresh();
   return result;
 });
 
-export const undoImportAction = facultyAction("question.import", undoImportSchema, async (input, user, faculty) => {
+export const undoImportAction = facultyAction("question.importOwn", undoImportSchema, async (input, user, faculty) => {
   const result = await undoImport(user, faculty.id, input.id);
   if (result.wasPublished) contentChanged(faculty.id);
   else refresh();

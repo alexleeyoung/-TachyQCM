@@ -1,18 +1,36 @@
-# Current Feature
+# Current Feature: Sub admin workspace Part 4 – Bulk import for sub admins
 
-<!-- Feature name and a short description -->
+Opens the admin Part 8 import wizard (CSV / Excel) to sub admins at `/redaction/[faculty]/import`, with sub admin rules: drafts only, existing exams only, own history and undo.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **I1 – Import wizard for sub admins** (recommended if the team prepares exams in spreadsheets):
+  - Page `/redaction/[faculty]/import` (sidebar "Import" ready) mounting the admin wizard (`src/components/admin/import/*`) with `allowPublish` / `allowNewExam` / `allowNewCourse` set from the role, and workspace links.
+  - Existing exams of the faculty only (no "Nouvel examen").
+  - Unknown course: row error "Cours inconnu dans ce module" + "Demande-le à un admin" (no "Créer le cours").
+  - Always drafts: the "Publier directement" option hidden, and `publish = true` refused by the service for a sub admin.
+  - Appended after the exam's last block; others' questions untouched.
+  - Created questions and cases owned by the sub admin (`createdById`, `clinical_cases.created_by_id`), so parts 1–3 rules apply.
+  - Undo within 24 h and no student answer, **own imports only** (`undoImport` checks the import's author).
+  - History lists only their own imports (`listImports({ authorId })`).
+  - Same limits (500 rows, 2 MB) plus 10 imports per sub admin per day (new rate-limit bucket `import`).
+- **I2 – Exam export for sub admins** (recommended with I1): `.xlsx` / `.csv` export of an exam, read-only, usable as a template with the real courses.
+- New permission `question.importOwn` (`ADMIN`, `SUB_ADMIN`); `question.import` stays admin only and keeps publish and exam creation.
+- `commitImport` takes the actor; a sub admin's import forces drafts.
+- `script/check-redaction-4.ts`: sub admin imports the fixture into an Oran exam (all drafts, owned questions and cases), publish flag refused, undo of an admin's import refused, own undo works, Alger exam refused, history limited to their imports.
+- Acceptance: a sub admin imports a whole exam as drafts and an admin publishes it from the review queue; nothing imported is visible to students before publication; lint, tests and build pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- Spec: @context/features/redaction-4-spec.md; rules: @context/features/redaction-roadmap.md. Needs redaction parts 1–2 and admin part 8 (all done).
+- Owner ran `start` without choosing: I1 + I2 built (recommended), I3 Word import not built.
+- Decision (review queue): the sub admin picks at the last step, "Garder en brouillon" or "Importer … et envoyer en relecture" (sets `readyForReviewAt`, part 2); kept drafts are sent later from "Mes questions".
+- Decision (export): the existing `/api/admin/exam-export` and `/api/admin/import-template` routes now accept `question.importOwn` (the export already checks the faculty with `assertStaffFaculty`); no new route.
+- No migration expected: `QuestionImport.createdById` already exists (part 8), so own history and own undo filter on it.
 
 ## History
 

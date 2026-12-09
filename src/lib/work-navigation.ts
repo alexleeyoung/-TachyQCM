@@ -99,6 +99,7 @@ function editorNav(slug: string | null): WorkNavSection[] {
         // A question always starts from an exam ("+ Question" on the exam page)
         { label: "Examens", href: path("/exams"), icon: FileStack, permission: "question.create", ready: true, alsoActiveOn: [path("/cases")] },
         { label: "Mes questions", href: path("/questions"), icon: FilePenLine, permission: "question.editOwn", ready: true, badge: "sentBack" },
+        { label: "Import", href: path("/import"), icon: Upload, permission: "question.importOwn", ready: true },
         { label: "Signalements", href: path("/reports"), icon: Flag, permission: "reports.handleOwn", ready: true, badge: "reports" },
       ],
     },

@@ -6,15 +6,13 @@ import { ImportWizard } from "@/components/admin/import/ImportWizard";
 import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { Skeleton } from "@/components/ui/skeleton";
-import { examLabel } from "@/lib/sessions/exams";
 import { adminFacultyPath } from "@/lib/faculty/paths";
 import { can } from "@/lib/permissions";
 import { first, type Params } from "@/lib/sessions/url";
-import { getExamFormOptions, listFacultyExams } from "@/server/admin/exams";
-import { listImports } from "@/server/admin/import";
+import { getExamFormOptions } from "@/server/admin/exams";
+import { listImportExams, listImports } from "@/server/admin/import";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { requirePermission } from "@/server/auth";
-import type { ImportExamOption } from "@/types/admin-import";
 
 export const metadata: Metadata = { title: "Import" };
 
@@ -57,20 +55,17 @@ async function ImportFrame({ params, searchParams }: { params: FacultyParams; se
 }
 
 async function WizardSection({ facultyId, searchParams, canPublish }: { facultyId: string; searchParams: Promise<Params>; canPublish: boolean }) {
-  const [query, rows, formOptions] = await Promise.all([searchParams, listFacultyExams(facultyId), getExamFormOptions(facultyId)]);
-  // By level, module, newest exam first
-  const exams: ImportExamOption[] = [...rows]
-    .sort((a, b) => a.studyYearOrder - b.studyYearOrder || a.moduleName.localeCompare(b.moduleName, "fr") || b.examYear - a.examYear)
-    .map((e) => ({
-      id: e.id,
-      label: examLabel(e),
-      studyYearName: e.studyYearName,
-      moduleId: e.moduleId,
-      moduleName: e.moduleName,
-      questionsCount: e.published + e.drafts,
-    }));
+  const [query, exams, formOptions] = await Promise.all([searchParams, listImportExams(facultyId), getExamFormOptions(facultyId)]);
   const examId = first(query.exam) ?? null;
-  return <ImportWizard exams={exams} formOptions={formOptions} initialExamId={exams.some((e) => e.id === examId) ? examId : null} canPublish={canPublish} />;
+  return (
+    <ImportWizard
+      exams={exams}
+      formOptions={formOptions}
+      initialExamId={exams.some((e) => e.id === examId) ? examId : null}
+      canPublish={canPublish}
+      canCreateCourse
+    />
+  );
 }
 
 /** Outside the component: the request time is read once, not during render. */

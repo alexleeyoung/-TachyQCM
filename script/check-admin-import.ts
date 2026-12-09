@@ -104,7 +104,8 @@ async function checkPreview(admin: Actor, f: Fixture) {
 
 async function checkCommit(admin: Actor, sub: Actor | null, f: Fixture) {
   console.log("Commit as drafts");
-  if (sub) expect("sub admin can't import", await refused(imports.commitImport(sub, facultyId, { examId: f.examId, fileName: "x.xlsx", rows: ROWS, skipped: 0, publish: false }), "administrateurs"));
+  // Sub admins import drafts only (workspace part 4, checked in redaction-4:check)
+  if (sub) expect("sub admin can't import and publish", await refused(imports.commitImport(sub, facultyId, { examId: f.examId, fileName: "x.xlsx", rows: ROWS, skipped: 0, publish: true }), "brouillon"));
   const result = await imports.commitImport(admin, facultyId, { examId: f.examId, fileName: "modele.xlsx", rows: ROWS, skipped: 2, publish: false });
   expect("5 questions, 1 case", result.questions === 5 && result.cases === 1 && !result.published);
 
