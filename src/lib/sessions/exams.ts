@@ -183,7 +183,7 @@ export function isNewExam(exam: Pick<CatalogExam, "publishedAt">, now: Date): bo
 }
 
 // ------------------------------------------------------------
-// Quick picks: one tap fills the tray (still editable)
+// "Mêmes périodes" (Période row): one tap fills the tray (still editable)
 // ------------------------------------------------------------
 
 /** Newest first, then P1 … Synthèse, then kind. */
@@ -192,32 +192,6 @@ function compareNewest(a: CatalogExam, b: CatalogExam): number {
 }
 
 const inModules = (moduleIds: string[]) => (e: CatalogExam) => moduleIds.length === 0 || moduleIds.includes(e.moduleId);
-
-/** 📅 Every exam of the newest exam year of these modules (none = all), up to `max`. */
-export function pickLatestYear(exams: CatalogExam[], moduleIds: string[], max: number): string[] {
-  const pool = exams.filter(inModules(moduleIds));
-  if (pool.length === 0) return [];
-  const newest = Math.max(...pool.map((e) => e.examYear));
-  return pool
-    .filter((e) => e.examYear === newest)
-    .sort(compareNewest)
-    .slice(0, max)
-    .map((e) => e.id);
-}
-
-/** 🆕 Up to `count` exams never done, newest first. */
-export function pickNeverDone(
-  exams: CatalogExam[],
-  statusOf: (examId: string) => ExamStatus | undefined,
-  moduleIds: string[],
-  count = 3,
-): string[] {
-  return exams
-    .filter((e) => inModules(moduleIds)(e) && statusOf(e.id) === "todo")
-    .sort(compareNewest)
-    .slice(0, count)
-    .map((e) => e.id);
-}
 
 /** 🔁 Every exam of one period across years ("Toutes les P2"), newest first, up to `max`. */
 export function pickSamePeriod(exams: CatalogExam[], period: ExamPeriod, moduleIds: string[], max: number): string[] {

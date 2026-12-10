@@ -25,7 +25,7 @@ interface ExamFilterSheetProps extends ExamFilterRowsProps {
 
 /** Below md: "Filtres (n)" opens the same filter rows in a bottom sheet. Module chips stay on the page. */
 export function ExamFilterSheet({ shown, className, ...rows }: ExamFilterSheetProps) {
-  const active = activeFilterCount(rows.filters, ["status", "fresh", "years", "periods", "sourceKinds", "content"]);
+  const active = activeFilterCount(rows.filters, ["status", "fresh", "years", "periods", "sourceKinds"]);
   return (
     <Sheet>
       <SheetTrigger asChild>

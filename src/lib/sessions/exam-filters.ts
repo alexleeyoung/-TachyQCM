@@ -24,13 +24,6 @@ import { MAX_SESSION_EXAMS } from "@/lib/validations/session";
 // Filters
 // ------------------------------------------------------------
 
-export type ExamContent = "CASES" | "QROC";
-export const EXAM_CONTENTS: ExamContent[] = ["CASES", "QROC"];
-export const CONTENT_LABELS: Record<ExamContent, string> = {
-  CASES: "Avec cas cliniques",
-  QROC: "Avec QROC",
-};
-
 /** "Nouveaux examens" chip (a list so it works like every other filter). */
 export type ExamFresh = "NEW";
 export const FRESH_LABEL = "Nouveaux examens";
@@ -40,7 +33,6 @@ export interface ExamFilters {
   years: number[];
   periods: ExamPeriod[];
   sourceKinds: SourceKind[];
-  content: ExamContent[];
   /** The student's progress: Jamais fait / En cours / Fait. */
   status: ExamStatus[];
   fresh: ExamFresh[];
@@ -53,14 +45,13 @@ export interface ExamFilters {
 export type FilterExam = CatalogExam & { isNew?: boolean; mine?: ExamMine | null };
 
 export type ExamFilterKey = keyof ExamFilters;
-export const EXAM_FILTER_KEYS: ExamFilterKey[] = ["moduleIds", "years", "periods", "sourceKinds", "content", "status", "fresh"];
+export const EXAM_FILTER_KEYS: ExamFilterKey[] = ["moduleIds", "years", "periods", "sourceKinds", "status", "fresh"];
 
 export const EMPTY_EXAM_FILTERS: ExamFilters = {
   moduleIds: [],
   years: [],
   periods: [],
   sourceKinds: [],
-  content: [],
   status: [],
   fresh: [],
 };
@@ -71,7 +62,6 @@ export type ExamFilterToggle =
   | { key: "years"; value: number }
   | { key: "periods"; value: ExamPeriod }
   | { key: "sourceKinds"; value: SourceKind }
-  | { key: "content"; value: ExamContent }
   | { key: "status"; value: ExamStatus }
   | { key: "fresh"; value: ExamFresh };
 
@@ -89,8 +79,6 @@ export function toggleExamFilter(f: ExamFilters, t: ExamFilterToggle): ExamFilte
       return { ...f, periods: toggleIn(f.periods, t.value) };
     case "sourceKinds":
       return { ...f, sourceKinds: toggleIn(f.sourceKinds, t.value) };
-    case "content":
-      return { ...f, content: toggleIn(f.content, t.value) };
     case "status":
       return { ...f, status: toggleIn(f.status, t.value) };
     case "fresh":
@@ -98,13 +86,36 @@ export function toggleExamFilter(f: ExamFilters, t: ExamFilterToggle): ExamFilte
   }
 }
 
+export interface YearDecade {
+  /** First year of the decade (2020). */
+  decade: number;
+  label: string;
+  years: number[];
+}
+
+/** Years grouped by decade, newest decade and newest year first (year picker). */
+export function groupYearsByDecade(years: number[]): YearDecade[] {
+  const groups = new Map<number, number[]>();
+  for (const year of [...new Set(years)].sort((a, b) => b - a)) {
+    const decade = Math.floor(year / 10) * 10;
+    const list = groups.get(decade);
+    if (list) list.push(year);
+    else groups.set(decade, [year]);
+  }
+  return [...groups].map(([decade, list]) => ({ decade, label: `Années ${decade}`, years: list }));
+}
+
+/** Label of the year picker's button: "Toutes les années", "2024, 2019", "2024, 2019 +2" (newest first). */
+export function yearsSummary(chosen: number[], shown = 2): string {
+  if (chosen.length === 0) return "Toutes les années";
+  const sorted = [...chosen].sort((a, b) => b - a);
+  const head = sorted.slice(0, shown).join(", ");
+  return sorted.length > shown ? `${head} +${sorted.length - shown}` : head;
+}
+
 /** Number of chosen values, for the given filters (all by default). */
 export function activeFilterCount(f: ExamFilters, keys: ExamFilterKey[] = EXAM_FILTER_KEYS): number {
   return keys.reduce((n, key) => n + f[key].length, 0);
-}
-
-export function hasContent(exam: CatalogExam, content: ExamContent): boolean {
-  return content === "CASES" ? exam.caseCount > 0 : exam.typeCounts.QROC > 0;
 }
 
 function passes(exam: FilterExam, f: ExamFilters, key: ExamFilterKey): boolean {
@@ -117,8 +128,6 @@ function passes(exam: FilterExam, f: ExamFilters, key: ExamFilterKey): boolean {
       return f.periods.length === 0 || f.periods.includes(exam.period);
     case "sourceKinds":
       return f.sourceKinds.length === 0 || f.sourceKinds.includes(exam.kind);
-    case "content":
-      return f.content.length === 0 || f.content.some((c) => hasContent(exam, c));
     case "status":
       return f.status.length === 0 || (!!exam.mine && f.status.includes(exam.mine.status));
     case "fresh":
@@ -231,7 +240,6 @@ export interface ExamFacets {
   byYear: Map<number, number>;
   byPeriod: Map<ExamPeriod, number>;
   bySource: Map<SourceKind, number>;
-  byContent: Map<ExamContent, number>;
   /** Empty while the progress loads. */
   byStatus: Map<ExamStatus, number>;
   byFresh: Map<ExamFresh, number>;
@@ -248,7 +256,6 @@ export function computeExamFacets(exams: FilterExam[], f: ExamFilters, matches?:
     byYear: new Map(),
     byPeriod: new Map(),
     bySource: new Map(),
-    byContent: new Map(),
     byStatus: new Map(),
     byFresh: new Map(),
   };
@@ -266,7 +273,6 @@ export function computeExamFacets(exams: FilterExam[], f: ExamFilters, matches?:
     if (counts("years")) increment(facets.byYear, exam.examYear);
     if (counts("periods")) increment(facets.byPeriod, exam.period);
     if (counts("sourceKinds")) increment(facets.bySource, exam.kind);
-    if (counts("content")) for (const c of EXAM_CONTENTS) if (hasContent(exam, c)) increment(facets.byContent, c);
     if (counts("status") && exam.mine) increment(facets.byStatus, exam.mine.status);
     if (counts("fresh") && exam.isNew) increment(facets.byFresh, "NEW");
   }
@@ -340,7 +346,6 @@ const RELAX_LABELS: Record<ExamRelaxKey, string> = {
   years: "Retirer Année",
   periods: "Retirer Période",
   sourceKinds: "Retirer Type d'examen",
-  content: "Retirer Contenu",
   status: "Retirer Statut",
   fresh: `Retirer ${FRESH_LABEL}`,
   search: "Effacer la recherche",
@@ -405,7 +410,6 @@ export function examStateFromParams(params: Params, catalog: ExamCatalogIds): Ex
       periods: oneOf<ExamPeriod>(PERIOD_ORDER, list(params.periods)),
       // `kind=` (exam type); old `src=` links are ignored
       sourceKinds: oneOf<SourceKind>(SOURCE_KINDS, list(params.kind)),
-      content: oneOf<ExamContent>(EXAM_CONTENTS, list(params.content)),
       status: oneOf<ExamStatus>(EXAM_STATUSES, list(params.status)),
       fresh: first(params.new) === "1" ? ["NEW"] : [],
     },
@@ -423,7 +427,6 @@ export function examStateToSearch(yearSlug: string, s: ExamUrlState): string {
   if (f.years.length > 0) params.set("years", f.years.join(","));
   if (f.periods.length > 0) params.set("periods", f.periods.join(","));
   if (f.sourceKinds.length > 0) params.set("kind", f.sourceKinds.join(","));
-  if (f.content.length > 0) params.set("content", f.content.join(","));
   if (f.status.length > 0) params.set("status", f.status.join(","));
   if (f.fresh.length > 0) params.set("new", "1");
   if (s.sort !== DEFAULT_EXAM_SORT) params.set("sort", s.sort);
