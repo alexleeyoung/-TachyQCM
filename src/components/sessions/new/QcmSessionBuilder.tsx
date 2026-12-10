@@ -13,6 +13,7 @@ import { MobileStartBar, SummaryPanel } from "@/components/sessions/new/SessionS
 import { buildQuickStarts } from "@/components/sessions/new/quick-starts";
 import { useSelectionPreview } from "@/components/sessions/new/use-selection-preview";
 import { builderReducer, initialBuilderState, type ModuleCourses } from "@/lib/sessions/builder-state";
+import { seenCourseIds } from "@/lib/sessions/course-picker";
 import {
   computeFacets,
   effectiveLimit,
@@ -22,7 +23,6 @@ import {
   SOURCE_KINDS,
   type QuestionFilters,
 } from "@/lib/sessions/filters";
-import { weakestCourseIds, type CourseMastery } from "@/lib/sessions/insights";
 import { buildSessionName } from "@/lib/sessions/naming";
 import { filtersToSearch } from "@/lib/sessions/url";
 import type { BuilderData } from "@/types/session";
@@ -43,10 +43,7 @@ export function QcmSessionBuilder({ data, initialFilters }: QcmSessionBuilderPro
   // Static lookups for the year
   const moduleCourses: ModuleCourses = useMemo(() => new Map(modules.map((m) => [m.id, m.courses.map((c) => c.id)])), [modules]);
   const moduleIndex = useMemo(() => new Map(modules.map((m, i) => [m.id, i])), [modules]);
-  const mastery: CourseMastery[] = useMemo(
-    () => modules.flatMap((m) => m.courses.flatMap((c) => (c.mastery ? [{ courseId: c.id, ...c.mastery }] : []))),
-    [modules],
-  );
+  const seen = useMemo(() => seenCourseIds(groups), [groups]);
   const examYears = useMemo(() => yearRange(examYearBounds(groups)), [groups]);
   const examKinds = useMemo(() => SOURCE_KINDS.filter((k) => groups.some((g) => g.sourceKind === k)), [groups]);
   const reducer = useMemo(() => builderReducer(moduleCourses), [moduleCourses]);
@@ -73,11 +70,6 @@ export function QcmSessionBuilder({ data, initialFilters }: QcmSessionBuilderPro
   useEffect(() => {
     window.history.replaceState(null, "", filtersToSearch(year.slug, filters));
   }, [year.slug, filters]);
-
-  const openCourseIds = new Set(
-    (state.moduleIds.length > 0 ? state.moduleIds : modules.map((m) => m.id)).flatMap((id) => moduleCourses.get(id) ?? []),
-  );
-  const weakIds = weakestCourseIds(mastery, openCourseIds);
 
   const quickStarts = buildQuickStarts({ data, dispatch });
 
@@ -115,6 +107,7 @@ export function QcmSessionBuilder({ data, initialFilters }: QcmSessionBuilderPro
     moduleIndex,
     selected: filters.courseIds,
     onRemove: (courseId: string) => dispatch({ type: "toggleCourse", courseId }),
+    onRemoveModule: (moduleId: string) => dispatch({ type: "setModuleCourses", moduleId, all: false }),
     onClear: clearCourses,
     counter: {
       hasCourses,
@@ -154,10 +147,10 @@ export function QcmSessionBuilder({ data, initialFilters }: QcmSessionBuilderPro
             openModuleIds={state.moduleIds}
             selected={filters.courseIds}
             counts={facets.byCourse}
-            canPickWeak={weakIds.length > 0}
+            seen={seen}
+            total={total}
             onToggle={(courseId) => dispatch({ type: "toggleCourse", courseId })}
-            onSetModule={(moduleId, all) => dispatch({ type: "setModuleCourses", moduleId, all })}
-            onPickWeak={() => dispatch({ type: "selectCourses", courseIds: weakIds })}
+            onSetCourses={(courseIds) => dispatch({ type: "setCourses", courseIds })}
           />
           <FilterPanel
             filters={filters}
