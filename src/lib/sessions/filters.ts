@@ -163,6 +163,11 @@ const RELAX_LABELS: Record<RelaxKey, string> = {
   source: "Tous les types d'examen",
 };
 
+/** Exam years inside the Depuis / Jusqu'à range (a missing bound is open), for the histogram. */
+export function yearsInRange(years: number[], from: number | null, to: number | null): number[] {
+  return years.filter((y) => (from === null || y >= from) && (to === null || y <= to));
+}
+
 export function relaxFilter(f: QuestionFilters, key: RelaxKey): QuestionFilters {
   if (key === "pool") return { ...f, pool: "ALL" };
   if (key === "type") return { ...f, types: [] };
