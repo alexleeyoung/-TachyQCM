@@ -8,6 +8,7 @@ import {
   examRelaxSuggestions,
   examStateFromParams,
   examStateToSearch,
+  groupYearsByDecade,
   highlightSegments,
   matchesExamFilters,
   normalizeSearch,
@@ -15,6 +16,7 @@ import {
   searchTerms,
   sortExams,
   toggleExamFilter,
+  yearsSummary,
   type ExamFilters,
 } from "@/lib/sessions/exam-filters";
 import type { CatalogExam, ExamPeriod } from "@/lib/sessions/exams";
@@ -113,13 +115,6 @@ describe("exam filters: matching", () => {
     expect(match({ sourceKinds: ["RESIDANAT"] })).toEqual(["c"]);
   });
 
-  it("content: with clinical cases, with QROC", () => {
-    const match = (f: Partial<ExamFilters>) => ids(CATALOG.filter((e) => matchesExamFilters(e, filters(f))));
-    expect(match({ content: ["CASES"] })).toEqual(["a", "d"]);
-    expect(match({ content: ["QROC"] })).toEqual(["c", "e"]);
-    expect(match({ content: ["CASES", "QROC"] })).toEqual(["a", "c", "d", "e"]);
-  });
-
   it("toggles a chip on and off", () => {
     const on = toggleExamFilter(EMPTY_EXAM_FILTERS, { key: "years", value: 2023 });
     expect(on.years).toEqual([2023]);
@@ -146,13 +141,6 @@ describe("exam filters: facets", () => {
     expect(f.total).toBe(2);
     expect(f.bySource.get("EXTERNAT")).toBe(2);
     expect(f.bySource.get("RESIDANAT") ?? 0).toBe(0);
-  });
-
-  it("an exam can count for both content chips", () => {
-    const both = exam({ id: "z", year: 2020, period: "P3", cases: 1, qroc: 1 });
-    const f = computeExamFacets([both], EMPTY_EXAM_FILTERS);
-    expect(f.byContent.get("CASES")).toBe(1);
-    expect(f.byContent.get("QROC")).toBe(1);
   });
 });
 
@@ -191,7 +179,7 @@ describe("exam filters: empty-state fixes", () => {
   });
 
   it("skips fixes that still give nothing and keeps at most 3", () => {
-    const f = filters({ periods: ["SYNTHESE"], years: [2024], sourceKinds: ["RESIDANAT"], content: ["QROC"] });
+    const f = filters({ periods: ["SYNTHESE"], years: [2024], sourceKinds: ["RESIDANAT"], moduleIds: ["cardio"] });
     expect(examRelaxSuggestions(CATALOG, f)).toEqual([]);
     const many = filters({ moduleIds: ["cardio"], periods: ["P2"], years: [2023], sourceKinds: ["RESIDANAT"] });
     expect(examRelaxSuggestions(CATALOG, many).length).toBeLessThanOrEqual(3);
@@ -210,7 +198,7 @@ describe("exam filters: URL", () => {
 
   it("round-trips filters, sort, search and selection", () => {
     const state = {
-      filters: filters({ moduleIds: ["cardio"], years: [2024, 2023], periods: ["P1" as const], sourceKinds: ["EXTERNAT" as const], content: ["QROC" as const] }),
+      filters: filters({ moduleIds: ["cardio"], years: [2024, 2023], periods: ["P1" as const], sourceKinds: ["EXTERNAT" as const] }),
       sort: "period" as const,
       query: "oran 2023",
       examIds: ["e", "a"],
@@ -223,10 +211,10 @@ describe("exam filters: URL", () => {
 
   it("drops unknown or foreign values", () => {
     const s = examStateFromParams(
-      { modules: "cardio,ghost", years: "2024,1999,abc", periods: "P2,P9", kind: "RESIDANAT,ORAN", content: "QROC,X", sort: "bad", exams: "a,zz,a" },
+      { modules: "cardio,ghost", years: "2024,1999,abc", periods: "P2,P9", kind: "RESIDANAT,ORAN", content: "QROC", sort: "bad", exams: "a,zz,a" },
       catalog,
     );
-    expect(s.filters).toEqual(filters({ moduleIds: ["cardio"], years: [2024], periods: ["P2"], sourceKinds: ["RESIDANAT"], content: ["QROC"] }));
+    expect(s.filters).toEqual(filters({ moduleIds: ["cardio"], years: [2024], periods: ["P2"], sourceKinds: ["RESIDANAT"] }));
     expect(s.sort).toBe("recent");
     expect(s.examIds).toEqual(["a"]);
   });
@@ -246,5 +234,23 @@ describe("exam filters: URL", () => {
 
   it("leaves defaults out of the URL", () => {
     expect(examStateToSearch("3a", { filters: EMPTY_EXAM_FILTERS, sort: "recent", query: "  ", examIds: [] })).toBe("?year=3a");
+  });
+});
+
+describe("year picker", () => {
+  it("groups years by decade, newest first, without duplicates", () => {
+    expect(groupYearsByDecade([2009, 2024, 2019, 2020, 2024, 2011])).toEqual([
+      { decade: 2020, label: "Années 2020", years: [2024, 2020] },
+      { decade: 2010, label: "Années 2010", years: [2019, 2011] },
+      { decade: 2000, label: "Années 2000", years: [2009] },
+    ]);
+    expect(groupYearsByDecade([])).toEqual([]);
+  });
+
+  it("summarizes the chosen years for the button", () => {
+    expect(yearsSummary([])).toBe("Toutes les années");
+    expect(yearsSummary([2019])).toBe("2019");
+    expect(yearsSummary([2019, 2024])).toBe("2024, 2019");
+    expect(yearsSummary([2012, 2019, 2024, 2003])).toBe("2024, 2019 +2");
   });
 });

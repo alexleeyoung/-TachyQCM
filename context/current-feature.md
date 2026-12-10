@@ -1,18 +1,26 @@
 # Current Feature
 
-<!-- Feature name and a short description -->
+Session par examen: compact year filter. With many exam years, the "Année" row of chips (8 newest + "Plus") wraps onto many lines and pushes the exam grid down. Replace it with one dropdown.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+Complete (awaiting commit)
 
 ## Goals
 
-<!-- Goals and requirements -->
+- The "Année" row takes one line whatever the number of years: one trigger button "Toutes les années" / "2024, 2019" / "2024, 2019 +2" with a chevron.
+- The button opens a popover with a compact grid of years grouped by decade ("Années 2020", "Années 2010", …), newest first; each year a toggle with its faceted exam count (0 dimmed, still clickable), checked when chosen.
+- Footer: "Effacer" (clears the years only) and "Terminé" (closes).
+- Same component inline (from md) and inside the mobile "Filtres" sheet; fits at 320px.
+- Multi-select kept (OR), URL `years=` unchanged; chosen years still show as removable chips in `ActiveFilterChips`.
+- Remove the "Contenu" filter (Avec cas cliniques / Avec QROC): an exam is taken whole, as it was printed, so filtering by its content is useless. Filter key, facet counts, relax suggestion, active chip and URL `content=` removed (old links ignored). The admin exam table's own "Contenu" filter (Vide / Avec brouillons / Complet) stays.
+- Module chips right under the session name.
+- Quick picks bar removed: "Dernière année complète" deleted, "Examens jamais faits" deleted (the Statut "Jamais fait" chip covers it), "Mêmes périodes" moved to the end of the Période row (`SamePeriodMenu`, still fills the selection with one period of every year, chosen modules only, toast with "Annuler"). `pickLatestYear` / `pickNeverDone` removed with their tests.
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner chose "Dropdown grid" over a scrolling row or a from/to range (2026-12-10).
+- Client only, no server change, no migration.
 
 ## History
 

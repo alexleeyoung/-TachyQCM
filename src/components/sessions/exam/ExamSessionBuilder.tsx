@@ -9,7 +9,6 @@ import { ExamCardsSkeleton } from "@/components/sessions/exam/ExamBuilderSkeleto
 import { ExamFilterBar } from "@/components/sessions/exam/ExamFilterBar";
 import { ExamGrid, ExamNoMatch } from "@/components/sessions/exam/ExamGrid";
 import { ExamModuleChips } from "@/components/sessions/exam/ExamModuleChips";
-import { ExamQuickPicks } from "@/components/sessions/exam/ExamQuickPicks";
 import { ExamMobileBar, ExamSummaryPanel, type ExamSummaryProps } from "@/components/sessions/exam/ExamStartBar";
 import type { TrayItem } from "@/components/sessions/exam/ExamTray";
 import { useExamCatalog } from "@/components/sessions/exam/use-exam-catalog";
@@ -18,8 +17,16 @@ import { SessionNameField } from "@/components/sessions/new/SessionNameField";
 import { plural } from "@/lib/format";
 import { examBuilderReducer, initialExamBuilderState, isSelectionFull } from "@/lib/sessions/exam-builder-state";
 import { examStateToSearch, type ExamFilterToggle, type ExamUrlState } from "@/lib/sessions/exam-filters";
-import { buildExamSessionName, estimateExamMinutes, type CatalogExam, type ExamProgress } from "@/lib/sessions/exams";
-import { MAX_TIME_LIMIT_MINUTES } from "@/lib/validations/session";
+import {
+  buildExamSessionName,
+  estimateExamMinutes,
+  periodLabel,
+  pickSamePeriod,
+  type CatalogExam,
+  type ExamPeriod,
+  type ExamProgress,
+} from "@/lib/sessions/exams";
+import { MAX_SESSION_EXAMS, MAX_TIME_LIMIT_MINUTES } from "@/lib/validations/session";
 import type { CatalogModule } from "@/types/session";
 
 interface ExamSessionBuilderProps {
@@ -81,7 +88,10 @@ export function ExamSessionBuilder({ yearId, yearSlug, modules, exams, initial, 
     });
   }
 
-  function quickPick(examIds: string[], label: string) {
+  /** "Mêmes périodes": replaces the selection with one period of every year (chosen modules only). */
+  function samePeriod(period: ExamPeriod) {
+    const examIds = pickSamePeriod(views, period, state.filters.moduleIds, MAX_SESSION_EXAMS);
+    const label = `Toutes les ${periodLabel(period)}`;
     if (examIds.length === 0) {
       toast.info(`${label} : aucun examen à ajouter.`);
       return;
@@ -136,13 +146,6 @@ export function ExamSessionBuilder({ yearId, yearSlug, modules, exams, initial, 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
         <div className="grid min-w-0 gap-6">
           <SessionNameField value={state.name} generated={generatedName} onChange={(name) => dispatch({ type: "name", name })} />
-          <ExamQuickPicks
-            exams={views}
-            moduleIds={state.filters.moduleIds}
-            periods={catalog.options.periods}
-            progressReady={progressReady}
-            onPick={quickPick}
-          />
           <ExamModuleChips
             modules={modules}
             counts={catalog.facets.byModule}
@@ -161,6 +164,8 @@ export function ExamSessionBuilder({ yearId, yearSlug, modules, exams, initial, 
               filters={state.filters}
               facets={catalog.facets}
               onToggle={toggleFilter}
+              onClearYears={() => dispatch({ type: "clearFilter", key: "years" })}
+              onSamePeriod={samePeriod}
               progressReady={progressReady}
             />
             <ActiveFilterChips

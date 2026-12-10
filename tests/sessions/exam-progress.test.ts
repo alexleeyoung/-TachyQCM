@@ -16,13 +16,10 @@ import {
   examScore,
   examStatus,
   isNewExam,
-  pickLatestYear,
-  pickNeverDone,
   pickSamePeriod,
   type CatalogExam,
   type ExamPeriod,
   type ExamProgress,
-  type ExamStatus,
 } from "@/lib/sessions/exams";
 
 function exam(id: string, year: number, period: ExamPeriod, extra: Partial<CatalogExam> = {}): CatalogExam {
@@ -89,7 +86,7 @@ describe("isNewExam", () => {
   });
 });
 
-describe("quick picks", () => {
+describe("same period pick", () => {
   const catalog = [
     exam("a", 2024, "P2"),
     exam("b", 2024, "P1", { moduleId: "cardio" }),
@@ -97,20 +94,6 @@ describe("quick picks", () => {
     exam("d", 2022, "P2", { moduleId: "cardio" }),
     exam("e", 2023, "P1"),
   ];
-
-  it("latest year: every exam of the newest year of the chosen modules", () => {
-    expect(pickLatestYear(catalog, [], 10)).toEqual(["b", "a"]);
-    expect(pickLatestYear(catalog, ["cardio"], 10)).toEqual(["b"]);
-    expect(pickLatestYear(catalog, ["pedia"], 1)).toEqual(["a"]);
-    expect(pickLatestYear(catalog, ["none"], 10)).toEqual([]);
-  });
-
-  it("never done: up to 3, newest first", () => {
-    const status: Record<string, ExamStatus> = { a: "done", b: "todo", c: "todo", d: "todo", e: "started" };
-    expect(pickNeverDone(catalog, (id) => status[id], [])).toEqual(["b", "c", "d"]);
-    expect(pickNeverDone(catalog, (id) => status[id], ["pedia"])).toEqual(["c"]);
-    expect(pickNeverDone(catalog, () => undefined, [])).toEqual([]);
-  });
 
   it("same period: every year of one period, newest first", () => {
     expect(pickSamePeriod(catalog, "P2", [], 10)).toEqual(["a", "c", "d"]);

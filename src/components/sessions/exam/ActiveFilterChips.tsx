@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { CONTENT_LABELS, FRESH_LABEL, type ExamFilterToggle, type ExamFilters } from "@/lib/sessions/exam-filters";
+import { FRESH_LABEL, type ExamFilterToggle, type ExamFilters } from "@/lib/sessions/exam-filters";
 import { EXAM_STATUS_LABELS, periodLabel } from "@/lib/sessions/exams";
 import { SOURCE_KIND_LABELS } from "@/lib/sessions/filters";
 
@@ -50,7 +50,6 @@ export function ActiveFilterChips({ shown, total, filters, query, moduleNames, o
       label: SOURCE_KIND_LABELS[value],
       onRemove: () => onToggle({ key: "sourceKinds", value }),
     })),
-    ...filters.content.map((value) => ({ id: `c-${value}`, label: CONTENT_LABELS[value], onRemove: () => onToggle({ key: "content", value }) })),
   ];
 
   return (
