@@ -8,9 +8,20 @@ import {
   formatDuration,
   groupMatches,
   relaxSuggestions,
+  yearsInRange,
   type QuestionFilters,
   type QuestionGroup,
 } from "@/lib/sessions/filters";
+
+describe("yearsInRange", () => {
+  const years = [2018, 2019, 2020, 2021, 2022];
+  it("keeps the years between Depuis and Jusqu'à, a missing bound being open", () => {
+    expect(yearsInRange(years, null, null)).toEqual(years);
+    expect(yearsInRange(years, 2019, 2021)).toEqual([2019, 2020, 2021]);
+    expect(yearsInRange(years, 2021, null)).toEqual([2021, 2022]);
+    expect(yearsInRange(years, null, 2018)).toEqual([2018]);
+  });
+});
 
 const g = (over: Partial<QuestionGroup>): QuestionGroup => ({
   courseId: "hta",

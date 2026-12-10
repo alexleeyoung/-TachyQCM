@@ -1,18 +1,22 @@
 # Current Feature
 
-<!-- Feature name and a short description -->
+Session par QCM: years filter order and histogram zoom. In the "Années" row, the Depuis / Jusqu'à selects come first, and the histogram below only shows the years of the chosen range.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+Complete (awaiting commit)
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Depuis / Jusqu'à selects above the histogram.
+- The histogram shows only the exam years between Depuis and Jusqu'à (all years when none is set; one bound set = from that year / up to that year).
+- Shown only when the range holds at least 2 years (one bar says nothing); first and last year under it follow the range.
+- Counter, session creation and URL `from=` / `to=` unchanged.
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner request (2026-12-10), after dropping the decade-grid version for QCM.
+- Client only, no server change, no migration.
 
 ## History
 

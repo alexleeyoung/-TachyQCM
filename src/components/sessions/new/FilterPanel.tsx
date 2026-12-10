@@ -15,6 +15,7 @@ import {
   QUESTION_POOLS,
   SOURCE_KINDS,
   SOURCE_KIND_LABELS,
+  yearsInRange,
   type Facets,
   type QuestionFilters,
   type QuestionPool,
@@ -46,6 +47,7 @@ interface FilterPanelProps {
 
 export function FilterPanel(props: FilterPanelProps) {
   const { filters, facets, examYears } = props;
+  const rangeYears = yearsInRange(examYears, filters.yearFrom, filters.yearTo);
   return (
     <BuilderSection step={3} title="Filtres" description="Sans choix, tout est inclus. Plusieurs choix s'additionnent.">
       <div className="grid gap-5">
@@ -93,19 +95,20 @@ export function FilterPanel(props: FilterPanelProps) {
 
         <FilterRow label="Années">
           <div className="grid gap-3">
-            {examYears.length > 1 && (
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+              <YearSelect label="De" placeholder="Depuis" years={examYears} value={filters.yearFrom} onChange={props.onYearFrom} disabledWhen={(y) => filters.yearTo !== null && y > filters.yearTo} />
+              <YearSelect label="À" placeholder="Jusqu'à" years={examYears} value={filters.yearTo} onChange={props.onYearTo} disabledWhen={(y) => filters.yearFrom !== null && y < filters.yearFrom} />
+            </div>
+            {/* Only the chosen range: a bar per year between Depuis and Jusqu'à */}
+            {rangeYears.length > 1 && (
               <YearHistogram
-                years={examYears}
+                years={rangeYears}
                 counts={facets.byYear}
                 from={filters.yearFrom}
                 to={filters.yearTo}
                 onPick={props.onPickYear}
               />
             )}
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-              <YearSelect label="De" placeholder="Depuis" years={examYears} value={filters.yearFrom} onChange={props.onYearFrom} disabledWhen={(y) => filters.yearTo !== null && y > filters.yearTo} />
-              <YearSelect label="À" placeholder="Jusqu'à" years={examYears} value={filters.yearTo} onChange={props.onYearTo} disabledWhen={(y) => filters.yearFrom !== null && y < filters.yearFrom} />
-            </div>
           </div>
         </FilterRow>
 
