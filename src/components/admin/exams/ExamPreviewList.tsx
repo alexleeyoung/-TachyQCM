@@ -9,7 +9,7 @@ import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import { cn } from "@/lib/utils";
 import type { PreviewItem, PreviewQuestion } from "@/types/admin-exams";
 
-const HINTS = { QCM: "Plusieurs rÃ©ponses possibles", QCS: "Une seule rÃ©ponse", QROC: "RÃ©ponse courte" } as const;
+const HINTS = { QCM: "Plusieurs réponses possibles", QCS: "Une seule réponse", QROC: "Réponse courte" } as const;
 
 /** One question as the player shows it before an answer: statement, image, options (no correction). */
 function PreviewCard({ q, total, inCase }: { q: PreviewQuestion; total: number; inCase: boolean }) {
@@ -40,7 +40,7 @@ function PreviewCard({ q, total, inCase }: { q: PreviewQuestion; total: number; 
       {q.imageUrl && <QuestionImage src={q.imageUrl} alt={q.imageAlt ?? defaultImageAlt("question", q.number)} />}
       {q.type === "QROC" ? (
         <div className="min-h-20 rounded-xl border border-dashed bg-muted/30 px-3 py-3 text-sm text-muted-foreground">
-          Zone de rÃ©ponse libre de l&apos;Ã©tudiant
+          Zone de réponse libre de l&apos;étudiant
         </div>
       ) : q.options.length === 0 ? (
         <p className="text-sm text-amber-700 dark:text-amber-400">Aucune option saisie.</p>
