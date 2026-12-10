@@ -1,18 +1,27 @@
-# Current Feature
+# Current Feature: Clinical Case View
 
-<!-- Feature name and a short description -->
+A clinical case is played as one screen in the session player: statement on top, its questions as accordion rows, one "Voir les réponses" for the whole case (spec: @context/features/cas-clinique-player-spec.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- C1: case screen (statement card on top, accordion rows "Question 1 … N" with status, default open row), case = one step for next / previous / swipe / map, `?q=` reopens the row, case keyboard keys
+- C2: practice "Voir les réponses" corrects the whole case in one batch server action (one transaction), each explanation under its question, all rows open after correction with "Cas corrigé · x / n justes"; QROC self-assessment kept
+- C3: unanswered questions counted wrong after a confirmation
+- C4: after a QCS answer, the next unanswered row opens
+- C5: ⋮ menu per row (flag, favorite, note, report); top bar acts on the last opened row
+- C6: exam mode: answers saved when leaving the case, collapsing a changed row, and every 30 s while dirty
+- Exam review: all rows open with corrections; `WRONG` filter opens only wrong rows
+- Standalone questions unchanged; pure logic in `src/lib/sessions/case-view.ts` with tests; `player:check` extended
 
 ## Notes
 
-<!-- any extra notes-->
+- Not built: C7 (case score history), C8 (admin preview / reports inbox keep `QuestionCard`), C9 (old flow option).
+- The owner runs the dev server.
+- Decisions while building: on a case screen the digits 1–9 open rows, so the 1/2/3 confidence keys only work on standalone questions (the confidence picker stays). Time is measured per case and shared evenly between its questions (not per open row). The batch claim is one `UPDATE … FROM jsonb_to_recordset(…)`. In practice, answers in a case stay on the device until "Voir les réponses" (leaving the page before that loses them).
 
 ## History
 

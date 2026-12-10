@@ -25,6 +25,26 @@ export const qrocSchema = z.object({
   timeSpentSec: z.number().min(0).max(86_400),
 });
 
+/** "Voir les réponses" of a clinical case: every question still to correct, answered or not. */
+export const caseAnswersSchema = z.object({
+  sessionId: id,
+  caseId: id,
+  answers: z
+    .array(
+      z.object({
+        questionId: id,
+        selected: labels,
+        eliminated: labels,
+        confidence,
+        text: z.string().trim().max(QROC_MAX, { error: `${QROC_MAX} caractères maximum.` }),
+        timeSpentSec: z.number().min(0).max(86_400),
+      }),
+    )
+    .min(1)
+    .max(20)
+    .refine((a) => new Set(a.map((x) => x.questionId)).size === a.length, { error: "Questions en double." }),
+});
+
 export const selfAssessSchema = z.object({ ...target, correct: z.boolean() });
 export const draftSchema = z.object({ ...target, eliminated: labels, confidence });
 export const flagSchema = z.object({ ...target, flagged: z.boolean() });

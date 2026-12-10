@@ -12,16 +12,18 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 /** Desktop keyboard shortcuts; inactive while typing or inside a dialog / menu. */
-export function usePlayerShortcuts(onAction: (action: ShortcutAction) => void) {
+export function usePlayerShortcuts(onAction: (action: ShortcutAction) => void, caseRows = 0) {
   const handler = useRef(onAction);
+  const rows = useRef(caseRows);
   useEffect(() => {
     handler.current = onAction;
+    rows.current = caseRows;
   });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat || e.defaultPrevented || isTyping(e.target)) return;
-      const action = shortcutFor(e);
+      const action = shortcutFor(e, rows.current);
       if (!action) return;
       // Enter on a focused button already clicks it (but on an option it means "Valider")
       const onButton = e.target instanceof HTMLElement && e.target.closest("button, a") && !e.target.closest("[data-option]");

@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import type { Correction } from "@/types/player";
 
 interface QrocAnswerProps {
+  /** Id of the text field (several QROC can be on screen in a clinical case). */
+  id?: string;
   text: string;
   editable: boolean;
   /** Exam: saved when leaving the question. */
@@ -25,16 +27,16 @@ interface QrocAnswerProps {
 
 /** Short open answer → model answer → "J'avais juste / faux". */
 export function QrocAnswer(props: QrocAnswerProps) {
-  const { text, editable, exam, saved, correction, canSelfAssess, assessing, textClass } = props;
+  const { id = "qroc-answer", text, editable, exam, saved, correction, canSelfAssess, assessing, textClass } = props;
   return (
     <div className="grid gap-3">
       {editable ? (
         <div className="grid gap-1.5">
-          <label htmlFor="qroc-answer" className="text-sm font-medium">
+          <label htmlFor={id} className="text-sm font-medium">
             Ta réponse
           </label>
           <Textarea
-            id="qroc-answer"
+            id={id}
             value={text}
             maxLength={QROC_MAX}
             onChange={(e) => props.onText(e.target.value)}

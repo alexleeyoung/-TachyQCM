@@ -11,7 +11,7 @@ import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL
 import { prisma } from "@/lib/prisma";
 import { EMPTY_FILTERS } from "@/lib/sessions/filters";
 import { canOpenFacultyYear } from "@/server/access";
-import { finishSession, saveDraft, saveExamAnswer, selfAssessQroc, submitAnswer, submitQroc } from "@/server/answers";
+import { finishSession, saveDraft, saveExamAnswer, selfAssessQroc, submitAnswer, submitCaseAnswers, submitQroc } from "@/server/answers";
 import { getPlayerData, getQuestionBlock, getOptionStats, MIN_STATS_ANSWERS } from "@/server/player";
 import { reportQuestion, saveNote, setFavorite } from "@/server/question-extras";
 import { createQcmSession } from "@/server/sessions";
@@ -202,6 +202,78 @@ async function checkExam(userId: string, sessionId: string) {
   expect("exam answers counted once at the end", statAfter.answered === statBefore.answered + 1 && statAfter.correct === statBefore.correct + 1);
 }
 
+/** "Voir les réponses" of a clinical case: one call, graded and counted once. */
+async function checkCase(userId: string, sessionId: string, examSessionId: string) {
+  console.log("Clinical case (one call)");
+  const rows = await prisma.sessionQuestion.findMany({
+    where: { sessionId, question: { clinicalCaseId: { not: null } } },
+    orderBy: { position: "asc" },
+    select: { questionId: true, position: true, question: { select: { clinicalCaseId: true, questionType: true, courseId: true } } },
+  });
+  const byCase = new Map<string, typeof rows>();
+  for (const r of rows) byCase.set(r.question.clinicalCaseId!, [...(byCase.get(r.question.clinicalCaseId!) ?? []), r]);
+  const [caseId, questions] = [...byCase.entries()].find(([, list]) => list.length >= 2) ?? [];
+  if (!caseId || !questions) return expect("session has a clinical case of 2+ questions", false);
+  const otherCase = [...byCase.entries()].find(([id]) => id !== caseId)?.[1][0];
+
+  const [first, ...rest] = questions;
+  const right = await correctLabels(first.questionId);
+  const before = new Map<string, { answered: number; correct: number }>();
+  for (const q of questions) before.set(q.question.courseId, await statOf(userId, q.questionId));
+  const answers = [
+    { questionId: first.questionId, selected: first.question.questionType === "QROC" ? [] : right, eliminated: [], confidence: null, text: first.question.questionType === "QROC" ? "Ma réponse" : "", timeSpentSec: 30 },
+    // the others left empty: counted wrong (C3)
+    ...rest.map((q) => ({ questionId: q.questionId, selected: [], eliminated: [], confidence: null, text: "", timeSpentSec: 30 })),
+  ];
+
+  if (otherCase) {
+    const mixed = await submitCaseAnswers(userId, { sessionId, caseId, answers: [...answers, { ...answers[1], questionId: otherCase.questionId }] });
+    expect("a question of another case refused", !mixed.ok && mixed.reason === "not-found");
+  }
+  const examTry = await submitCaseAnswers(userId, { sessionId: examSessionId, caseId, answers });
+  expect("refused in an exam session", !examTry.ok);
+
+  const result = await submitCaseAnswers(userId, { sessionId, caseId, answers });
+  expect("whole case corrected in one call", result.ok && result.corrections.length === questions.length);
+  if (!result.ok) return;
+  const firstExpected = first.question.questionType === "QROC" ? "pending" : "correct";
+  expect("answered question graded", result.corrections[0].result === firstExpected);
+  expect("empty questions counted wrong", result.corrections.slice(1).every((c) => c.result === "wrong"));
+  expect("corrections carry the correct labels", result.corrections.every((c) => Array.isArray(c.correction.correctLabels)));
+  const saved = await prisma.sessionQuestion.findMany({ where: { sessionId, questionId: { in: questions.map((q) => q.questionId) } } });
+  expect("every row saved with answeredAt and its time", saved.every((r) => r.answeredAt !== null && r.timeSpentSec === 30));
+
+  const graded = (q: (typeof questions)[number], i: number) => !(i === 0 && q.question.questionType === "QROC");
+  const expected = new Map<string, { answered: number; correct: number }>();
+  questions.forEach((q, i) => {
+    const b = expected.get(q.question.courseId) ?? { ...before.get(q.question.courseId)! };
+    if (graded(q, i)) {
+      b.answered++;
+      if (i === 0) b.correct++;
+    }
+    expected.set(q.question.courseId, b);
+  });
+  let statsOk = true;
+  for (const q of questions) {
+    const now = await statOf(userId, q.questionId);
+    const e = expected.get(q.question.courseId)!;
+    if (now.answered !== e.answered || now.correct !== e.correct) statsOk = false;
+  }
+  expect("course stats counted once per graded question", statsOk);
+
+  const again = await submitCaseAnswers(userId, { sessionId, caseId, answers: answers.map((a) => ({ ...a, selected: [] })) });
+  expect("second call returns the stored results", again.ok && again.corrections[0].result === firstExpected);
+  let unchanged = true;
+  for (const q of questions) {
+    const now = await statOf(userId, q.questionId);
+    const e = expected.get(q.question.courseId)!;
+    if (now.answered !== e.answered) unchanged = false;
+  }
+  expect("second call counts nothing", unchanged);
+  const session = await prisma.studySession.findUniqueOrThrow({ where: { id: sessionId }, select: { correctCount: true } });
+  expect("session correctCount matches the answers", session.correctCount === (await prisma.sessionQuestion.count({ where: { sessionId, isCorrect: true } })));
+}
+
 async function checkRefusals(demoId: string, sessionId: string) {
   console.log("Refusals");
   const other = await prisma.user.findFirstOrThrow({ where: { email: { endsWith: "@tachyqcm.test" }, id: { not: demoId }, role: "USER" }, select: { id: true } });
@@ -224,7 +296,9 @@ async function main() {
     const modules = await loadYearModules(year.id);
     const courseIds = modules.flatMap((m) => m.courses.map((c) => c.id));
     await checkPractice(demo.id, await newSession(demo.id, year.id, courseIds, "PRACTICE"));
-    await checkExam(demo.id, await newSession(demo.id, year.id, courseIds, "EXAM"));
+    const examId = await newSession(demo.id, year.id, courseIds, "EXAM");
+    await checkCase(demo.id, await newSession(demo.id, year.id, courseIds, "PRACTICE"), examId);
+    await checkExam(demo.id, examId);
     await checkRefusals(demo.id, createdSessions[0]);
   } finally {
     // Restore demo@'s statistics exactly as they were

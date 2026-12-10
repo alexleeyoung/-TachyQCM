@@ -9,7 +9,7 @@ import { useFacultyPath } from "@/components/faculty/FacultyProvider";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PlayerSkeletonCard } from "@/components/sessions/player/PlayerSkeleton";
-import { FinishDialog, NoteDialog, QuitDialog, ReportDialog, ShortcutsDialog } from "@/components/sessions/player/PlayerDialogs";
+import { CaseEmptyDialog, FinishDialog, NoteDialog, QuitDialog, ReportDialog, ShortcutsDialog } from "@/components/sessions/player/PlayerDialogs";
 import { PlayerNavInline, PlayerNavMobile, type PrimaryAction } from "@/components/sessions/player/PlayerNav";
 import { PlayerTopBar } from "@/components/sessions/player/PlayerTopBar";
 import { QuestionCard } from "@/components/sessions/player/QuestionCard";
@@ -20,20 +20,28 @@ import { usePlayerShortcuts } from "@/components/sessions/player/use-player-shor
 import { useSwipe } from "@/components/sessions/player/use-swipe";
 import { useTextSize } from "@/components/sessions/player/use-text-size";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { ClinicalCaseView } from "@/components/sessions/player/ClinicalCaseView";
+import { caseToCorrect, casePositions, hasLocalAnswer, nextStepPosition, prevStepPosition } from "@/lib/sessions/case-view";
 import { caseInfoByPosition } from "@/lib/sessions/map";
 import { canEdit, type PlayerState } from "@/lib/sessions/player-state";
 import type { ShortcutAction } from "@/lib/sessions/shortcuts";
 import type { PlayerData, PlayerQuestion, ReportReasonCode } from "@/types/player";
 
-type DialogName = "finish" | "quit" | "note" | "report" | "shortcuts" | "map" | null;
+type DialogName = "finish" | "quit" | "note" | "report" | "shortcuts" | "map" | "caseEmpty" | null;
 
-/** Label and behavior of the main button for the current question. */
-function primaryFor(state: PlayerState, q: PlayerQuestion | undefined, busy: boolean): PrimaryAction {
-  const last = state.position === state.map.length;
+/** Label and behavior of the main button for the current question (or clinical case). */
+function primaryFor(state: PlayerState, q: PlayerQuestion | undefined, casePos: number[], busy: boolean): PrimaryAction {
+  const last = nextStepPosition(state.map, state.position) === null;
   const next: PrimaryAction = last
     ? { label: state.completed ? "Fin de la correction" : state.timing === "EXAM" ? "Terminer l'examen" : "Terminer la session", kind: state.completed ? "none" : "finish", disabled: false, busy: false }
-    : { label: state.timing === "EXAM" && !state.completed ? "Enregistrer et continuer" : "Question suivante", kind: "next", disabled: false, busy: false };
-  if (!q || state.completed || state.timing === "EXAM" || !canEdit(state, q)) return next;
+    : { label: state.timing === "EXAM" && !state.completed ? "Enregistrer et continuer" : casePos.length ? "Suite" : "Question suivante", kind: "next", disabled: false, busy: false };
+  if (state.completed || state.timing === "EXAM") return next;
+  if (casePos.length > 0) {
+    const { open } = caseToCorrect(casePos, state.questions);
+    if (open.length === 0) return next;
+    return { label: "Voir les réponses", kind: "validate", disabled: !open.some(hasLocalAnswer), busy };
+  }
+  if (!q || !canEdit(state, q)) return next;
   const ready = q.type === "QROC" ? q.answer.text.trim().length > 0 : q.answer.selected.length > 0;
   return { label: q.type === "QROC" ? "Voir la réponse" : "Valider", kind: "validate", disabled: !ready, busy };
 }
@@ -54,41 +62,61 @@ export function SessionPlayer({ data }: { data: PlayerData }) {
   const q = state.questions[state.position];
   const entry = state.map[state.position - 1];
   const cases = caseInfoByPosition(state.map);
+  const casePos = casePositions(state.map, state.position);
   const answered = state.map.filter((e) => e.answered).length;
-  const primary = primaryFor(state, q, busy === "answer");
+  const primary = primaryFor(state, q, casePos, busy === "answer");
   const hideResults = exam && !state.completed;
+  const last = nextStepPosition(state.map, state.position) === null;
 
   const close = () => setDialog(null);
-  const next = () => player.goTo(state.position + 1);
-  const prev = () => player.goTo(state.position - 1);
+  const next = () => {
+    const target = nextStepPosition(state.map, state.position);
+    if (target !== null) player.goTo(target);
+  };
+  const prev = () => {
+    const target = prevStepPosition(state.map, state.position);
+    if (target !== null) player.goTo(target);
+  };
+  const validateCase = () => {
+    // C3: questions left without an answer count wrong, after a confirmation
+    if (caseToCorrect(casePos, state.questions).empty.length > 0) return setDialog("caseEmpty");
+    void player.validateCase();
+  };
   const onPrimary = () => {
-    if (primary.kind === "validate") return void player.validate();
+    if (primary.kind === "validate") return casePos.length ? validateCase() : void player.validate();
     if (primary.kind === "finish") return setDialog("finish");
     if (primary.kind === "next") next();
   };
 
-  // ---------- question extras ----------
-  const toggleFlag = async () => {
-    if (!entry) return;
-    const flagged = !entry.flagged;
-    dispatch({ type: "flag", position: entry.position, flagged });
-    const result = await setFlagAction({ sessionId: session.id, questionId: entry.questionId, flagged });
+  // ---------- question extras (the current question, or a row of the case) ----------
+  const toggleFlag = async (position = state.position) => {
+    const target = state.map[position - 1];
+    if (!target) return;
+    const flagged = !target.flagged;
+    dispatch({ type: "flag", position, flagged });
+    const result = await setFlagAction({ sessionId: session.id, questionId: target.questionId, flagged });
     if (!result.success) {
-      dispatch({ type: "flag", position: entry.position, flagged: !flagged });
+      dispatch({ type: "flag", position, flagged: !flagged });
       return player.handleFailure(result);
     }
     toast(flagged ? "Question signalée pour révision" : "Signalement retiré");
   };
-  const toggleFavorite = async () => {
-    if (!q) return;
-    const favorite = !q.favorite;
-    dispatch({ type: "favorite", position: q.position, favorite });
-    const result = await setFavoriteAction({ sessionId: session.id, questionId: q.questionId, favorite });
+  const toggleFavorite = async (position = state.position) => {
+    const target = state.questions[position];
+    if (!target) return;
+    const favorite = !target.favorite;
+    dispatch({ type: "favorite", position, favorite });
+    const result = await setFavoriteAction({ sessionId: session.id, questionId: target.questionId, favorite });
     if (!result.success) {
-      dispatch({ type: "favorite", position: q.position, favorite: !favorite });
+      dispatch({ type: "favorite", position, favorite: !favorite });
       return player.handleFailure(result);
     }
     toast.success(favorite ? "Ajoutée aux favoris" : "Retirée des favoris");
+  };
+  /** Note / report of a row: it becomes the current question first (the dialogs act on it). */
+  const rowDialog = (position: number, name: "note" | "report") => {
+    player.goTo(position);
+    setDialog(name);
   };
   const saveNote = async (note: string) => {
     if (!q) return;
@@ -113,22 +141,25 @@ export function SessionPlayer({ data }: { data: PlayerData }) {
   // ---------- answer edits ----------
   const edit = (action: Parameters<typeof dispatch>[0], draft = false) => {
     dispatch(action);
-    if (draft) player.scheduleDraft(state.position);
+    if (draft && "position" in action) player.scheduleDraft(action.position);
   };
 
   // ---------- keyboard & swipe ----------
+  // On a case, letters act on the last opened row, only while it is open
+  const rowOpen = casePos.length === 0 || state.openRows.includes(state.position);
   usePlayerShortcuts((a: ShortcutAction) => {
     if (dialog) return;
-    if (a.type === "toggle") edit({ type: "toggle", position: state.position, label: a.label });
-    else if (a.type === "eliminate") edit({ type: "eliminate", position: state.position, label: a.label }, true);
+    if (a.type === "toggle" && rowOpen) edit({ type: "toggle", position: state.position, label: a.label });
+    else if (a.type === "eliminate" && rowOpen) edit({ type: "eliminate", position: state.position, label: a.label }, true);
     else if (a.type === "confidence" && q && q.answer.selected.length > 0) edit({ type: "confidence", position: state.position, level: a.level }, true);
+    else if (a.type === "row" && casePos[a.index - 1]) player.toggleRow(casePos[a.index - 1]);
     else if (a.type === "primary" && !primary.disabled && !primary.busy) onPrimary();
     else if (a.type === "prev") prev();
     else if (a.type === "next") next();
     else if (a.type === "flag") void toggleFlag();
     else if (a.type === "map") setDialog(isDesktop ? null : "map");
     else if (a.type === "help") setDialog("shortcuts");
-  });
+  }, casePos.length);
   const swipe = useSwipe((direction) => (direction === "next" ? next() : prev()));
 
   const map = (columns: 6 | 8) => (
@@ -146,10 +177,11 @@ export function SessionPlayer({ data }: { data: PlayerData }) {
       }}
     />
   );
+  const stepOpen = casePos.length ? caseToCorrect(casePos, state.questions).open.length > 0 : !!q && !q.answer.answered;
   const navProps = {
     primary,
-    canPrev: state.position > 1,
-    canSkip: !state.completed && !!q && !q.answer.answered && state.position < state.map.length,
+    canPrev: prevStepPosition(state.map, state.position) !== null,
+    canSkip: !state.completed && stepOpen && !last,
     onPrev: prev,
     onSkip: next,
     onPrimary,
@@ -161,6 +193,7 @@ export function SessionPlayer({ data }: { data: PlayerData }) {
       <PlayerTopBar
         name={session.name}
         position={state.position}
+        caseRange={casePos.length ? [casePos[0], casePos[casePos.length - 1]] : null}
         total={state.map.length}
         answered={answered}
         completed={state.completed}
@@ -196,7 +229,26 @@ export function SessionPlayer({ data }: { data: PlayerData }) {
               }}
             />
           )}
-          {q ? (
+          {casePos.length > 0 ? (
+            <ClinicalCaseView
+              key={casePos[0]}
+              state={state}
+              positions={casePos}
+              caseNumber={cases.get(casePos[0])?.caseNumber ?? 1}
+              textSize={textSize}
+              assessing={busy === "assess"}
+              onRow={player.toggleRow}
+              onToggle={(position, label) => edit({ type: "toggle", position, label })}
+              onEliminate={(position, label) => edit({ type: "eliminate", position, label }, true)}
+              onConfidence={(position, level) => edit({ type: "confidence", position, level }, true)}
+              onText={(position, text) => edit({ type: "text", position, text })}
+              onSelfAssess={(position, correct) => void player.selfAssess(correct, position)}
+              onFlag={(position) => void toggleFlag(position)}
+              onFavorite={(position) => void toggleFavorite(position)}
+              onNote={(position) => rowDialog(position, "note")}
+              onReport={(position) => rowDialog(position, "report")}
+            />
+          ) : q ? (
             <QuestionCard
               key={q.position}
               question={q}
@@ -290,6 +342,15 @@ export function SessionPlayer({ data }: { data: PlayerData }) {
       />
       {q && dialog === "note" && <NoteDialog open initial={q.note ?? ""} saving={saving} onOpenChange={(open) => !open && close()} onSave={saveNote} />}
       {q && dialog === "report" && <ReportDialog open sending={saving} onOpenChange={(open) => !open && close()} onSend={sendReport} />}
+      <CaseEmptyDialog
+        open={dialog === "caseEmpty"}
+        count={caseToCorrect(casePos, state.questions).empty.length}
+        onOpenChange={(open) => setDialog(open ? "caseEmpty" : null)}
+        onConfirm={() => {
+          close();
+          void player.validateCase();
+        }}
+      />
       <ShortcutsDialog open={dialog === "shortcuts"} onOpenChange={(open) => setDialog(open ? "shortcuts" : null)} />
     </div>
   );

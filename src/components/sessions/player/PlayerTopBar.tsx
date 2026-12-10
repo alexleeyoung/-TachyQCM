@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils";
 interface PlayerTopBarProps {
   name: string;
   position: number;
+  /** Clinical case on screen: its first and last positions ("Cas clinique · Q 12–17 / 80"). */
+  caseRange?: [number, number] | null;
   total: number;
   answered: number;
   completed: boolean;
@@ -54,7 +56,8 @@ export function PlayerTopBar(props: PlayerTopBarProps) {
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="truncate text-sm font-semibold">{name}</p>
           <p className="text-xs text-muted-foreground tabular-nums">
-            {completed ? "Correction · " : ""}Question {position} / {total}
+            {completed ? "Correction · " : ""}
+            {props.caseRange ? `Cas clinique · Q ${props.caseRange[0]}–${props.caseRange[1]} / ${total}` : `Question ${position} / ${total}`}
           </p>
         </div>
         {timer && !completed && <ExamTimer deadline={timer.deadline} serverNow={timer.serverNow} onExpire={props.onTimeUp} />}

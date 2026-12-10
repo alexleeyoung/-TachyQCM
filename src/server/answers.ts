@@ -132,6 +132,184 @@ export async function submitAnswer(userId: string, input: ChoiceAnswerInput): Pr
 }
 
 // ------------------------------------------------------------
+// Practice: correct a whole clinical case at once ("Voir les réponses")
+// ------------------------------------------------------------
+
+export interface CaseAnswerInput {
+  questionId: string;
+  selected: string[];
+  eliminated: string[];
+  confidence: ConfidenceLevel | null;
+  text: string;
+  timeSpentSec: number;
+}
+
+export interface CaseAnswersInput {
+  sessionId: string;
+  caseId: string;
+  answers: CaseAnswerInput[];
+}
+
+export type CaseOutcome =
+  | { ok: true; corrections: { questionId: string; correction: Correction; result: MapResult }[] }
+  | PlayerFailure;
+
+interface CaseRow {
+  questionId: string;
+  position: number;
+  answeredAt: Date | null;
+  isCorrect: boolean | null;
+  question: {
+    questionType: "QCM" | "QCS" | "QROC";
+    courseId: string;
+    clinicalCaseId: string | null;
+    explanation: string | null;
+    answerText: string | null;
+    options: { label: string; isCorrect: boolean }[];
+  };
+}
+
+/** What gets written for one question of the case (null isCorrect: QROC waiting for the self-assessment). */
+function gradeCaseAnswer(row: CaseRow, a: CaseAnswerInput): { ok: true; isCorrect: boolean | null } | PlayerFailure {
+  const q = row.question;
+  if (q.questionType === "QROC") return { ok: true, isCorrect: a.text.trim() ? null : false };
+  if (a.selected.length === 0) return { ok: true, isCorrect: false }; // C3: no answer counts wrong
+  const error = selectionError(q.questionType, q.options.map((o) => o.label), a.selected, a.eliminated);
+  if (error) return { ok: false, reason: "selection", error };
+  return { ok: true, isCorrect: gradeChoice(q.options.filter((o) => o.isCorrect).map((o) => o.label), a.selected) };
+}
+
+/**
+ * Grades every sent question of one clinical case, then in one transaction claims the
+ * unanswered ones (a single UPDATE), adds the course stats and the session counters.
+ * Questions answered before (or meanwhile) keep their stored answer and are never counted twice.
+ */
+export async function submitCaseAnswers(userId: string, input: CaseAnswersInput): Promise<CaseOutcome> {
+  const guard = await openSession(userId, input.sessionId, "PRACTICE");
+  if (!guard.ok) return guard;
+  const ids = input.answers.map((a) => a.questionId);
+  const rows: CaseRow[] = await prisma.sessionQuestion.findMany({
+    where: { sessionId: input.sessionId, questionId: { in: ids } },
+    select: {
+      questionId: true,
+      position: true,
+      answeredAt: true,
+      isCorrect: true,
+      question: {
+        select: {
+          questionType: true,
+          courseId: true,
+          clinicalCaseId: true,
+          explanation: true,
+          answerText: true,
+          options: { select: { label: true, isCorrect: true } },
+        },
+      },
+    },
+  });
+  // Every question must be in this session and in this case
+  if (rows.length !== ids.length || rows.some((r) => r.question.clinicalCaseId !== input.caseId)) return { ok: false, reason: "not-found" };
+
+  const byId = new Map(rows.map((r) => [r.questionId, r]));
+  const grades = new Map<string, boolean | null>();
+  for (const a of input.answers) {
+    const row = byId.get(a.questionId)!;
+    if (row.answeredAt) continue;
+    const graded = gradeCaseAnswer(row, a);
+    if (!graded.ok) return graded;
+    grades.set(a.questionId, graded.isCorrect);
+  }
+
+  const now = new Date();
+  const toClaim = input.answers.filter((a) => grades.has(a.questionId));
+  const payload = JSON.stringify(
+    toClaim.map((a) => {
+      const qroc = byId.get(a.questionId)!.question.questionType === "QROC";
+      return {
+        question_id: a.questionId,
+        selected: qroc ? [] : [...a.selected].sort(),
+        eliminated: qroc ? [] : a.eliminated,
+        confidence: qroc ? null : a.confidence,
+        answer_text: qroc && a.text.trim() ? a.text.trim() : null,
+        is_correct: grades.get(a.questionId),
+        time_spent_sec: seconds(a.timeSpentSec),
+      };
+    }),
+  );
+
+  const claimedIds = new Set<string>();
+  if (toClaim.length > 0) {
+    await prisma.$transaction(
+      async (tx) => {
+        const claimed = await tx.$queryRaw<{ questionId: string }[]>`
+          UPDATE session_questions sq SET
+            selected_options = v.selected,
+            eliminated_options = v.eliminated,
+            confidence = v.confidence::"Confidence",
+            answer_text = v.answer_text,
+            is_correct = v.is_correct,
+            answered_at = ${now},
+            time_spent_sec = v.time_spent_sec
+          FROM jsonb_to_recordset(${payload}::jsonb) AS v(
+            question_id text, selected text[], eliminated text[], confidence text,
+            answer_text text, is_correct boolean, time_spent_sec int)
+          WHERE sq.session_id = ${input.sessionId} AND sq.question_id = v.question_id AND sq.answered_at IS NULL
+          RETURNING sq.question_id AS "questionId"`;
+        for (const c of claimed) claimedIds.add(c.questionId);
+
+        // Stats: graded questions only (a QROC counts once self-assessed)
+        const perCourse = new Map<string, { answered: number; correct: number }>();
+        let correct = 0;
+        for (const id of claimedIds) {
+          const isCorrect = grades.get(id);
+          if (isCorrect === null || isCorrect === undefined) continue;
+          const courseId = byId.get(id)!.question.courseId;
+          const c = perCourse.get(courseId) ?? { answered: 0, correct: 0 };
+          c.answered++;
+          if (isCorrect) {
+            c.correct++;
+            correct++;
+          }
+          perCourse.set(courseId, c);
+        }
+        for (const [courseId, c] of perCourse) {
+          await tx.userCourseStat.upsert({
+            where: { userId_courseId: { userId, courseId } },
+            create: { userId, courseId, answeredCount: c.answered, correctCount: c.correct, lastAnsweredAt: now },
+            update: { answeredCount: { increment: c.answered }, correctCount: { increment: c.correct }, lastAnsweredAt: now },
+          });
+        }
+        if (claimedIds.size > 0) {
+          await tx.studySession.update({
+            where: { id: input.sessionId },
+            data: { lastPosition: Math.max(...rows.map((r) => r.position)), correctCount: { increment: correct } },
+          });
+        }
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
+  }
+
+  // Stored answers for the questions not claimed here (answered before or meanwhile)
+  const unclaimed = ids.filter((id) => !claimedIds.has(id));
+  const stored = unclaimed.length
+    ? await prisma.sessionQuestion.findMany({ where: { sessionId: input.sessionId, questionId: { in: unclaimed } }, select: { questionId: true, isCorrect: true } })
+    : [];
+  const storedById = new Map(stored.map((s) => [s.questionId, s.isCorrect]));
+  const stats = await getOptionStats(rows.filter((r) => r.question.questionType !== "QROC").map((r) => r.questionId));
+
+  return {
+    ok: true,
+    corrections: input.answers.map((a) => {
+      const row = byId.get(a.questionId)!;
+      const isCorrect = claimedIds.has(a.questionId) ? (grades.get(a.questionId) ?? null) : (storedById.get(a.questionId) ?? null);
+      const qStats = row.question.questionType === "QROC" ? null : (stats.get(a.questionId) ?? null);
+      return { questionId: a.questionId, correction: buildCorrection(row.question, isCorrect, qStats), result: resultOf(isCorrect) };
+    }),
+  };
+}
+
+// ------------------------------------------------------------
 // Exam: save (graded, never returned) until the end (P2)
 // ------------------------------------------------------------
 

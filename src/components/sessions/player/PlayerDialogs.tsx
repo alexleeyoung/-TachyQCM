@@ -18,7 +18,7 @@ import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
-import { SHORTCUT_HELP } from "@/lib/sessions/shortcuts";
+import { CASE_SHORTCUT_HELP, SHORTCUT_HELP } from "@/lib/sessions/shortcuts";
 import { NOTE_MAX, REPORT_MESSAGE_MAX } from "@/lib/validations/player";
 import type { MapEntry, ReportReasonCode } from "@/types/player";
 
@@ -116,6 +116,40 @@ export function QuitDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>Rester</AlertDialogCancel>
           <AlertDialogAction onClick={onConfirm}>Quitter</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+// ------------------------------------------------------------
+// Clinical case: "Voir les réponses" with unanswered questions (C3)
+// ------------------------------------------------------------
+
+export function CaseEmptyDialog({
+  open,
+  count,
+  onOpenChange,
+  onConfirm,
+}: {
+  open: boolean;
+  count: number;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+}) {
+  const many = count > 1;
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent className="sm:max-w-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Voir les réponses quand même ?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {count} question{many ? "s" : ""} sans réponse {many ? "seront comptées fausses" : "sera comptée fausse"}.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Continuer le cas</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}>Voir les réponses</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -244,7 +278,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
           <DialogDescription>Désactivés pendant que tu écris.</DialogDescription>
         </DialogHeader>
         <ul className="grid gap-2 text-sm">
-          {SHORTCUT_HELP.map((s) => (
+          {[...SHORTCUT_HELP, ...CASE_SHORTCUT_HELP].map((s) => (
             <li key={s.label} className="flex items-center justify-between gap-4">
               <span>{s.label}</span>
               <KbdGroup>
