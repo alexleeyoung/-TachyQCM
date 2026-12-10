@@ -32,18 +32,3 @@ export function masteryLevel(rate: number): MasteryLevel {
   if (rate < 70) return "medium";
   return "high";
 }
-
-export interface CourseMastery {
-  courseId: string;
-  answered: number;
-  rate: number;
-}
-
-/** The `count` weakest courses among `courseIds` (with enough answers), weakest first. */
-export function weakestCourseIds(mastery: CourseMastery[], courseIds: Set<string>, count = 5): string[] {
-  return mastery
-    .filter((m) => courseIds.has(m.courseId) && m.answered >= MASTERY_MIN_ANSWERS)
-    .sort((a, b) => a.rate - b.rate || b.answered - a.answered)
-    .slice(0, count)
-    .map((m) => m.courseId);
-}

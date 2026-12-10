@@ -1,5 +1,5 @@
 import type { QuestionKind } from "@/lib/question-types";
-import type { QuestionGroup, SourceKind } from "@/lib/sessions/filters";
+import type { QuestionGroup } from "@/lib/sessions/filters";
 
 export interface BuilderCourse {
   id: string;
@@ -19,23 +19,10 @@ export interface BuilderModule {
   courses: BuilderCourse[];
 }
 
-/** A previous BY_QCM session's setup ("Dernière configuration"). */
-export interface BuilderSetup {
-  courseIds: string[];
-  types: QuestionKind[];
-  yearFrom: number | null;
-  yearTo: number | null;
-  sourceKinds: SourceKind[];
-  shuffle: boolean;
-  timing: "PRACTICE" | "EXAM";
-  timeLimitMinutes: number | null;
-}
-
 export interface BuilderData {
   year: { id: string; slug: string; name: string };
   modules: BuilderModule[];
   groups: QuestionGroup[];
-  lastSetup: BuilderSetup | null;
 }
 
 /** Module of the "Session par examen" catalog, in the year's order. */
