@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { builderReducer, initialBuilderState, type ModuleCourses } from "@/lib/sessions/builder-state";
 import { EMPTY_FILTERS } from "@/lib/sessions/filters";
-import { hotCourseIds, weakestCourseIds } from "@/lib/sessions/insights";
+import { hotCourseIds } from "@/lib/sessions/insights";
 import { filtersFromParams, filtersToSearch } from "@/lib/sessions/url";
 import { questionFiltersSchema } from "@/lib/validations/session";
 
@@ -102,13 +102,4 @@ describe("insights", () => {
     expect(hotCourseIds([{ courseId: "x", examCount: 1 }]).size).toBe(0);
   });
 
-  it("picks the weakest courses with enough answers", () => {
-    const mastery = [
-      { courseId: "a", answered: 20, rate: 30 },
-      { courseId: "b", answered: 3, rate: 0 },
-      { courseId: "c", answered: 10, rate: 55 },
-    ];
-    expect(weakestCourseIds(mastery, new Set(["a", "b", "c"]))).toEqual(["a", "c"]);
-    expect(weakestCourseIds(mastery, new Set(["c"]))).toEqual(["c"]);
-  });
 });

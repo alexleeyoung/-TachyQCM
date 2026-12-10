@@ -22,7 +22,7 @@ import {
 } from "@/server/session-questions";
 import { getYearCourseExamCounts, getYearModules } from "@/server/structure";
 import type { ShellModule, ShellYear } from "@/types/dashboard";
-import type { BuilderData, BuilderModule, BuilderSetup } from "@/types/session";
+import type { BuilderData, BuilderModule } from "@/types/session";
 
 // `yearId` is a FacultyYear id everywhere in this file.
 // TODO(faculty-3): also check that the year belongs to the faculty of the URL.
@@ -76,35 +76,6 @@ async function getCourseMastery(userId: string, yearId: string) {
   );
 }
 
-/** Setup of the student's latest BY_QCM session of the year. */
-async function getLastSetup(userId: string, yearId: string): Promise<BuilderSetup | null> {
-  const last = await prisma.studySession.findFirst({
-    where: { userId, facultyYearId: yearId, mode: "BY_QCM" },
-    orderBy: { createdAt: "desc" },
-    select: {
-      typeFilters: true,
-      kindFilters: true,
-      examYearFrom: true,
-      examYearTo: true,
-      shuffle: true,
-      timing: true,
-      timeLimitMinutes: true,
-      courses: { select: { courseId: true } },
-    },
-  });
-  if (!last || last.courses.length === 0) return null;
-  return {
-    courseIds: last.courses.map((c) => c.courseId),
-    types: last.typeFilters,
-    yearFrom: last.examYearFrom,
-    yearTo: last.examYearTo,
-    sourceKinds: last.kindFilters,
-    shuffle: last.shuffle,
-    timing: last.timing,
-    timeLimitMinutes: last.timeLimitMinutes,
-  };
-}
-
 /** Everything the "Session par QCM" builder needs for one accessible year. */
 export async function getBuilderData(
   userId: string,
@@ -112,12 +83,11 @@ export async function getBuilderData(
   loadModules: LoadModules = getYearModules,
   loadExamCounts: LoadExamCounts = getYearCourseExamCounts,
 ): Promise<BuilderData> {
-  const [modules, examCounts, groups, mastery, lastSetup] = await Promise.all([
+  const [modules, examCounts, groups, mastery] = await Promise.all([
     loadModules(year.id),
     loadExamCounts(year.id),
     getQuestionGroups(userId, year.id),
     getCourseMastery(userId, year.id),
-    getLastSetup(userId, year.id),
   ]);
   const hot = hotCourseIds(examCounts);
 
@@ -128,7 +98,7 @@ export async function getBuilderData(
     courses: m.courses.map((c) => ({ ...c, hot: hot.has(c.id), mastery: mastery.get(c.id) ?? null })),
   }));
 
-  return { year: { id: year.id, slug: year.slug, name: year.name }, modules: builderModules, groups, lastSetup };
+  return { year: { id: year.id, slug: year.slug, name: year.name }, modules: builderModules, groups };
 }
 
 // ------------------------------------------------------------

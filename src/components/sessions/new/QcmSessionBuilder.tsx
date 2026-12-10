@@ -7,10 +7,8 @@ import { createQcmSessionAction } from "@/actions/sessions";
 import { CoursePicker } from "@/components/sessions/new/CoursePicker";
 import { FilterPanel } from "@/components/sessions/new/FilterPanel";
 import { ModulePicker } from "@/components/sessions/new/ModulePicker";
-import { QuickStarts } from "@/components/sessions/new/QuickStarts";
 import { SessionNameField } from "@/components/sessions/new/SessionNameField";
 import { MobileStartBar, SummaryPanel } from "@/components/sessions/new/SessionSummary";
-import { buildQuickStarts } from "@/components/sessions/new/quick-starts";
 import { useSelectionPreview } from "@/components/sessions/new/use-selection-preview";
 import { builderReducer, initialBuilderState, type ModuleCourses } from "@/lib/sessions/builder-state";
 import { seenCourseIds } from "@/lib/sessions/course-picker";
@@ -70,8 +68,6 @@ export function QcmSessionBuilder({ data, initialFilters }: QcmSessionBuilderPro
   useEffect(() => {
     window.history.replaceState(null, "", filtersToSearch(year.slug, filters));
   }, [year.slug, filters]);
-
-  const quickStarts = buildQuickStarts({ data, dispatch });
 
   function clearCourses() {
     const previous = filters.courseIds;
@@ -138,7 +134,6 @@ export function QcmSessionBuilder({ data, initialFilters }: QcmSessionBuilderPro
     <>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
         <div className="grid min-w-0 gap-5">
-          <QuickStarts items={quickStarts} />
           <SessionNameField value={state.name} generated={generatedName} onChange={(name) => dispatch({ type: "name", name })} />
           <ModulePicker modules={modules} selected={state.moduleIds} onToggle={(moduleId) => dispatch({ type: "toggleModule", moduleId })} />
           <CoursePicker

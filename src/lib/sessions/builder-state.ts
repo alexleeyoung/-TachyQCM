@@ -1,6 +1,5 @@
 import type { QuestionKind } from "@/lib/question-types";
 import {
-  EMPTY_FILTERS,
   relaxFilter,
   type QuestionFilters,
   type QuestionPool,
@@ -26,20 +25,6 @@ export interface BuilderState {
 /** Courses of each module, to keep modules and courses consistent. */
 export type ModuleCourses = Map<string, string[]>;
 
-/** A full setup applied at once (quick starts, last configuration). */
-export interface Preset {
-  courseIds: string[];
-  pool?: QuestionPool;
-  types?: QuestionKind[];
-  yearFrom?: number | null;
-  yearTo?: number | null;
-  sourceKinds?: SourceKind[];
-  limit?: number | null;
-  shuffle?: boolean;
-  timing?: Timing;
-  timeLimit?: number | null;
-}
-
 export type BuilderAction =
   | { type: "name"; name: string }
   | { type: "toggleModule"; moduleId: string }
@@ -56,8 +41,7 @@ export type BuilderAction =
   | { type: "limit"; limit: number | null }
   | { type: "timing"; timing: Timing }
   | { type: "timeLimit"; minutes: number | null }
-  | { type: "shuffle"; shuffle: boolean }
-  | { type: "preset"; preset: Preset };
+  | { type: "shuffle"; shuffle: boolean };
 
 /** Modules that contain at least one of the courses, in the structure's order. */
 export function modulesOf(courseIds: string[], moduleCourses: ModuleCourses): string[] {
@@ -143,26 +127,6 @@ function reduceFilters(state: BuilderState, action: BuilderAction): BuilderState
   }
 }
 
-function applyPreset(state: BuilderState, p: Preset, moduleCourses: ModuleCourses): BuilderState {
-  return {
-    ...state,
-    moduleIds: modulesOf(p.courseIds, moduleCourses),
-    filters: {
-      ...EMPTY_FILTERS,
-      courseIds: p.courseIds,
-      pool: p.pool ?? "ALL",
-      types: p.types ?? [],
-      yearFrom: p.yearFrom ?? null,
-      yearTo: p.yearTo ?? null,
-      sourceKinds: p.sourceKinds ?? [],
-    },
-    limit: p.limit ?? null,
-    shuffle: p.shuffle ?? false,
-    timing: p.timing ?? "PRACTICE",
-    timeLimit: p.timeLimit ?? null,
-  };
-}
-
 export function builderReducer(moduleCourses: ModuleCourses) {
   return (state: BuilderState, action: BuilderAction): BuilderState => {
     const selection = reduceSelection(state, action, moduleCourses);
@@ -181,8 +145,6 @@ export function builderReducer(moduleCourses: ModuleCourses) {
         return { ...state, timeLimit: action.minutes };
       case "shuffle":
         return { ...state, shuffle: action.shuffle };
-      case "preset":
-        return applyPreset(state, action.preset, moduleCourses);
       default:
         return state;
     }
