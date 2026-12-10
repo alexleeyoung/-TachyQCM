@@ -25,6 +25,7 @@ export interface SummaryProps {
   moduleIndex: Map<string, number>;
   selected: string[];
   onRemove: (courseId: string) => void;
+  onRemoveModule: (moduleId: string) => void;
   onClear: () => void;
   counter: Omit<ComponentProps<typeof MatchCounter>, "className">;
   options: ComponentProps<typeof SessionOptions>;
@@ -60,6 +61,7 @@ export function SummaryPanel({ variant, className, ...props }: SummaryProps & { 
               moduleIndex={props.moduleIndex}
               selected={props.selected}
               onRemove={props.onRemove}
+              onRemoveModule={props.onRemoveModule}
               onClear={props.onClear}
               className="max-h-64 overflow-y-auto pr-1"
             />
@@ -105,6 +107,7 @@ export function MobileStartBar(props: SummaryProps) {
                 moduleIndex={props.moduleIndex}
                 selected={props.selected}
                 onRemove={props.onRemove}
+                onRemoveModule={props.onRemoveModule}
                 onClear={props.onClear}
               />
             </div>
