@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { SELECTION_ERRORS } from "@/lib/sessions/grading";
 import {
   blockSchema,
+  caseAnswersSchema,
   choiceAnswerSchema,
   draftSchema,
   favoriteSchema,
@@ -23,6 +24,7 @@ import {
   selfAssessQroc,
   setFlag,
   submitAnswer,
+  submitCaseAnswers,
   submitQroc,
   updateLastPosition,
 } from "@/server/answers";
@@ -106,6 +108,12 @@ export async function getQuestionBlockAction(input: unknown): Promise<PlayerResu
 
 export async function submitAnswerAction(input: unknown): Promise<PlayerResult<{ correction: Correction; result: MapResult }>> {
   return run(choiceAnswerSchema, input, "player", submitAnswer, (o) => ({ correction: o.correction, result: o.result }));
+}
+
+export async function submitCaseAnswersAction(
+  input: unknown,
+): Promise<PlayerResult<{ questionId: string; correction: Correction; result: MapResult }[]>> {
+  return run(caseAnswersSchema, input, "player", submitCaseAnswers, (o) => o.corrections);
 }
 
 export async function saveExamAnswerAction(input: unknown): Promise<PlayerResult<{ answered: boolean }>> {

@@ -11,18 +11,21 @@ import {
   saveExamAnswerAction,
   selfAssessQrocAction,
   submitAnswerAction,
+  submitCaseAnswersAction,
   submitQrocAction,
   updateLastPositionAction,
   type PlayerResult,
 } from "@/actions/player";
 import { useFacultyPath } from "@/components/faculty/FacultyProvider";
 import { useQuestionTimer } from "@/components/sessions/player/use-question-timer";
+import { caseProgress, casePositions, caseToCorrect, splitSeconds, stepOf } from "@/lib/sessions/case-view";
 import { nextMissing } from "@/lib/sessions/map";
 import { canEdit, initPlayerState, playerReducer } from "@/lib/sessions/player-state";
 import type { PlayerData } from "@/types/player";
 
 const DRAFT_DELAY_MS = 500;
 const POSITION_DELAY_MS = 1000;
+const AUTOSAVE_MS = 30_000;
 
 /** Session-level failures: the page must reload to show the new state. */
 const RELOAD_CODES = new Set(["completed", "time-up", "locked"]);
@@ -42,7 +45,9 @@ export function usePlayer(data: PlayerData) {
   });
   const [busy, setBusy] = useState<"answer" | "assess" | "finish" | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  const takeTime = useQuestionTimer(state.position);
+  // A clinical case is one step: its time runs while any of its rows is on screen
+  const stepPositions = stepOf(state.map, state.position)?.positions ?? [state.position];
+  const takeTime = useQuestionTimer(stepPositions[0]);
   const exam = state.timing === "EXAM";
 
   /** Toast the error; reload when the session itself changed (finished, time up, locked). */
@@ -100,13 +105,13 @@ export function usePlayer(data: PlayerData) {
     [sessionId],
   );
 
-  // ---------- exam: save the current answer when leaving it ----------
-  const saveExam = useCallback(
-    async (position: number): Promise<boolean> => {
+  // ---------- exam: save the answers of a step when leaving it ----------
+  const saveExamOne = useCallback(
+    async (position: number, timeSpentSec: number): Promise<boolean> => {
       const s = stateRef.current;
       const q = s.questions[position];
       if (!q || s.timing !== "EXAM" || s.completed || !s.dirty[position]) return true;
-      const base = { sessionId, questionId: q.questionId, timeSpentSec: takeTime() };
+      const base = { sessionId, questionId: q.questionId, timeSpentSec };
       if (q.type === "QROC") {
         if (!q.answer.text.trim()) return true;
         const result = await submitQrocAction({ ...base, text: q.answer.text });
@@ -125,18 +130,60 @@ export function usePlayer(data: PlayerData) {
       dispatch({ type: "saved", position, answered: result.data.answered });
       return true;
     },
-    [sessionId, takeTime, handleFailure],
+    [sessionId, handleFailure],
   );
+
+  /** Saves the changed answers among `positions`; the step's time is shared between them. */
+  const saveExam = useCallback(
+    async (positions: number[]): Promise<boolean> => {
+      const s = stateRef.current;
+      if (s.timing !== "EXAM" || s.completed) return true;
+      const dirty = positions.filter((p) => s.dirty[p]);
+      if (dirty.length === 0) return true;
+      const times = splitSeconds(takeTime(), dirty.length);
+      const results = await Promise.all(dirty.map((p, i) => saveExamOne(p, times[i] ?? 0)));
+      return results.every(Boolean);
+    },
+    [saveExamOne, takeTime],
+  );
+
+  /** Positions of the step on screen (the whole case, or the one question). */
+  const currentStep = useCallback(() => {
+    const s = stateRef.current;
+    return stepOf(s.map, s.position)?.positions ?? [s.position];
+  }, []);
 
   const goTo = useCallback(
     (position: number) => {
       const s = stateRef.current;
       if (position < 1 || position > s.map.length || position === s.position) return;
-      if (s.timing === "EXAM") void saveExam(s.position);
+      // Exam: leaving a step saves it (moving between the rows of a case doesn't)
+      const step = currentStep();
+      if (s.timing === "EXAM" && !step.includes(position)) void saveExam(step);
       dispatch({ type: "goto", position });
+    },
+    [saveExam, currentStep],
+  );
+
+  /** Opens / closes a row of the case; in an exam, closing a changed row saves it. */
+  const toggleRow = useCallback(
+    (position: number) => {
+      const s = stateRef.current;
+      if (s.timing === "EXAM" && s.openRows.includes(position)) void saveExam([position]);
+      dispatch({ type: "row", position });
     },
     [saveExam],
   );
+
+  // C6: exam answers saved every 30 s while some are not
+  useEffect(() => {
+    if (!exam || state.completed) return;
+    const timer = window.setInterval(() => {
+      const dirty = Object.entries(stateRef.current.dirty).filter(([, d]) => d).map(([p]) => Number(p));
+      if (dirty.length > 0) void saveExam(dirty);
+    }, AUTOSAVE_MS);
+    return () => window.clearInterval(timer);
+  }, [exam, state.completed, saveExam]);
 
   // ---------- practice: validate ----------
   const validate = useCallback(async () => {
@@ -165,10 +212,48 @@ export function usePlayer(data: PlayerData) {
     }
   }, [sessionId, takeTime, handleFailure]);
 
+  // ---------- practice: "Voir les réponses" of a clinical case ----------
+  const validateCase = useCallback(async () => {
+    const s = stateRef.current;
+    if (s.timing !== "PRACTICE" || s.completed) return;
+    const positions = casePositions(s.map, s.position);
+    const caseId = s.questions[s.position]?.clinicalCase?.id;
+    const { open } = caseToCorrect(positions, s.questions);
+    if (!caseId || open.length === 0) return;
+    setBusy("answer");
+    try {
+      const times = splitSeconds(takeTime(), open.length);
+      const result = await submitCaseAnswersAction({
+        sessionId,
+        caseId,
+        answers: open.map((q, i) => ({
+          questionId: q.questionId,
+          selected: q.answer.selected,
+          eliminated: q.answer.eliminated,
+          confidence: q.answer.confidence,
+          text: q.answer.text,
+          timeSpentSec: times[i] ?? 0,
+        })),
+      });
+      if (!result.success) return handleFailure(result);
+      const positionOf = new Map(open.map((q) => [q.questionId, q.position]));
+      const corrections = result.data.flatMap((c) => {
+        const position = positionOf.get(c.questionId);
+        return position === undefined ? [] : [{ position, correction: c.correction, result: c.result }];
+      });
+      dispatch({ type: "caseCorrected", corrections });
+      const after = playerReducer(s, { type: "caseCorrected", corrections });
+      const progress = caseProgress(positions, after.map, after.questions);
+      setAnnouncement(`Cas corrigé : ${progress.correct} réponse${progress.correct > 1 ? "s" : ""} juste${progress.correct > 1 ? "s" : ""} sur ${progress.total}`);
+    } finally {
+      setBusy(null);
+    }
+  }, [sessionId, takeTime, handleFailure]);
+
   const selfAssess = useCallback(
-    async (correct: boolean) => {
+    async (correct: boolean, position?: number) => {
       const s = stateRef.current;
-      const q = s.questions[s.position];
+      const q = s.questions[position ?? s.position];
       if (!q) return;
       setBusy("assess");
       const result = await selfAssessQrocAction({ sessionId, questionId: q.questionId, correct });
@@ -182,7 +267,7 @@ export function usePlayer(data: PlayerData) {
   // ---------- finish ----------
   const finish = useCallback(async () => {
     setBusy("finish");
-    await saveExam(stateRef.current.position);
+    await saveExam(Object.keys(stateRef.current.dirty).map(Number));
     const result = await finishSessionAction({ sessionId });
     if (!result.success) {
       setBusy(null);
@@ -198,8 +283,23 @@ export function usePlayer(data: PlayerData) {
     await finish();
   }, [finish]);
 
-  /** Exam: save the open question before leaving the page. */
-  const saveCurrent = useCallback(() => saveExam(stateRef.current.position), [saveExam]);
+  /** Exam: save the open step before leaving the page. */
+  const saveCurrent = useCallback(() => saveExam(currentStep()), [saveExam, currentStep]);
 
-  return { state, dispatch, busy, announcement, goTo, validate, selfAssess, finish, timeUp, scheduleDraft, handleFailure, saveCurrent };
+  return {
+    state,
+    dispatch,
+    busy,
+    announcement,
+    goTo,
+    toggleRow,
+    validate,
+    validateCase,
+    selfAssess,
+    finish,
+    timeUp,
+    scheduleDraft,
+    handleFailure,
+    saveCurrent,
+  };
 }
