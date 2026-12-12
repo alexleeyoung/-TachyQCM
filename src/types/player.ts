@@ -51,6 +51,8 @@ export interface Correction {
   explanation: string | null;
   modelAnswer: string | null;
   optionStats: OptionStats | null;
+  /** Comments of the question; null = comments are off for this student (comments part 1). */
+  commentCount: number | null;
 }
 
 /** The student's answer as stored (plus local edits in the client). */

@@ -203,7 +203,7 @@ describe("player reducer", () => {
   });
 
   it("locks a practice answer once corrected (P1), keeps exam answers editable (P2)", () => {
-    const correction = { correctLabels: ["A"], isCorrect: true, explanation: null, modelAnswer: null, optionStats: null };
+    const correction = { correctLabels: ["A"], isCorrect: true, explanation: null, modelAnswer: null, optionStats: null, commentCount: null };
     let s = state("PRACTICE", [question(1)]);
     s = playerReducer(s, { type: "toggle", position: 1, label: "A" });
     s = playerReducer(s, { type: "corrected", position: 1, correction, result: "correct" });

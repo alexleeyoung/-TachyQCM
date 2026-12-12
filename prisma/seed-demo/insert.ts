@@ -53,5 +53,7 @@ export async function insertAll(prisma: PrismaClient, data: DemoData) {
     prisma.auditLog.createMany({ data: extras.auditLogs }),
     prisma.facultyVisit.createMany({ data: extras.visits }),
     prisma.facultyInterest.createMany({ data: extras.interests }),
+    prisma.questionComment.createMany({ data: extras.comments }),
+    prisma.commentVote.createMany({ data: extras.commentVotes }),
   ]);
 }

@@ -79,7 +79,7 @@ function stateAt(position: number, over: Partial<PlayerData["session"]> = {}, ma
   return initPlayerState(data);
 }
 
-const correction = (isCorrect: boolean | null): Correction => ({ correctLabels: ["A"], isCorrect, explanation: "…", modelAnswer: null, optionStats: null });
+const correction = (isCorrect: boolean | null): Correction => ({ correctLabels: ["A"], isCorrect, explanation: "…", modelAnswer: null, optionStats: null, commentCount: null });
 
 describe("case steps", () => {
   it("groups each case into one step", () => {

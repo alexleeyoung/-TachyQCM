@@ -52,6 +52,8 @@ function toPlayerQuestion(p: StudentPreviewProps, withCorrection: boolean): Play
           explanation: values.explanation.trim() || null,
           modelAnswer: values.answerText.trim() || null,
           optionStats: p.optionStats ?? null,
+          // No comments section in the admin preview
+          commentCount: null,
         }
       : null,
   };

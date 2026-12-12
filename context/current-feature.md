@@ -1,18 +1,31 @@
-# Current Feature
+# Current Feature: Question comments – Part 1: Comments and "Utile" votes in the player
 
-<!-- Feature name and a short description -->
+Under each corrected question, a **Commentaires** section: students read what others wrote (most "▲ Utile" votes first), post their own comment, and vote on the useful ones. Spec: @context/features/comments-1-spec.md, rules: @context/features/comments-roadmap.md.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Migration `comments`: `QuestionComment` (body, `upCount`, `editedAt`, `deletedAt`) and `CommentVote` (`userId` + `commentId` primary key), CHECKs body 3–1000 characters and `up_count >= 0`; Cascade on user delete, Restrict on question.
+- **No spoilers**: comments and their count only reach a student once their correction is shown (practice after Valider / "Voir les réponses" for a case, exam mode only in the review after the end); refused by the service otherwise.
+- Access: the question is in one of the student's own sessions of a faculty year they can still open (same check as favorites / notes / reports); staff of the faculty may read and write.
+- Player: "Commentaires (n)" button under the `CorrectionPanel` (inline on desktop, bottom sheet below 768px), one section per question row of a corrected clinical case, every question in the exam review; `C` shortcut; open / closed remembered on the device.
+- Section: sort **Les plus utiles** (`upCount` desc, then newest) / **Récents**, "Nouveau" tag on comments of the last 24 h with 0 votes, 10 at a time with "Voir plus" (cursor), composer with counter and Ctrl + Enter, optimistic post, empty state, skeleton.
+- Each comment shows the author's **name and profile picture** (Google photo, else initials on `avatarColor`), level ("3A"), relative date, "modifié", body folded after 6 lines, **▲ Utile n** button; own comment: "Toi" tag, Modifier / Supprimer **at any time**.
+- Votes: one per student per comment, tap again to remove, not on one's own comment, optimistic; `upCount` updated in the same transaction as the vote row (double tap counts once).
+- Content rules (`checkCommentBody`): 3–1000 characters, no links, phone numbers or approval codes (`TQ-`); verified email to post; rate limit `comment` (10 comments / hour, 200 votes / hour); writes refused for a replaced device (`requireActiveUser`).
+- Comment count returned with the correction payload (`submitAnswer`, `submitCaseAnswers`, review data); payloads never carry the author's id or email.
+- `script/check-comments-1.ts` (refusals before correction, exam mode, no access, other faculty, replaced device; post / edit / delete own and refused on others; votes and `upCount`; sort and cursor pages; refused bodies) and Vitest tests for the pure helpers; lint, tests, build pass; 375px sheet usable.
 
 ## Notes
 
-<!-- any extra notes-->
+- Choose what to build (spec table): C1 model + list + post / edit / delete (recommended), C2 votes (recommended), C3 "Récents" + "Nouveau", C4 count on the button + `C` shortcut, C5 count dot in the question map (optional), C6 comments on the case statement (optional), C7 ▼ vote (not recommended: owner asked only for up), C8 ship behind a flag (staff + chosen students) until part 2 (moderation) is built.
+- Owner decisions already made: edit / delete own comment at any time (no 15-minute window); comments show name + profile picture like social media (profile card and "Voir le profil" come in part 6).
+- Don't open comments to all students before part 2 (reporting and moderation).
+- Demo seed: a few comments with votes on Alger 3A questions only (keep it small); never seed production.
+- Owner runs the dev server; Neon timeouts: retry at most 2 times.
 
 ## History
 

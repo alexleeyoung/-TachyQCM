@@ -3,7 +3,9 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { gradeChoice, selectionError, type SelectionError } from "@/lib/sessions/grading";
 import { MAX_QUESTION_SECONDS } from "@/lib/sessions/time";
-import { buildCorrection, finishIfTimeUp, finishOwnedSession, getOptionStats, loadOwnedSession, type OwnedSession } from "@/server/player";
+import { commentCountsFor } from "@/server/comments";
+import { buildCorrection, commentCountOf, finishIfTimeUp, finishOwnedSession, getOptionStats, loadOwnedSession, type OwnedSession } from "@/server/player";
+import type { CorrectionSource } from "@/server/player";
 import type { ConfidenceLevel, Correction, MapResult, Timing } from "@/types/player";
 
 export type PlayerFailure =
@@ -63,6 +65,17 @@ async function statsFor(questionId: string) {
   return (await getOptionStats([questionId])).get(questionId) ?? null;
 }
 
+/** Comment count shown on the correction (null: comments off for this student). */
+async function commentsFor(userId: string, questionId: string) {
+  return commentCountOf(await commentCountsFor(userId, [questionId]), questionId);
+}
+
+/** Correction of a QCM / QCS answer, with its option statistics and comment count. */
+async function choiceCorrection(userId: string, source: CorrectionSource, questionId: string, isCorrect: boolean | null) {
+  const [stats, comments] = await Promise.all([statsFor(questionId), commentsFor(userId, questionId)]);
+  return buildCorrection(source, isCorrect, stats, comments);
+}
+
 // ------------------------------------------------------------
 // Practice: validate a QCM / QCS answer
 // ------------------------------------------------------------
@@ -93,7 +106,7 @@ export async function submitAnswer(userId: string, input: ChoiceAnswerInput): Pr
   const stored = async (): Promise<CorrectionOutcome> => {
     const fresh = await loadSessionQuestion(input.sessionId, input.questionId);
     const isCorrect = fresh?.isCorrect ?? null;
-    return { ok: true, correction: buildCorrection(q, isCorrect, await statsFor(input.questionId)), result: resultOf(isCorrect) };
+    return { ok: true, correction: await choiceCorrection(userId, q, input.questionId, isCorrect), result: resultOf(isCorrect) };
   };
   if (sq.answeredAt) return stored();
 
@@ -128,7 +141,7 @@ export async function submitAnswer(userId: string, input: ChoiceAnswerInput): Pr
     return true;
   });
   if (!claimed) return stored();
-  return { ok: true, correction: buildCorrection(q, isCorrect, await statsFor(input.questionId)), result: resultOf(isCorrect) };
+  return { ok: true, correction: await choiceCorrection(userId, q, input.questionId, isCorrect), result: resultOf(isCorrect) };
 }
 
 // ------------------------------------------------------------
@@ -296,7 +309,10 @@ export async function submitCaseAnswers(userId: string, input: CaseAnswersInput)
     ? await prisma.sessionQuestion.findMany({ where: { sessionId: input.sessionId, questionId: { in: unclaimed } }, select: { questionId: true, isCorrect: true } })
     : [];
   const storedById = new Map(stored.map((s) => [s.questionId, s.isCorrect]));
-  const stats = await getOptionStats(rows.filter((r) => r.question.questionType !== "QROC").map((r) => r.questionId));
+  const [stats, comments] = await Promise.all([
+    getOptionStats(rows.filter((r) => r.question.questionType !== "QROC").map((r) => r.questionId)),
+    commentCountsFor(userId, ids),
+  ]);
 
   return {
     ok: true,
@@ -304,7 +320,7 @@ export async function submitCaseAnswers(userId: string, input: CaseAnswersInput)
       const row = byId.get(a.questionId)!;
       const isCorrect = claimedIds.has(a.questionId) ? (grades.get(a.questionId) ?? null) : (storedById.get(a.questionId) ?? null);
       const qStats = row.question.questionType === "QROC" ? null : (stats.get(a.questionId) ?? null);
-      return { questionId: a.questionId, correction: buildCorrection(row.question, isCorrect, qStats), result: resultOf(isCorrect) };
+      return { questionId: a.questionId, correction: buildCorrection(row.question, isCorrect, qStats, commentCountOf(comments, a.questionId)), result: resultOf(isCorrect) };
     }),
   };
 }
@@ -390,7 +406,8 @@ export async function submitQroc(userId: string, input: QrocInput): Promise<Qroc
     ]);
   }
   const isCorrect = sq.answeredAt ? sq.isCorrect : null;
-  return { ok: true, answered: true, correction: buildCorrection(sq.question, isCorrect, null), result: resultOf(isCorrect) };
+  const comments = await commentsFor(userId, input.questionId);
+  return { ok: true, answered: true, correction: buildCorrection(sq.question, isCorrect, null, comments), result: resultOf(isCorrect) };
 }
 
 export interface SelfAssessInput {
@@ -428,7 +445,8 @@ export async function selfAssessQroc(userId: string, input: SelfAssessInput): Pr
     return true;
   });
   const isCorrect = claimed ? input.correct : sq.isCorrect;
-  return { ok: true, correction: buildCorrection(q, isCorrect, null), result: resultOf(isCorrect) };
+  const comments = await commentsFor(userId, input.questionId);
+  return { ok: true, correction: buildCorrection(q, isCorrect, null, comments), result: resultOf(isCorrect) };
 }
 
 // ------------------------------------------------------------

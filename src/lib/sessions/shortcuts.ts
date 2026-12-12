@@ -10,6 +10,8 @@ export type ShortcutAction =
   | { type: "flag" }
   | { type: "map" }
   | { type: "help" }
+  /** Open / close the comments of the current question (C is option C). */
+  | { type: "comments" }
   /** Clinical case screen: open / close row N (1-based). */
   | { type: "row"; index: number };
 
@@ -39,6 +41,7 @@ export function shortcutFor(e: KeyLike, caseRows = 0): ShortcutAction | null {
   if (e.key === "ArrowRight") return { type: "next" };
   if (upper === "F") return { type: "flag" };
   if (upper === "M") return { type: "map" };
+  if (upper === "O") return { type: "comments" };
   if (e.key === "?") return { type: "help" };
   return null;
 }
@@ -51,6 +54,7 @@ export const SHORTCUT_HELP: { keys: string[]; label: string }[] = [
   { keys: ["←", "→"], label: "Question précédente / suivante" },
   { keys: ["F"], label: "Signaler pour révision" },
   { keys: ["M"], label: "Carte des questions" },
+  { keys: ["O"], label: "Ouvrir / fermer les commentaires (question corrigée)" },
   { keys: ["?"], label: "Afficher les raccourcis" },
 ];
 

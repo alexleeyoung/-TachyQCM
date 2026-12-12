@@ -13,6 +13,27 @@ export interface Extras {
   auditLogs: Prisma.AuditLogCreateManyInput[];
   visits: Prisma.FacultyVisitCreateManyInput[];
   interests: Prisma.FacultyInterestCreateManyInput[];
+  comments: Prisma.QuestionCommentCreateManyInput[];
+  commentVotes: Prisma.CommentVoteCreateManyInput[];
+}
+
+/** A few comments with "Utile" votes on two Cardiologie questions (comments part 1); upCount = vote rows. */
+function buildComments(content: Content, people: People, ctx: SeedContext) {
+  const [first, second] = pick(content, "Cardiologie", 2);
+  const student = (n: number) => people.students[n].id;
+  const comments: Prisma.QuestionCommentCreateManyInput[] = [];
+  const commentVotes: Prisma.CommentVoteCreateManyInput[] = [];
+  const add = (questionId: string, userId: string, body: string, hoursAgo: number, voters: string[]) => {
+    const id = newId();
+    comments.push({ id, questionId, userId, body, upCount: voters.length, createdAt: subDays(ctx.now, hoursAgo / 24) });
+    for (const voter of voters) commentVotes.push({ userId: voter, commentId: id, createdAt: subDays(ctx.now, hoursAgo / 48) });
+  };
+  add(first.id, student(0), "Piège classique : l'orthopnée oriente vers le cœur gauche, les œdèmes des membres inférieurs vers le cœur droit.", 72,
+    [student(1), student(2), student(3), people.ids.demo]);
+  add(first.id, student(1), "Tombé en 2023 P2 presque à l'identique, à bien retenir.", 30, [student(0)]);
+  add(first.id, student(2), "Je me suis fait avoir sur la D, la formulation est ambiguë.", 5, []);
+  add(second.id, people.ids.demo, "Voir le chapitre sur l'HTA du cours de sémiologie, tout y est.", 48, [student(0), student(4)]);
+  return { comments, commentVotes };
 }
 
 /** demo@ last saw Alger 5 days ago (an exam was published since); 2 emails wait for Constantine. */
@@ -110,5 +131,6 @@ export function buildExtras(content: Content, people: People, ctx: SeedContext):
     reports: buildReports(content, people, ctx),
     auditLogs: buildAuditLogs(content, people, ctx),
     ...buildFacultyRows(people, ctx),
+    ...buildComments(content, people, ctx),
   };
 }

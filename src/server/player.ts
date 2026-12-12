@@ -6,6 +6,7 @@ import { blockRange } from "@/lib/sessions/map";
 import { examDeadline, isPastDeadline } from "@/lib/sessions/time";
 import { examLabel } from "@/lib/sessions/exams";
 import { getAccessibleFacultyYearIds } from "@/server/access";
+import { commentCountsFor } from "@/server/comments";
 import type { Correction, MapEntry, OptionStats, PlayerData, PlayerLoad, PlayerQuestion } from "@/types/player";
 
 // Session player (overview, Business Rule 5). The student never receives
@@ -153,14 +154,25 @@ export interface CorrectionSource {
   options: { label: string; isCorrect: boolean }[];
 }
 
-export function buildCorrection(source: CorrectionSource, isCorrect: boolean | null, stats: OptionStats | null): Correction {
+export function buildCorrection(
+  source: CorrectionSource,
+  isCorrect: boolean | null,
+  stats: OptionStats | null,
+  commentCount: number | null = null,
+): Correction {
   return {
     correctLabels: source.options.filter((o) => o.isCorrect).map((o) => o.label).sort(),
     isCorrect,
     explanation: source.explanation,
     modelAnswer: source.answerText,
     optionStats: stats,
+    commentCount,
   };
+}
+
+/** Count of one question from `commentCountsFor` (null map = comments off). */
+export function commentCountOf(counts: Map<string, number> | null, questionId: string): number | null {
+  return counts ? (counts.get(questionId) ?? 0) : null;
 }
 
 /** Questions of positions [from, to]: content always, the correction only when it may be shown. */
@@ -197,7 +209,7 @@ async function loadQuestions(userId: string, session: OwnedSession, from: number
     .filter((r) => revealable(session, r.answeredAt) && r.question.questionType !== "QROC")
     .map((r) => r.question.id);
 
-  const [secrets, favorites, notes, stats] = await Promise.all([
+  const [secrets, favorites, notes, stats, comments] = await Promise.all([
     revealIds.length > 0
       ? prisma.question.findMany({
           where: { id: { in: revealIds } },
@@ -207,6 +219,7 @@ async function loadQuestions(userId: string, session: OwnedSession, from: number
     prisma.favorite.findMany({ where: { userId, questionId: { in: ids } }, select: { questionId: true } }),
     prisma.questionNote.findMany({ where: { userId, questionId: { in: ids } }, select: { questionId: true, note: true } }),
     getOptionStats(choiceRevealIds),
+    commentCountsFor(userId, revealIds),
   ]);
   const secretById = new Map(secrets.map((s) => [s.id, s]));
   const favoriteIds = new Set(favorites.map((f) => f.questionId));
@@ -235,7 +248,7 @@ async function loadQuestions(userId: string, session: OwnedSession, from: number
         confidence: r.confidence,
         answered: r.answeredAt !== null,
       },
-      correction: secret ? buildCorrection(secret, r.isCorrect, stats.get(q.id) ?? null) : null,
+      correction: secret ? buildCorrection(secret, r.isCorrect, stats.get(q.id) ?? null, commentCountOf(comments, q.id)) : null,
     };
   });
 }
