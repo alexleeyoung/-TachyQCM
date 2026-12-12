@@ -1,21 +1,18 @@
 # Current Feature
 
-Session par QCM: year summary instead of the histogram. In the "Années" row of `/sessions/new/qcm`, the histogram is removed and replaced by one summary line and a "Voir par année" list, so a long range (15+ years) never takes space.
+<!-- Feature name and a short description -->
 
 ## Status
 
-In Progress
+<!--Not Started | In Progress | Complete -->
 
 ## Goals
 
-- Delete `YearHistogram` (desktop and phone).
-- Under the "De / À" selects, always one line: "2010 → 2024 · 15 ans · 842 questions" ("Toutes les années · 842 questions" without a bound, "2024 · 120 questions" for one year). The count follows the other filters (same facet counts as before).
-- "Voir par année" link: popover from 768px, bottom sheet below. One row per exam year of the range, newest first, "120 questions", years with 0 dimmed; tapping a row keeps only that year and closes the list; "Toutes les années" in the footer clears the range when one is set.
-- Client only: no server, URL or session change.
+<!-- Goals and requirements -->
 
 ## Notes
 
-- Pure `yearRangeSummary` in `src/lib/sessions/filters.ts`, with tests.
+<!-- any extra notes-->
 
 ## History
 
@@ -83,3 +80,4 @@ In Progress
 - **2026-12-10 – Fix: Remove the QCM builder quick starts (completed)**: Owner request: the "Révision express", "Mes erreurs" and "Dernière configuration" buttons at the top of `/sessions/new/qcm` are gone (`QuickStarts.tsx` and `quick-starts.ts` deleted). Removed with them: `getLastSetup` (one query less per builder load), `BuilderSetup` / `BuilderData.lastSetup`, the `preset` reducer action (`Preset`, `applyPreset`) and the unused `weakestCourseIds` / `CourseMastery` with its test. The "Mes erreurs" pool filter in step 3 stays. Type-check, lint, 576 tests and build pass; the page checked in the browser on desktop (the only console warning was Playwright's `caret-color` hydration mismatch).
 - **2026-12-10 – Session par examen: Compact year filter and simpler filters (completed)**: With many exam years the "Année" chips wrapped onto many lines and pushed the exams down (owner chose the dropdown grid over a scrolling row or a from/to range). `ExamYearPicker`: one button ("Toutes les années" / "2024, 2019" / "2024, 2019 +2", pure `yearsSummary`) opening a popover with the years grouped by decade (`groupYearsByDecade`), each with its faceted count (0 dimmed), "Effacer" (years only, `clearFilter`) and "Terminé"; multi-select and URL `years=` unchanged; same in the mobile "Filtres" sheet. Owner requests in the same branch: the "Contenu" filter (Avec cas cliniques / Avec QROC) removed entirely (an exam is taken whole: filter key, facets, relax suggestion, active chip and URL `content=` gone, old links ignored; the admin exam table's own "Contenu" filter stays); module chips moved right under the session name; the quick picks bar removed ("Dernière année complète" and "Examens jamais faits" deleted, the latter covered by the Statut "Jamais fait" chip; "Mêmes périodes" moved to the end of the Période row as `SamePeriodMenu`, same behavior); `ExamQuickPicks`, `pickLatestYear`, `pickNeverDone` and their tests deleted. Client only, no migration. Type-check, lint, 576 tests and build pass. Browser (owner's dev server, 1440px and 375px): year picker, Effacer, an old `content=` link dropped, "Toutes les P2" / "Toutes les P4" filling the selection, no overflow. Not checked: light mode, a catalog with many decades (seed has 2021–2025).
 - **2026-12-10 – Session par QCM: Year selects above a range histogram (completed)**: In the "Années" row of `/sessions/new/qcm`, the "De / À" selects now come first and the histogram below shows only the exam years of the chosen range (pure `yearsInRange` in `src/lib/sessions/filters.ts`: a missing bound is open, nothing chosen = every year); hidden when the range holds fewer than 2 years. Counter, session creation and URL `from=` / `to=` unchanged. Owner first tried the Session par examen decade grid with Depuis / Jusqu'à buttons for QCM and dropped it before commit. Type-check, lint, tests and build pass; checked in the browser on desktop (`from=2022&to=2024` → 3 bars under the selects). With few years the bars are wide (owner not asked yet whether to keep them thin). Not checked: 375px, light mode.
+- **2026-12-12 – Session par QCM: Year summary instead of the histogram (completed)**: Owner request: a long year range (15+ years) made the histogram take too much space, on phones especially. `YearHistogram` deleted; under the "De / À" selects of `/sessions/new/qcm` there is now always one line, "2022 → 2024 · 3 ans · 66 questions" ("Toutes les années · 80 questions" without a bound, "2023 · 17 questions" for one year; pure `yearRangeSummary` in `src/lib/sessions/filters.ts`, count = the year facets under the other filters), and a "Voir par année" link (`YearSummary`: popover from 768px, vaul bottom sheet below) listing the range's years newest first with their question count, 0 dimmed; tapping a year keeps only it and closes the list, "Toutes les années" clears the range (new `onClearYears`). Client only: no server, URL or session change. 3 new Vitest tests, 578 pass; type-check, lint and build pass. Browser (owner's dev server, `demo@`): desktop list and picking 2023 (URL `from=2023&to=2023`), 375px sheet without overflow, no console errors; the "·" before the link is hidden on phones (it was left alone when the line wraps). Not checked: light mode.
