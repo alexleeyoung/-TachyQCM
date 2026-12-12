@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { BadgeCheck, CircleX, History, Megaphone, ShieldCheck, TriangleAlert } from "lucide-react";
 
+import { StaffCommentsCard } from "@/components/admin/comments/StaffCommentsCard";
 import { RelativeTime } from "@/components/admin/kit/RelativeTime";
 import { StatusBadge } from "@/components/admin/kit/StatusBadge";
 import { QuestionTypeBadge } from "@/components/admin/questions/BankBadges";
@@ -71,6 +72,7 @@ export function ReportGroupDetail({ detail, now }: { detail: Detail; now: number
       )}
 
       <ReportList reports={detail.reports} now={now} linkStudents={!workspace} />
+      {detail.comments.total > 0 && <StaffCommentsCard summary={detail.comments} />}
       {detail.closures.length > 0 && <ClosureList closures={detail.closures} now={now} />}
     </div>
   );

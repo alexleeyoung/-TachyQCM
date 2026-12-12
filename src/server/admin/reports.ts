@@ -25,6 +25,7 @@ import { examLabel, type ExamPeriod } from "@/lib/sessions/exams";
 import { writeAudit } from "@/server/audit";
 import { sendReportFixedEmail } from "@/server/email";
 import { examOrders, textCondition } from "@/server/admin/question-bank";
+import { getStaffComments } from "@/server/admin/question-comments";
 import { NOT_YOURS, type Actor } from "@/server/admin/questions";
 import { NOT_IN_FACULTY } from "@/server/admin/scope";
 import { getOptionStats } from "@/server/player";
@@ -334,7 +335,7 @@ export async function getReportGroup(facultyId: string, questionId: string, scop
   });
   if (!question) return null;
 
-  const [{ place, cases }, reports, stats, audits] = await Promise.all([
+  const [{ place, cases }, reports, stats, audits, comments] = await Promise.all([
     examOrders([question.examId]),
     prisma.questionReport.findMany({
       where: { questionId },
@@ -361,6 +362,7 @@ export async function getReportGroup(facultyId: string, questionId: string, scop
       take: 20,
       select: { createdAt: true, after: true, actor: { select: { name: true, email: true } } },
     }),
+    getStaffComments(questionId),
   ]);
 
   const at = place.get(questionId) ?? { number: 1, total: 1, caseNumber: null, index: 0, caseSize: 0 };
@@ -394,6 +396,7 @@ export async function getReportGroup(facultyId: string, questionId: string, scop
         : null,
     optionStats,
     suspect: question.questionType === "QROC" || checked ? null : suspectOption(optionStats, correct),
+    comments,
     reports: reports.map((r) => ({
       id: r.id,
       reason: r.reason,

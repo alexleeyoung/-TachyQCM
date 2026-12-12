@@ -146,6 +146,7 @@ From the dashboard the student sees two entry points.
 - 🛡️ Comment moderation: students "Signaler" a comment (one alert each, 20 per day); 5 alerts (or 1 from staff) hide it until a moderator decides; inbox `/admin/<faculty>/comments` and `/redaction/<faculty>/comments` (sub admins: comments on their own questions) with Garder / Masquer / Supprimer; admins ban a student from commenting (7 j / 30 j / définitif); the same text 3 times in an hour is refused (no bad-word filter: owner decision)
 - 🔔 Notifications (in-app, no email): every ▲ Utile and every reply on a student's comment, team replies, "… a aussi répondu" in a thread they replied in, pin and removal by the team; unread ones on the same comment merge into one line ("Amine B. et 4 autres…"); bell in the top bar (count from the shell data, refreshed by the session status tick), each kind can be turned off at `/settings/notifications`; opening one goes to the read-only discussion page `/<faculty>/questions/[id]/discussion` (only once the student was corrected on the question)
 - 🏅 "Mes commentaires" (`/<faculty>/comments`) and reputation tags from the ▲ received in the faculty: Contributeur (10), Contributeur confirmé (50), Référence (200)
+- 👀 For the content team: the question editor and the reports inbox show the question's top 5 comments read-only ("Commentaires (n)", pinned first, links to the moderation inbox)
 - 📊 Statistics: success rate per course and per module, weakest courses first
 - 🕐 Recent sessions on the dashboard
 - 🌙 Dark mode

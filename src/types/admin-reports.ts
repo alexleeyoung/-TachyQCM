@@ -1,6 +1,7 @@
 import type { EditorQuestionType, QuestionFormValues } from "@/lib/admin/question-form";
 import type { ReportTab } from "@/lib/admin/reports";
 import type { CaseInfo } from "@/lib/sessions/map";
+import type { StaffCommentsSummary } from "@/types/comments";
 import type { OptionStats, ReportReasonCode } from "@/types/player";
 
 /** G5: an option marked wrong that most students choose. */
@@ -89,6 +90,8 @@ export interface ReportGroupDetail {
   /** All students' answers (no minimum here, unlike the player). */
   optionStats: OptionStats | null;
   suspect: SuspectInfo | null;
+  /** Comments part 5: the question's top comments. */
+  comments: StaffCommentsSummary;
   reports: ReportEntry[];
   closures: ReportClosure[];
   /** Open reports escalated since the last decision (R2). */

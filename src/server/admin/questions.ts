@@ -13,6 +13,7 @@ import type { QuestionSave } from "@/lib/validations/admin/question";
 import { writeAudit, type AuditEntry } from "@/server/audit";
 import { getExamRow } from "@/server/admin/exams";
 import { assertImageUrl } from "@/server/admin/images";
+import { getStaffComments } from "@/server/admin/question-comments";
 import { appendPlace, compactExam, lockExam } from "@/server/admin/ordering";
 import { assertCaseIn, assertExamIn, assertQuestionIn, NOT_IN_FACULTY } from "@/server/admin/scope";
 import type { EditorCase } from "@/types/admin-cases";
@@ -179,11 +180,12 @@ export async function getQuestionForEdit(actor: Actor, facultyId: string, id: st
   });
   if (!q) return null;
 
-  const [exam, order, answersCount, sessions] = await Promise.all([
+  const [exam, order, answersCount, sessions, comments] = await Promise.all([
     loadEditorExam(facultyId, q.examId),
     loadExamOrder(q.examId),
     prisma.sessionQuestion.count({ where: { questionId: id, answeredAt: { not: null } } }),
     prisma.sessionQuestion.count({ where: { questionId: id } }),
+    getStaffComments(id),
   ]);
   if (!exam) return null;
   const [courses, clinicalCase] = await Promise.all([
@@ -217,6 +219,7 @@ export async function getQuestionForEdit(actor: Actor, facultyId: string, id: st
           ? { note: q.reviewNote, byName: q.reviewedBy?.name ?? q.reviewedBy?.email ?? null, at: q.reviewedAt?.toISOString() ?? null }
           : null,
       ready: q.status === "DRAFT" && !q.reviewNote && isReadyForReview({ readyForReviewAt: q.readyForReviewAt, authorRole: q.createdBy?.role ?? null }),
+      comments,
     },
     canEdit: canEditQuestion(actor, q.createdById),
     ...permissionsOf(actor),

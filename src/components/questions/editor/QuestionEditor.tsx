@@ -26,6 +26,7 @@ import { ImageField } from "@/components/questions/editor/ImageField";
 import { clearLocalDraft, localDraftKey, readLocalDraft, writeLocalDraft } from "@/components/questions/editor/local-draft";
 import { OptionsField } from "@/components/questions/editor/OptionsField";
 import { StudentPreview } from "@/components/questions/editor/StudentPreview";
+import { StaffCommentsCard } from "@/components/admin/comments/StaffCommentsCard";
 import { pastedImage, useImageUpload } from "@/components/questions/editor/use-image-upload";
 import { useSimilarQuestions } from "@/components/questions/editor/use-similar-questions";
 import { ClinicalCaseCard } from "@/components/sessions/player/ClinicalCaseCard";
@@ -516,7 +517,7 @@ function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorP
           </fieldset>
         </form>
 
-        <aside className={cn("xl:sticky xl:top-20", tab === "edit" && "hidden xl:block")}>
+        <aside className={cn("grid gap-4 xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto", tab === "edit" && "hidden xl:grid")}>
           <StudentPreview
             values={values}
             number={number}
@@ -525,6 +526,7 @@ function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorP
             examLabel={exam.studentLabel}
             clinicalCase={clinicalCase && caseInfo ? { ...clinicalCase, info: caseInfo } : null}
           />
+          {question && (question.status === "PUBLISHED" || question.comments.total > 0) && <StaffCommentsCard summary={question.comments} />}
         </aside>
       </div>
 
