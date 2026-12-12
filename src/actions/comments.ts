@@ -6,14 +6,26 @@ import {
   deleteCommentSchema,
   editCommentSchema,
   listCommentsSchema,
+  listRepliesSchema,
   postCommentSchema,
+  postReplySchema,
   reportCommentSchema,
   voteCommentSchema,
 } from "@/lib/validations/comments";
 import { assertActiveSession, requireUser } from "@/server/auth";
-import { deleteComment, editComment, listComments, postComment, reportComment, voteComment, type CommentFailureReason } from "@/server/comments";
+import {
+  deleteComment,
+  editComment,
+  listComments,
+  listReplies,
+  postComment,
+  postReply,
+  reportComment,
+  voteComment,
+  type CommentFailureReason,
+} from "@/server/comments";
 import { rateLimit, type RateLimitBucket } from "@/server/rate-limit";
-import type { CommentPage, CommentView } from "@/types/comments";
+import type { CommentPage, CommentView, ReplyPage } from "@/types/comments";
 
 export type CommentResult<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -27,6 +39,7 @@ const MESSAGES: Record<Exclude<CommentFailureReason, "invalid-body">, string> = 
   banned: "Tu ne peux plus commenter pour le moment.",
   "own-report": "Tu ne peux pas signaler ton propre commentaire.",
   removed: "Ce commentaire a été retiré par l'équipe : il ne peut plus être modifié.",
+  "parent-gone": "Ce commentaire n'est plus visible : tu ne peux plus y répondre.",
 };
 const RATE_LIMITED = "Trop d'actions d'un coup. Réessaie dans quelques minutes.";
 const ERROR = "Une erreur est survenue. Réessaie.";
@@ -87,8 +100,18 @@ export async function editCommentAction(input: unknown): Promise<CommentResult<C
   return run(editCommentSchema, input, "player", editComment, (o) => o.comment);
 }
 
-export async function deleteCommentAction(input: unknown): Promise<CommentResult<null>> {
-  return run(deleteCommentSchema, input, "player", deleteComment, () => null);
+/** Replies (comments part 3): same bucket and rules as a comment. */
+export async function postReplyAction(input: unknown): Promise<CommentResult<CommentView>> {
+  return run(postReplySchema, input, "comment", postReply, (o) => o.comment);
+}
+
+export async function listRepliesAction(input: unknown): Promise<CommentResult<ReplyPage>> {
+  return run(listRepliesSchema, input, "player", listReplies, (o) => ({ replies: o.replies, nextCursor: o.nextCursor }), false);
+}
+
+/** `placeholder`: a comment with replies stays as "Commentaire supprimé". */
+export async function deleteCommentAction(input: unknown): Promise<CommentResult<{ placeholder: boolean }>> {
+  return run(deleteCommentSchema, input, "player", deleteComment, (o) => ({ placeholder: o.placeholder }));
 }
 
 export async function voteCommentAction(input: unknown): Promise<CommentResult<{ upCount: number; voted: boolean }>> {

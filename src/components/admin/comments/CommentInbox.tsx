@@ -337,6 +337,7 @@ function QueueListView({ tab, items, currentId, onSelect, now, className }: Queu
               >
                 <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                   <span className="truncate font-medium text-foreground">{c.authorName}</span>
+                  {c.isReply && <span className="shrink-0 rounded-md bg-muted px-1.5 py-px text-[11px]">Réponse</span>}
                   {time && (
                     <span className="ml-auto shrink-0">
                       <RelativeTime iso={time} now={now} />

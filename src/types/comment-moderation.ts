@@ -16,6 +16,8 @@ export interface QueueItem {
   /** Open alerts per reason. */
   reasons: Partial<Record<CommentReportReason, number>>;
   upCount: number;
+  /** A reply under another comment (comments part 3). */
+  isReply: boolean;
   createdAt: string;
   /** ISO: the oldest open alert. */
   oldestReportAt: string | null;

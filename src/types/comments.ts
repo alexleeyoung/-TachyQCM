@@ -2,6 +2,7 @@
 // author's id or email.
 
 import type { CommentSort } from "@/lib/comments/rules";
+import type { CommentBadges } from "@/lib/comments/thread";
 
 export interface CommentAuthor {
   name: string;
@@ -28,11 +29,34 @@ export interface CommentView {
   /**
    * Comments part 2, only ever not "visible" for its author: "pending" = hidden by the alerts,
    * waiting for a moderator; "removed" = hidden or deleted by a moderator.
+   * "deleted" (part 3): a top-level comment that is gone but still has replies, shown to everyone
+   * as "Commentaire supprimé" with no text and no author.
    */
-  status: "visible" | "pending" | "removed";
+  status: "visible" | "pending" | "removed" | "deleted";
   /** Reason code chosen by the moderator ("removed" only). */
   removedReason: string | null;
   author: CommentAuthor;
+  // Comments part 3
+  /** Null for a top-level comment. */
+  parentId: string | null;
+  /** Public replies (top-level comments only). */
+  replyCount: number;
+  /** "📌 Épinglé par l'équipe", shown first. */
+  pinned: boolean;
+  badges: CommentBadges;
+  /** ISO date of the correction change this comment predates, or null. */
+  beforeCorrection: string | null;
+}
+
+export interface ReplyPage {
+  replies: CommentView[];
+  nextCursor: string | null;
+}
+
+export interface ListRepliesInput {
+  sessionId: string;
+  parentId: string;
+  cursor: string | null;
 }
 
 export interface CommentPage {

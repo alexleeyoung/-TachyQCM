@@ -142,6 +142,7 @@ From the dashboard the student sees two entry points.
 - 📝 Private notes on any question
 - 🚩 Report a question (wrong answer, typo, outdated, missing image)
 - 💬 Comments under each question, shown once it is corrected (never before: no spoilers), most "▲ Utile" votes first; staff and beta students for now (`COMMENTS_ACCESS`, roadmap: `context/features/comments-roadmap.md`)
+- ↩️ Replies (one level: a reply to a reply attaches to the same comment, "@Nom"), "Équipe TachyQCM" / "Auteur de la question" badges, one comment pinned by the team per question (shown first), grey "Avant la modification de la correction (date)" tag on comments older than the latest correction change; a deleted comment with replies stays as "Commentaire supprimé"
 - 🛡️ Comment moderation: students "Signaler" a comment (one alert each, 20 per day); 5 alerts (or 1 from staff) hide it until a moderator decides; inbox `/admin/<faculty>/comments` and `/redaction/<faculty>/comments` (sub admins: comments on their own questions) with Garder / Masquer / Supprimer; admins ban a student from commenting (7 j / 30 j / définitif); the same text 3 times in an hour is refused (no bad-word filter: owner decision)
 - 📊 Statistics: success rate per course and per module, weakest courses first
 - 🕐 Recent sessions on the dashboard
@@ -543,6 +544,7 @@ model User {
   comments            QuestionComment[]
   commentVotes        CommentVote[]
   commentsHidden        QuestionComment[] @relation("CommentHiddenBy")
+  commentsPinned        QuestionComment[] @relation("CommentPinnedBy")
   commentReports        CommentReport[]   @relation("CommentReportAuthor")
   commentReportsHandled CommentReport[]   @relation("CommentReportHandler")
 
@@ -902,6 +904,8 @@ model Question {
   // "Prête à relire" (redaction part 2): when the author sent the draft to the review queue.
   // Drafts of admins (or of deleted accounts) count as ready without it; sending back clears it.
   readyForReviewAt DateTime?    @map("ready_for_review_at")
+  // Comments part 3: latest change of the correct options of a published question
+  correctionChangedAt DateTime? @map("correction_changed_at")
 
   exam             Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
   course           Course            @relation(fields: [courseId], references: [id], onDelete: Restrict)
@@ -1070,17 +1074,27 @@ model QuestionComment {
   hiddenById   String?   @map("hidden_by_id") // moderator who hid or deleted it
   hiddenReason String?   @map("hidden_reason") // CommentReportReason, shown to the author
   reportCount  Int       @default(0) @map("report_count") // open alerts
+  // Replies (comments part 3): one level; replyCount = public replies, recomputed in the same transaction
+  parentId   String?   @map("parent_id")
+  replyCount Int       @default(0) @map("reply_count")
+  pinnedAt   DateTime? @map("pinned_at") // one per question (partial unique index)
+  pinnedById String?   @map("pinned_by_id")
 
-  question Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
-  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  hiddenBy User?           @relation("CommentHiddenBy", fields: [hiddenById], references: [id], onDelete: SetNull)
+  question Question          @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hiddenBy User?             @relation("CommentHiddenBy", fields: [hiddenById], references: [id], onDelete: SetNull)
+  pinnedBy User?             @relation("CommentPinnedBy", fields: [pinnedById], references: [id], onDelete: SetNull)
+  parent   QuestionComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  QuestionComment[] @relation("CommentReplies")
   votes    CommentVote[]
   reports  CommentReport[]
 
   @@index([questionId, upCount(sort: Desc), createdAt(sort: Desc)])
   @@index([questionId, createdAt(sort: Desc)])
+  @@index([parentId, createdAt])
   @@index([userId, createdAt])
   @@index([hiddenById])
+  @@index([pinnedById])
   @@map("question_comments")
 }
 

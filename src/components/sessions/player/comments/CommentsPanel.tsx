@@ -4,7 +4,7 @@ import { Ban, MessageCircle } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 
 import { CommentComposer } from "@/components/sessions/player/comments/CommentComposer";
-import { CommentItem } from "@/components/sessions/player/comments/CommentItem";
+import { CommentThread } from "@/components/sessions/player/comments/CommentThread";
 import { CommentsSkeleton } from "@/components/sessions/player/comments/CommentsSkeleton";
 import { useCommentThread } from "@/components/sessions/player/comments/use-comment-thread";
 import { Button } from "@/components/ui/button";
@@ -85,17 +85,16 @@ export function CommentsPanel({ sessionId, questionId, onCount, sheet = false }:
       {state.status === "ready" && state.comments.length > 0 && (
         <ul className="divide-y" aria-label="Commentaires">
           {state.comments.map((c) => (
-            <CommentItem
-              key={c.id}
-              comment={c}
-              now={state.now}
-              canModerate={state.canModerate}
-              onVote={() => void t.vote(c)}
-              onEdit={(body) => t.edit(c.id, body)}
-              onDelete={() => t.remove(c.id)}
-              onReport={(reason, message) => t.report(c.id, reason, message)}
-              onModerate={(kind, reason) => t.moderate(c.id, kind, reason)}
-            />
+            <li key={c.id}>
+              <CommentThread
+                sessionId={sessionId}
+                comment={c}
+                now={state.now}
+                canModerate={state.canModerate}
+                banned={state.bannedUntil !== null}
+                thread={t}
+              />
+            </li>
           ))}
         </ul>
       )}

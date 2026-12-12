@@ -170,6 +170,7 @@ model User {
   comments            QuestionComment[]
   commentVotes        CommentVote[]
   commentsHidden      QuestionComment[]    @relation("CommentHiddenBy")
+  commentsPinned      QuestionComment[]    @relation("CommentPinnedBy")
   commentReports      CommentReport[]      @relation("CommentReportAuthor")
   commentReportsHandled CommentReport[]    @relation("CommentReportHandler")
 
@@ -541,6 +542,9 @@ model Question {
   // "Prête à relire" (redaction part 2): when the author sent the draft to the review queue.
   // Drafts of admins (or of deleted accounts) count as ready without it; sending back clears it.
   readyForReviewAt DateTime?    @map("ready_for_review_at")
+  // Comments part 3: last time the editor changed the correct options (or the type) of a
+  // published question; comments posted before it get "Avant la modification de la correction".
+  correctionChangedAt DateTime? @map("correction_changed_at")
 
   exam             Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
   course           Course            @relation(fields: [courseId], references: [id], onDelete: Restrict)
@@ -710,17 +714,31 @@ model QuestionComment {
   hiddenById   String?   @map("hidden_by_id")
   hiddenReason String?   @map("hidden_reason") // CommentReportReason code chosen by the moderator
   reportCount  Int       @default(0) @map("report_count") // open alerts, kept in the same transaction
+  // Replies (comments part 3): one level only, a reply's parent never has a parent (checked by the
+  // service). replyCount = public replies (not deleted, not hidden), recomputed in the same
+  // transaction as every change of a reply. Cascade: deleting an account removes its comments,
+  // and with them the replies they received (Restrict would block the account deletion).
+  parentId   String?   @map("parent_id")
+  replyCount Int       @default(0) @map("reply_count")
+  // Pinned by the team (one per question: partial unique index in the migration)
+  pinnedAt   DateTime? @map("pinned_at")
+  pinnedById String?   @map("pinned_by_id")
 
-  question Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
-  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  hiddenBy User?           @relation("CommentHiddenBy", fields: [hiddenById], references: [id], onDelete: SetNull)
+  question Question          @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hiddenBy User?             @relation("CommentHiddenBy", fields: [hiddenById], references: [id], onDelete: SetNull)
+  pinnedBy User?             @relation("CommentPinnedBy", fields: [pinnedById], references: [id], onDelete: SetNull)
+  parent   QuestionComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  QuestionComment[] @relation("CommentReplies")
   votes    CommentVote[]
   reports  CommentReport[]
 
   @@index([questionId, upCount(sort: Desc), createdAt(sort: Desc)])
   @@index([questionId, createdAt(sort: Desc)])
+  @@index([parentId, createdAt])
   @@index([userId, createdAt])
   @@index([hiddenById])
+  @@index([pinnedById])
   @@map("question_comments")
 }
 

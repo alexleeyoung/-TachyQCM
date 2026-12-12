@@ -21,6 +21,7 @@ import { prisma } from "@/lib/prisma";
 import { searchTerms } from "@/lib/sessions/exam-filters";
 import { examLabel, type ExamPeriod } from "@/lib/sessions/exams";
 import { writeAudit } from "@/server/audit";
+import { syncReplyCount } from "@/server/comments";
 import { examOrders } from "@/server/admin/question-bank";
 import type { Actor } from "@/server/admin/questions";
 import { NOT_IN_FACULTY } from "@/server/admin/scope";
@@ -113,6 +114,7 @@ interface QueueRow {
   deletedAt: Date | null;
   reportCount: number;
   upCount: number;
+  isReply: boolean;
   reasons: Partial<Record<CommentReportReason, number>> | null;
   oldestReportAt: Date | null;
   handledAt: Date | null;
@@ -131,7 +133,7 @@ export async function listCommentQueue(facultyId: string, tab: CommentTab, state
   const rows = await prisma.$queryRaw<QueueRow[]>`
     SELECT c.id, c.body, COALESCE(au.name, au.email) AS "authorName", c.created_at AS "createdAt",
            c.hidden_at AS "hiddenAt", c.hidden_by_id AS "hiddenById", c.deleted_at AS "deletedAt",
-           c.report_count AS "reportCount", c.up_count AS "upCount",
+           c.report_count AS "reportCount", c.up_count AS "upCount", (c.parent_id IS NOT NULL) AS "isReply",
            rep.reasons, rep.oldest AS "oldestReportAt",
            ${tab === "hidden" ? Prisma.sql`c.hidden_at` : Prisma.sql`GREATEST(hr.at, CASE WHEN c.hidden_by_id IS NOT NULL THEN COALESCE(c.deleted_at, c.hidden_at) END)`} AS "handledAt",
            q.id AS "questionId", q.exam_id AS "examId", q.question_type::text AS type, (q.clinical_case_id IS NOT NULL) AS "inCase",
@@ -159,6 +161,7 @@ export async function listCommentQueue(facultyId: string, tab: CommentTab, state
       reportCount: r.reportCount,
       reasons: r.reasons ?? {},
       upCount: r.upCount,
+      isReply: r.isReply,
       createdAt: r.createdAt.toISOString(),
       oldestReportAt: r.oldestReportAt?.toISOString() ?? null,
       handledAt: r.handledAt?.toISOString() ?? null,
@@ -332,6 +335,9 @@ async function moderatedComment(actor: Actor, facultyId: string, commentId: stri
       id: true,
       body: true,
       userId: true,
+      questionId: true,
+      parentId: true,
+      pinnedAt: true,
       hiddenAt: true,
       hiddenById: true,
       deletedAt: true,
@@ -366,6 +372,7 @@ export async function keepComment(actor: Actor, facultyId: string, commentId: st
     });
     if (shown.count === 0) throw new AdminError(ALREADY_REMOVED);
     if (closed.count === 0 && !comment.hiddenAt) throw new AdminError(NOTHING_TO_KEEP);
+    if (comment.parentId) await syncReplyCount(tx, comment.parentId);
     await writeAudit(tx, {
       actorId: actor.id,
       action: "UPDATE",
@@ -389,6 +396,7 @@ async function removeComment(actor: Actor, facultyId: string, commentId: string,
       data: { hiddenAt: now, hiddenById: actor.id, hiddenReason: reason, reportCount: 0, ...(kind === "deleted" ? { deletedAt: now } : {}) },
     });
     if (removed.count === 0) throw new AdminError(ALREADY_REMOVED);
+    if (comment.parentId) await syncReplyCount(tx, comment.parentId);
     const closed = await tx.commentReport.updateMany({
       where: { commentId, status: "OPEN" },
       data: { status: "ACCEPTED", handledById: actor.id, handledAt: now },
@@ -412,6 +420,70 @@ export function hideComment(actor: Actor, facultyId: string, commentId: string, 
 
 export function deleteCommentByStaff(actor: Actor, facultyId: string, commentId: string, reason: CommentReportReason, now = new Date()): Promise<DecisionResult> {
   return removeComment(actor, facultyId, commentId, reason, "deleted", now);
+}
+
+export const PIN_TOP_LEVEL_ONLY = "Seul un commentaire (pas une réponse) peut être épinglé.";
+export const PIN_VISIBLE_ONLY = "Ce commentaire n'est pas visible des étudiants : il ne peut pas être épinglé.";
+export const NOT_PINNED = "Ce commentaire n'est plus épinglé.";
+export const PIN_CONFLICT = "Un autre commentaire vient d'être épinglé. Recharge les commentaires.";
+
+/**
+ * Épingler (R3): one pinned comment per question, shown first whatever the sort; pinning
+ * another one unpins the first. Admins on every question; sub admins on their own questions in
+ * their faculties. One audit row (the replaced pin is named in it).
+ */
+export async function pinComment(actor: Actor, facultyId: string, commentId: string, now = new Date()): Promise<{ commentId: string; replacedId: string | null }> {
+  const comment = await moderatedComment(actor, facultyId, commentId);
+  if (comment.parentId) throw new AdminError(PIN_TOP_LEVEL_ONLY);
+  if (commentStatus(comment) !== "visible") throw new AdminError(PIN_VISIBLE_ONLY);
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const previous = await tx.questionComment.findFirst({
+        where: { questionId: comment.questionId, pinnedAt: { not: null }, id: { not: commentId } },
+        select: { id: true },
+      });
+      if (previous) await tx.questionComment.update({ where: { id: previous.id }, data: { pinnedAt: null, pinnedById: null } });
+      const pinned = await tx.questionComment.updateMany({
+        where: { id: commentId, deletedAt: null, hiddenAt: null },
+        data: { pinnedAt: now, pinnedById: actor.id },
+      });
+      if (pinned.count === 0) throw new AdminError(PIN_VISIBLE_ONLY);
+      await writeAudit(tx, {
+        actorId: actor.id,
+        action: "UPDATE",
+        entityType: "comment",
+        entityId: commentId,
+        facultyId,
+        before: { ...auditSnapshot(comment), pinned: comment.pinnedAt !== null },
+        after: { userId: comment.userId, moderation: "pinned", replacedId: previous?.id ?? null },
+      });
+      return { commentId, replacedId: previous?.id ?? null };
+    });
+  } catch (error) {
+    // Two pins at the same instant: the partial unique index keeps one
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new AdminError(PIN_CONFLICT);
+    throw error;
+  }
+}
+
+/** Désépingler (R3), with its audit row. */
+export async function unpinComment(actor: Actor, facultyId: string, commentId: string): Promise<{ commentId: string }> {
+  const comment = await moderatedComment(actor, facultyId, commentId);
+  if (!comment.pinnedAt) throw new AdminError(NOT_PINNED);
+  return prisma.$transaction(async (tx) => {
+    const unpinned = await tx.questionComment.updateMany({ where: { id: commentId, pinnedAt: { not: null } }, data: { pinnedAt: null, pinnedById: null } });
+    if (unpinned.count === 0) throw new AdminError(NOT_PINNED);
+    await writeAudit(tx, {
+      actorId: actor.id,
+      action: "UPDATE",
+      entityType: "comment",
+      entityId: commentId,
+      facultyId,
+      before: { ...auditSnapshot(comment), pinned: true },
+      after: { userId: comment.userId, moderation: "unpinned" },
+    });
+    return { commentId };
+  });
 }
 
 /**

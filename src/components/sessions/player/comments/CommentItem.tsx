@@ -1,10 +1,11 @@
 "use client";
 
-import { Ellipsis, EyeOff, Flag, Pencil, ShieldAlert, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Ellipsis, EyeOff, Flag, MessageSquareReply, Pencil, Pin, PinOff, ShieldAlert, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { CommentReasonDialog } from "@/components/comments/CommentReasonDialog";
 import { CommentComposer } from "@/components/sessions/player/comments/CommentComposer";
+import { BeforeCorrectionTag, PinnedTag, QuestionAuthorBadge, TeamBadge } from "@/components/sessions/player/comments/CommentTags";
 import { UpvoteButton } from "@/components/sessions/player/comments/UpvoteButton";
 import {
   AlertDialog,
@@ -22,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PENDING_TEXT, removedText, type CommentReportReason } from "@/lib/comments/moderation";
 import { isNewComment, needsFold } from "@/lib/comments/rules";
+import { DELETED_PLACEHOLDER } from "@/lib/comments/thread";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CommentView } from "@/types/comments";
@@ -36,25 +38,51 @@ interface CommentItemProps {
   onDelete: () => Promise<void>;
   onReport: (reason: CommentReportReason, message: string | null) => Promise<boolean>;
   onModerate: (kind: "hide" | "delete", reason: CommentReportReason) => Promise<boolean>;
+  /** "Répondre" (absent when replying isn't possible). */
+  onReply?: () => void;
+  /** Épingler / Désépingler (staff, top-level comments). */
+  onPin?: () => void;
+  /** A reply: smaller picture. */
+  compact?: boolean;
+  /** The replies, under the text. */
+  children?: ReactNode;
 }
 
 type Dialog = "delete" | "report" | "hide" | "staffDelete" | null;
 
+/** "Commentaire supprimé": gone, but its replies keep their place. */
+function DeletedComment({ compact, children }: { compact: boolean; children?: ReactNode }) {
+  return (
+    <div className="flex gap-3 py-3">
+      <span className={cn("shrink-0 rounded-full bg-muted", compact ? "size-7" : "size-9")} aria-hidden="true" />
+      <div className="grid min-w-0 flex-1 gap-1.5">
+        <p className="pt-1.5 text-sm text-muted-foreground italic">{DELETED_PLACEHOLDER}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /**
- * One comment: picture and name like on social media, text, "▲ Utile", Modifier / Supprimer on
- * one's own, Signaler on the others' (and Masquer / Supprimer for staff). Its author alone sees
- * a hidden comment, with its state.
+ * One comment or reply: picture and name like on social media, team / author badges, text,
+ * "▲ Utile" and "Répondre", Modifier / Supprimer on one's own, Signaler on the others' (and
+ * Masquer / Supprimer / Épingler for staff). Its author alone sees a hidden comment, with its state.
  */
-export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDelete, onReport, onModerate }: CommentItemProps) {
+export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDelete, onReport, onModerate, onReply, onPin, compact = false, children }: CommentItemProps) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [pending, setPending] = useState(false);
   const [unfolded, setUnfolded] = useState(false);
+  if (c.status === "deleted") return <DeletedComment compact={compact}>{children}</DeletedComment>;
+
   const foldable = needsFold(c.body);
   const removed = c.status === "removed";
   // Removed by the team: kept as a record for its author, nothing more to do on it
   const hasMenu = !editing && !removed;
+  const w = c.parentId
+    ? { your: "ta réponse", this: "cette réponse", it: "Elle" }
+    : { your: "ton commentaire", this: "ce commentaire", it: "Il" };
 
   const run = async (task: () => Promise<boolean>) => {
     setPending(true);
@@ -64,12 +92,13 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
   };
 
   return (
-    <li className={cn("flex gap-3 py-3", c.status !== "visible" && "opacity-80")}>
-      <Avatar className="size-9 shrink-0">
+    <div className={cn("flex gap-3", compact ? "py-2.5" : "py-3", c.status !== "visible" && "opacity-80")}>
+      <Avatar className={cn("shrink-0", compact ? "size-7" : "size-9")}>
         {c.author.image && <AvatarImage src={c.author.image} alt="" referrerPolicy="no-referrer" />}
-        <AvatarFallback className={cn("text-xs font-semibold", c.author.avatarClass)}>{c.author.initials}</AvatarFallback>
+        <AvatarFallback className={cn("font-semibold", compact ? "text-[10px]" : "text-xs", c.author.avatarClass)}>{c.author.initials}</AvatarFallback>
       </Avatar>
       <div className="grid min-w-0 flex-1 gap-1.5">
+        {c.pinned && <PinnedTag />}
         <div className="flex min-w-0 items-start gap-2">
           <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
             <span className="truncate font-semibold">{c.author.name}</span>
@@ -78,7 +107,9 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
                 Toi
               </Badge>
             )}
-            {c.author.level && <span className="text-xs text-muted-foreground">· {c.author.level}</span>}
+            {c.badges.team && <TeamBadge />}
+            {c.badges.questionAuthor && <QuestionAuthorBadge />}
+            {!c.badges.team && c.author.level && <span className="text-xs text-muted-foreground">· {c.author.level}</span>}
             <span className="text-xs text-muted-foreground">
               · <time dateTime={c.createdAt}>{formatRelative(c.createdAt, now)}</time>
               {c.editedAt && " · modifié"}
@@ -92,7 +123,7 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
           {hasMenu && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="-mt-1 size-8 shrink-0" aria-label={c.mine ? "Actions de ton commentaire" : "Actions du commentaire"}>
+                <Button variant="ghost" size="icon" className="-mt-1 size-8 shrink-0" aria-label={c.mine ? `Actions de ${w.your}` : `Actions de ${w.this}`}>
                   <Ellipsis />
                 </Button>
               </DropdownMenuTrigger>
@@ -107,27 +138,33 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
                     </DropdownMenuItem>
                   </>
                 ) : (
+                  <DropdownMenuItem disabled={c.reportedByMe} onSelect={() => setDialog("report")}>
+                    <Flag /> {c.reportedByMe ? "Déjà signalé" : "Signaler"}
+                  </DropdownMenuItem>
+                )}
+                {onPin && c.status === "visible" && (
                   <>
-                    <DropdownMenuItem disabled={c.reportedByMe} onSelect={() => setDialog("report")}>
-                      <Flag /> {c.reportedByMe ? "Déjà signalé" : "Signaler"}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={onPin}>{c.pinned ? <><PinOff /> Désépingler</> : <><Pin /> Épingler</>}</DropdownMenuItem>
+                  </>
+                )}
+                {canModerate && !c.mine && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => setDialog("hide")}>
+                      <EyeOff /> Masquer…
                     </DropdownMenuItem>
-                    {canModerate && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => setDialog("hide")}>
-                          <EyeOff /> Masquer…
-                        </DropdownMenuItem>
-                        <DropdownMenuItem variant="destructive" onSelect={() => setDialog("staffDelete")}>
-                          <Trash2 /> Supprimer…
-                        </DropdownMenuItem>
-                      </>
-                    )}
+                    <DropdownMenuItem variant="destructive" onSelect={() => setDialog("staffDelete")}>
+                      <Trash2 /> Supprimer…
+                    </DropdownMenuItem>
                   </>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
         </div>
+
+        {c.beforeCorrection && <BeforeCorrectionTag changedAt={c.beforeCorrection} />}
 
         {c.status !== "visible" && (
           <p
@@ -147,6 +184,7 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
             submitLabel="Enregistrer"
             pending={saving}
             autoFocus
+            ariaLabel={`Modifier ${w.your}`}
             onCancel={() => setEditing(false)}
             onSubmit={async (body) => {
               setSaving(true);
@@ -172,19 +210,30 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
               </button>
             )}
             {c.status === "visible" && (
-              <div>
+              <div className="flex flex-wrap items-center gap-1">
                 <UpvoteButton count={c.upCount} voted={c.votedByMe} own={c.mine} onToggle={onVote} />
+                {onReply && (
+                  <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={onReply}>
+                    <MessageSquareReply className="size-4" aria-hidden="true" />
+                    Répondre
+                  </Button>
+                )}
               </div>
             )}
           </>
         )}
+        {children}
       </div>
 
       <AlertDialog open={dialog === "delete"} onOpenChange={(o) => setDialog(o ? "delete" : null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Supprimer ton commentaire ?</AlertDialogTitle>
-            <AlertDialogDescription>Il disparaîtra pour tout le monde, avec ses votes.</AlertDialogDescription>
+            <AlertDialogTitle>Supprimer {w.your} ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {c.replyCount > 0
+                ? "Son texte sera remplacé par « Commentaire supprimé ». Les réponses resteront visibles."
+                : `${w.it} disparaîtra pour tout le monde, avec ses votes.`}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Annuler</AlertDialogCancel>
@@ -203,7 +252,7 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
       <CommentReasonDialog
         open={dialog === "report"}
         onOpenChange={(o) => setDialog(o ? "report" : null)}
-        title="Signaler ce commentaire"
+        title={`Signaler ${w.this}`}
         description="L'équipe le vérifiera. Un commentaire signalé par plusieurs étudiants est masqué en attendant."
         confirmLabel="Signaler"
         withMessage
@@ -213,8 +262,8 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
       <CommentReasonDialog
         open={dialog === "hide"}
         onOpenChange={(o) => setDialog(o ? "hide" : null)}
-        title="Masquer ce commentaire"
-        description="Il ne sera plus visible des étudiants. Son auteur verra la raison."
+        title={`Masquer ${w.this}`}
+        description={`${w.it} ne sera plus visible des étudiants. Son auteur verra la raison.`}
         confirmLabel="Masquer"
         destructive
         pending={pending}
@@ -223,13 +272,13 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
       <CommentReasonDialog
         open={dialog === "staffDelete"}
         onOpenChange={(o) => setDialog(o ? "staffDelete" : null)}
-        title="Supprimer ce commentaire"
-        description="Il disparaîtra pour tout le monde. Son auteur verra la raison."
+        title={`Supprimer ${w.this}`}
+        description={`${w.it} disparaîtra pour tout le monde. Son auteur verra la raison.`}
         confirmLabel="Supprimer"
         destructive
         pending={pending}
         onConfirm={(reason) => run(() => onModerate("delete", reason))}
       />
-    </li>
+    </div>
   );
 }

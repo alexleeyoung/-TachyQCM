@@ -383,7 +383,8 @@ export async function updateQuestion(
     assertImageUrl(facultyId, values.imageUrl, before.imageUrl);
 
     const status = can(actor.role, "question.publish") ? values.status : before.status;
-    if (correctionChanged({ type: before.questionType, options: before.options }, values) && !confirmCorrection) {
+    const changedCorrection = correctionChanged({ type: before.questionType, options: before.options }, values);
+    if (changedCorrection && !confirmCorrection) {
       const answers = await tx.sessionQuestion.count({ where: { questionId: id, answeredAt: { not: null } } });
       if (answers > 0) return { ok: false, reason: "confirm-correction", answers };
     }
@@ -410,6 +411,8 @@ export async function updateQuestion(
         reviewNote: null,
         readyForReviewAt,
         ...(publishing ? { reviewedById: actor.id, reviewedAt: now } : {}),
+        // Comments part 3: students' comments posted before it get "Avant la modification de la correction"
+        ...(changedCorrection && before.status === "PUBLISHED" ? { correctionChangedAt: now } : {}),
       },
     });
     if (claimed.count !== 1) return { ok: false, reason: "stale" };

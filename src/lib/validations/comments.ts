@@ -17,6 +17,9 @@ export const listCommentsSchema = z.object({
 });
 
 export const postCommentSchema = z.object({ sessionId: id, questionId: id, body });
+/** parentId may be a reply: the service attaches to its parent (one level). */
+export const postReplySchema = z.object({ sessionId: id, parentId: id, body });
+export const listRepliesSchema = z.object({ sessionId: id, parentId: id, cursor: z.string().max(120).nullable() });
 export const editCommentSchema = z.object({ sessionId: id, commentId: id, body });
 export const deleteCommentSchema = z.object({ sessionId: id, commentId: id });
 export const voteCommentSchema = z.object({ sessionId: id, commentId: id, voted: z.boolean() });
