@@ -82,7 +82,7 @@ export async function listCommentsAction(input: unknown): Promise<CommentResult<
     input,
     "player",
     listComments,
-    (o) => ({ comments: o.comments, nextCursor: o.nextCursor, total: o.total, canModerate: o.canModerate, bannedUntil: o.bannedUntil }),
+    (o) => ({ comments: o.comments, nextCursor: o.nextCursor, total: o.total, canModerate: o.canModerate, bannedUntil: o.bannedUntil, focus: o.focus }),
     false,
   );
 }

@@ -1,18 +1,34 @@
-# Current Feature
+# Current Feature: Question comments Part 4 – Notifications and contributor profile
 
-<!-- Feature name and a short description -->
+In-app notifications when someone votes ▲ Utile on or replies to a student's comment, a read-only discussion page, and a small contributor profile ("Mes commentaires" + reputation tags). Spec: @context/features/comments-4-spec.md, rules: @context/features/comments-roadmap.md.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **N1 Notifications** (migration `notifications`): `Notification` model (`userId`, `actorId?` SetNull, `kind` `COMMENT_UPVOTE | COMMENT_REPLY | COMMENT_PINNED | COMMENT_REMOVED | TEAM_REPLY`, `commentId?`, `questionId?`, `facultyId`, `actorCount` default 1, `readAt?`, `createdAt`, `updatedAt`; index `(user_id, read_at, updated_at)`; Cascade on user delete)
+- Every ▲ Utile and every reply notifies the comment's author, created in the same transaction as the vote / reply; pin and removal by the team notify too; a student is never notified of their own action
+- No flood: an unread notification on the same comment and kind is updated (latest actor, `actorCount` + 1, moved to the top: "Amine Benali et 4 autres…"); once read, the next action starts a new row
+- Removing a vote keeps the notification; a vote removed and re-added by the same person doesn't notify twice (per actor, comment and kind within 24 h)
+- Thread replies: the parent's author is notified of every reply; people who already replied in the thread get "… a aussi répondu" unless turned off
+- Bell in the student top bar with the unread count (read with the shell data, one indexed count, no polling; refreshed by the `SessionWatch` tick if cheap); popover (sheet on phones) with the last 30, newest first; "Tout marquer comme lu"
+- `/settings/notifications`: turn off each kind; no email by default
+- **N2 Discussion page** `/<faculty>/questions/[id]/discussion`: statement, correction, explanation, comments opened on the comment; only when the student was already corrected on that question in one of their sessions, else "Réponds d'abord à cette question dans une session"
+- **N3 "Mes commentaires"** `/<faculty>/comments` (sidebar under Favoris): own comments with question excerpt, votes, replies, status (Masqué / Épinglé), link to the discussion page
+- Reputation: total ▲ received in the faculty; tags "Contributeur" (10), "Contributeur confirmé" (50), "Référence" (200) next to the name in comments; computed from `upCount` sums (cache in `user_comment_stats` only if too slow)
+- Pure `src/lib/notifications/` (merge rule, labels, links) and `src/lib/comments/reputation.ts`; services `src/server/notifications.ts` (`notify`, `listNotifications`, `markRead`, `unreadCount`) and `listMyComments` / `getDiscussion` in `src/server/comments.ts`
+- `script/check-comments-4.ts`: author notified on every vote / reply (never oneself), merge count and latest actor, read then new vote = new row, remove + re-add notifies once, kinds turned off, discussion refused before correction, reputation levels
+- Lint, tests, build pass; 375px usable
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner choice table (spec): N1 recommended, N2 recommended (needed by N1), N3 yes, N4 weekly email digest optional, N5 PWA push later. Ask the owner which to build at `start`.
+- Profiles (part 6) are not built yet: actor name and photo come from `User.name` / `User.image` for now.
+- No-spoiler rule from part 1 (`correctedFor`) applies to the discussion page; the `COMMENTS_ACCESS` flag still gates everything.
+- Notifications must be written inside the existing comment transactions (`voteComment`, `postReply`, `pinComment`, `hideComment` / `deleteCommentByStaff`).
+
 ## History
 
 <!--keep this updated earliest to latest -->

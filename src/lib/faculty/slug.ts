@@ -19,6 +19,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "subscription",
   "favorites",
   "statistics",
+  "comments",
+  "questions",
   "seed",
   "_next",
   "favicon.ico",

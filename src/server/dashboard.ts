@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { countTypes, type TypeGroup } from "@/lib/question-types";
 import { computeStreakFromDays } from "@/lib/streak";
 import { getAccessibleFacultyYearIds } from "@/server/access";
+import { commentsEnabledFor } from "@/server/comments";
+import { unreadCount } from "@/server/notifications";
 import { getStaffCounts, staffBadge } from "@/server/staff";
 import { getYearModules } from "@/server/structure";
 import type {
@@ -78,7 +80,8 @@ export const getShellData = cache(
     select: { name: true, email: true, image: true, role: true, emailVerified: true },
   });
   const yearIdsPromise = getAccessibleFacultyYearIds(userId, facultyId);
-  const [user, yearRows, subscriptions, modules, staffCounts] = await Promise.all([
+  const commentsPromise = commentsEnabledFor(userId);
+  const [user, yearRows, subscriptions, modules, staffCounts, commentsEnabled, unread] = await Promise.all([
     userPromise,
     yearIdsPromise.then((yearIds) =>
       prisma.facultyYear.findMany({
@@ -90,6 +93,8 @@ export const getShellData = cache(
     getActiveSubscriptions(userId, facultyId, now),
     yearIdsPromise.then((yearIds) => getModules(yearIds, loadModules)),
     userPromise.then((u) => getStaffCounts(userId, u.role)),
+    commentsPromise,
+    commentsPromise.then((on) => (on ? unreadCount(userId) : 0)),
   ]);
 
   const name = user.name ?? user.email.split("@")[0];
@@ -103,6 +108,8 @@ export const getShellData = cache(
       role: user.role,
       emailVerified: user.emailVerified !== null,
       staffBadge: staffBadge(staffCounts),
+      commentsEnabled,
+      unreadNotifications: unread,
     },
     years: yearRows.map((y) => ({ id: y.id, slug: y.studyYear.slug, name: y.studyYear.name })),
     subscriptions,

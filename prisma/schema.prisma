@@ -133,6 +133,8 @@ model User {
   lastFacultyId String?   @map("last_faculty_id") // last faculty opened (also in the tq_faculty cookie)
   // Comments part 2: posting refused until then (reading and voting still allowed)
   commentBannedUntil DateTime? @map("comment_banned_until")
+  // Comments part 4: notification kinds the user turned off (empty = all on)
+  notificationsOff NotificationKind[] @default([]) @map("notifications_off")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
@@ -173,6 +175,8 @@ model User {
   commentsPinned      QuestionComment[]    @relation("CommentPinnedBy")
   commentReports      CommentReport[]      @relation("CommentReportAuthor")
   commentReportsHandled CommentReport[]    @relation("CommentReportHandler")
+  notifications       Notification[]       @relation("NotificationRecipient")
+  notificationsCaused Notification[]       @relation("NotificationActor")
 
   @@index([lastFacultyId])
   @@map("users")
@@ -246,6 +250,7 @@ model Faculty {
   lastUsers User[]            @relation("LastFaculty")
   visits    FacultyVisit[]
   interests FacultyInterest[]
+  notifications Notification[]
   requests  ContentRequest[]
 
   @@map("faculties")
@@ -732,6 +737,8 @@ model QuestionComment {
   replies  QuestionComment[] @relation("CommentReplies")
   votes    CommentVote[]
   reports  CommentReport[]
+  notifications      Notification[] @relation("NotificationComment")
+  replyNotifications Notification[] @relation("NotificationReply")
 
   @@index([questionId, upCount(sort: Desc), createdAt(sort: Desc)])
   @@index([questionId, createdAt(sort: Desc)])
@@ -791,6 +798,47 @@ model CommentVote {
   @@id([userId, commentId])
   @@index([commentId])
   @@map("comment_votes")
+}
+
+enum NotificationKind {
+  COMMENT_UPVOTE
+  COMMENT_REPLY // a student replied to your comment
+  TEAM_REPLY // the team replied to your comment
+  THREAD_REPLY // someone replied in a thread you replied in ("… a aussi répondu")
+  COMMENT_PINNED
+  COMMENT_REMOVED
+}
+
+// In-app notifications (comments part 4). While unread, a new action of the same kind on the same
+// comment updates the row instead of adding one (partial unique index in the migration):
+// latest actor shown, actorIds = distinct people, moved to the top by updatedAt.
+model Notification {
+  id         String           @id @default(cuid())
+  userId     String           @map("user_id") // who receives it
+  actorId    String?          @map("actor_id") // latest person who did it
+  actorIds   String[]         @default([]) @map("actor_ids") // distinct people merged in this row
+  actorCount Int              @default(1) @map("actor_count")
+  kind       NotificationKind
+  commentId  String           @map("comment_id") // the recipient's comment (or the thread's comment)
+  replyId    String?          @map("reply_id") // latest reply (reply kinds)
+  questionId String           @map("question_id") // no foreign key: link only (questions are never hard-deleted)
+  facultyId  String           @map("faculty_id")
+  readAt     DateTime?        @map("read_at")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @default(now()) @map("updated_at")
+
+  user    User             @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor   User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  comment QuestionComment  @relation("NotificationComment", fields: [commentId], references: [id], onDelete: Cascade)
+  reply   QuestionComment? @relation("NotificationReply", fields: [replyId], references: [id], onDelete: SetNull)
+  faculty Faculty          @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, updatedAt])
+  @@index([commentId])
+  @@index([replyId])
+  @@index([actorId])
+  @@index([facultyId])
+  @@map("notifications")
 }
 
 model QuestionReport {

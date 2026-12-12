@@ -10,6 +10,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { useShellData } from "@/components/layout/DashboardShellProvider";
 import { useSelectedYear } from "@/hooks/use-selected-year";
 import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { MAIN_NAV, isActivePath } from "@/lib/navigation";
@@ -20,12 +21,14 @@ export function SidebarNav() {
   const pathname = usePathname();
   const { withYear } = useSelectedYear();
   const { setOpenMobile } = useSidebar();
+  const { user } = useShellData();
+  const items = MAIN_NAV.filter((item) => !item.comments || user.commentsEnabled);
 
   return (
     <SidebarGroup className="pt-4">
       <SidebarGroupContent>
         <SidebarMenu className="gap-1">
-          {MAIN_NAV.map((item) => {
+          {items.map((item) => {
             if (item.children) {
               return (
                 <SidebarNavSubmenu

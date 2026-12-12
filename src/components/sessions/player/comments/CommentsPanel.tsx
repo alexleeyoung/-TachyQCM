@@ -21,11 +21,13 @@ interface CommentsPanelProps {
   onCount: Dispatch<SetStateAction<number>>;
   /** Phones: the composer sticks to the bottom of the sheet. */
   sheet?: boolean;
+  /** Discussion page (part 4): this comment's thread first, opened and highlighted. */
+  focusId?: string | null;
 }
 
 /** Header with the sort, composer, list and "Voir plus" of one question's comments. */
-export function CommentsPanel({ sessionId, questionId, onCount, sheet = false }: CommentsPanelProps) {
-  const t = useCommentThread(sessionId, questionId, onCount);
+export function CommentsPanel({ sessionId, questionId, onCount, sheet = false, focusId = null }: CommentsPanelProps) {
+  const t = useCommentThread(sessionId, questionId, onCount, focusId);
   const { state } = t;
 
   // M3: a banned student reads and votes, but the composer gives way to the ban's end date
@@ -93,6 +95,7 @@ export function CommentsPanel({ sessionId, questionId, onCount, sheet = false }:
                 canModerate={state.canModerate}
                 banned={state.bannedUntil !== null}
                 thread={t}
+                focus={state.focus?.rootId === c.id ? { replyId: state.focus.replyId } : null}
               />
             </li>
           ))}
