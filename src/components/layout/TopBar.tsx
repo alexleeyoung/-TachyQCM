@@ -23,11 +23,16 @@ export function TopBar({ viewSwitch, faculties }: TopBarProps) {
       {/* With a faculty switcher, its emblem names the faculty on phones: keeps the bar within 375px */}
       <FacultyLogo facultyFromSm={faculties.length > 1} />
       <div className="ml-auto flex items-center gap-1.5 max-[359px]:gap-1 sm:gap-2">
-        {viewSwitch && <ViewSwitcher {...viewSwitch} />}
+        {/* Staff on phones: the view switch and the theme move into the user menu (keeps 375px) */}
+        {viewSwitch && (
+          <div className="hidden sm:contents">
+            <ViewSwitcher {...viewSwitch} />
+          </div>
+        )}
         {faculties.length > 1 && <FacultySwitcher faculties={faculties} />}
         <YearSwitcher />
         <NotificationBell />
-        <ThemeToggle />
+        <ThemeToggle className={viewSwitch ? "max-sm:hidden" : undefined} />
         <UserMenu viewSwitch={viewSwitch} />
       </div>
     </header>

@@ -10,17 +10,16 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 
-export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-
+export function ThemeToggle({ className }: { className?: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="icon-sm"
-          className="rounded-xl text-muted-foreground hover:text-foreground"
+          className={cn("rounded-xl text-muted-foreground hover:text-foreground", className)}
           aria-label="Changer le thème"
         >
           <Sun className="dark:hidden" />
@@ -28,18 +27,26 @@ export function ThemeToggle() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
-          <DropdownMenuRadioItem value="light">
-            <Sun /> Clair
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="dark">
-            <Moon /> Sombre
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="system">
-            <Monitor /> Système
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
+        <ThemeRadioItems />
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Clair / Sombre / Système, also used inside the staff user menu on phones. */
+export function ThemeRadioItems() {
+  const { theme, setTheme } = useTheme();
+  return (
+    <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+      <DropdownMenuRadioItem value="light">
+        <Sun /> Clair
+      </DropdownMenuRadioItem>
+      <DropdownMenuRadioItem value="dark">
+        <Moon /> Sombre
+      </DropdownMenuRadioItem>
+      <DropdownMenuRadioItem value="system">
+        <Monitor /> Système
+      </DropdownMenuRadioItem>
+    </DropdownMenuRadioGroup>
   );
 }

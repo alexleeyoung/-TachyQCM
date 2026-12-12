@@ -25,6 +25,7 @@ import {
   type Viewer,
 } from "@/server/profiles";
 import { isPublicStorageConfigured } from "@/lib/r2";
+import { getStaffCounts } from "@/server/staff";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -195,12 +196,16 @@ async function main() {
   expect("card shows the bio's first line", card?.bioLine === "Externe passionnée de cardio");
 
   console.log("Reports and moderation");
+  const badge = async (u: { id: string; role: string }) => (await getStaffCounts(u.id, u.role as Viewer["role"])).commentsByFaculty.alger ?? 0;
+  const [adminBefore, subBefore, oranBefore] = [await badge(admin), await badge(subAlger), await badge(subOran)];
   const r1 = await reportProfile(v(visitor), alger.id, { handle: handle!, reason: "NAME", message: null });
   const r2 = await reportProfile(v(visitor), alger.id, { handle: handle!, reason: "BIO", message: null });
   const r3 = await reportProfile(v(author), alger.id, { handle: handle!, reason: "NAME", message: null });
   expect("one open report per student", r1.ok && !r1.already && r2.ok && r2.already);
   expect("one's own profile can't be reported", !r3.ok && r3.reason === "own");
   expect("Profils tab counts it", (await countReportedProfiles(alger.id)) >= 1 && (await listReportedProfiles(alger.id)).some((p) => p.handle === handle));
+  expect("the reported profile counts once in the Commentaires badge (admin, Alger sub admin)", (await badge(admin)) === adminBefore + 1 && (await badge(subAlger)) === subBefore + 1);
+  expect("not in an Oran sub admin's badge", (await badge(subOran)) === oranBefore);
   expect("an Oran sub admin can't moderate in Alger", await rejects(() => moderateProfile(v(subOran), alger.id, handle!, "name")));
   expect("staff profiles can't be moderated", await rejects(async () => {
     const h = await prisma.user.update({ where: { id: subOran.id }, data: { handle: `staff-${Date.now().toString(36)}` }, select: { handle: true } });
@@ -209,6 +214,7 @@ async function main() {
   const reset = await moderateProfile(v(subAlger), alger.id, handle!, "name");
   const after = await prisma.user.findUniqueOrThrow({ where: { id: author.id }, select: { displayName: true, displayNameChangedAt: true } });
   expect("Réinitialiser le nom → 'Étudiant TachyQCM' and locked", after.displayName === "Étudiant TachyQCM" && after.displayNameChangedAt !== null && reset.closed === 1);
+  expect("the badge drops once handled", (await badge(admin)) === adminBefore);
   const report = await prisma.profileReport.findFirstOrThrow({ where: { profileUserId: author.id }, select: { status: true, handledById: true } });
   expect("the report is closed as accepted", report.status === "ACCEPTED" && report.handledById === subAlger.id);
   const audit = await prisma.auditLog.findFirst({ where: { entityType: "user", entityId: author.id, actorId: subAlger.id }, select: { after: true, facultyId: true } });

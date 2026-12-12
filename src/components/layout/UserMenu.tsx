@@ -5,6 +5,7 @@ import { LayoutGrid, LogOut, Settings, UserRound } from "lucide-react";
 
 import { signOutAction } from "@/actions/auth";
 import { useShellData } from "@/components/layout/DashboardShellProvider";
+import { ThemeRadioItems } from "@/components/layout/ThemeToggle";
 import { VIEW_META, rememberLastPath, switchTarget } from "@/components/layout/ViewSwitcher";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +47,8 @@ export interface MenuUser {
 /** Student shell: the user comes from the shell data. */
 export function UserMenu({ viewSwitch }: { viewSwitch?: ViewSwitch }) {
   const { user } = useShellData();
-  return <UserMenuView user={user} viewSwitch={viewSwitch} changeFaculty />;
+  // Staff in the student shell: on phones the view switch and the theme live in this menu
+  return <UserMenuView user={user} viewSwitch={viewSwitch} changeFaculty phoneExtras={!!viewSwitch} />;
 }
 
 interface UserMenuViewProps {
@@ -54,21 +56,30 @@ interface UserMenuViewProps {
   viewSwitch?: ViewSwitch;
   /** Student shell: "Changer de faculté" → the picker. */
   changeFaculty?: boolean;
+  /** Below 640px: theme choice in the menu and a dot on the avatar when the view badge is set. */
+  phoneExtras?: boolean;
 }
 
-export function UserMenuView({ user, viewSwitch, changeFaculty = false }: UserMenuViewProps) {
+export function UserMenuView({ user, viewSwitch, changeFaculty = false, phoneExtras = false }: UserMenuViewProps) {
   const staff = isStaff(user.role);
   const target = viewSwitch ? switchTarget(viewSwitch) : null;
   const TargetIcon = target ? VIEW_META[target.view].icon : null;
+  const dot = phoneExtras && !!target && target.badge > 0;
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="rounded-full" aria-label="Menu utilisateur">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative rounded-full"
+          aria-label={dot ? `Menu utilisateur, ${target!.badge} en attente` : "Menu utilisateur"}
+        >
           <Avatar className="size-8 ring-2 ring-background">
             {user.image && <AvatarImage src={user.image} alt="" referrerPolicy="no-referrer" />}
             <AvatarFallback className={`text-xs font-semibold ${avatarColor(user.id)}`}>{initials(user.name)}</AvatarFallback>
           </Avatar>
+          {dot && <span aria-hidden className="absolute top-1 right-1 size-2.5 rounded-full bg-primary ring-2 ring-background sm:hidden" />}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
@@ -112,6 +123,13 @@ export function UserMenuView({ user, viewSwitch, changeFaculty = false }: UserMe
               )}
             </Link>
           </DropdownMenuItem>
+        )}
+        {phoneExtras && (
+          <div className="sm:hidden">
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Thème</DropdownMenuLabel>
+            <ThemeRadioItems />
+          </div>
         )}
         <DropdownMenuSeparator />
         <form action={signOutAction}>
