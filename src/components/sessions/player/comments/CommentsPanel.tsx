@@ -1,0 +1,102 @@
+"use client";
+
+import { MessageCircle } from "lucide-react";
+import type { Dispatch, SetStateAction } from "react";
+
+import { CommentComposer } from "@/components/sessions/player/comments/CommentComposer";
+import { CommentItem } from "@/components/sessions/player/comments/CommentItem";
+import { CommentsSkeleton } from "@/components/sessions/player/comments/CommentsSkeleton";
+import { useCommentThread } from "@/components/sessions/player/comments/use-comment-thread";
+import { Button } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { COMMENT_SORTS, SORT_LABELS, type CommentSort } from "@/lib/comments/rules";
+import { plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+interface CommentsPanelProps {
+  sessionId: string;
+  questionId: string;
+  /** The section's count setter (stable). */
+  onCount: Dispatch<SetStateAction<number>>;
+  /** Phones: the composer sticks to the bottom of the sheet. */
+  sheet?: boolean;
+}
+
+/** Header with the sort, composer, list and "Voir plus" of one question's comments. */
+export function CommentsPanel({ sessionId, questionId, onCount, sheet = false }: CommentsPanelProps) {
+  const t = useCommentThread(sessionId, questionId, onCount);
+  const { state } = t;
+
+  const composer = <CommentComposer submitLabel="Publier" pending={t.posting} onSubmit={t.post} />;
+
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium" aria-live="polite">
+          {state.status === "ready" ? plural(state.total, "commentaire") : "Commentaires"}
+        </p>
+        <ToggleGroup
+          type="single"
+          size="sm"
+          variant="outline"
+          value={t.sort}
+          onValueChange={(v) => v && t.changeSort(v as CommentSort)}
+          aria-label="Trier les commentaires"
+        >
+          {COMMENT_SORTS.map((s) => (
+            <ToggleGroupItem
+              key={s}
+              value={s}
+              className="px-3 text-xs data-[state=on]:border-primary/40 data-[state=on]:bg-primary/10 data-[state=on]:text-primary"
+            >
+              {SORT_LABELS[s]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+
+      {!sheet && composer}
+
+      {state.status === "loading" && <CommentsSkeleton />}
+      {state.status === "error" && (
+        <div className="grid justify-items-start gap-2 rounded-xl border border-dashed p-4 text-sm">
+          <p className="text-muted-foreground">{state.error}</p>
+          <Button variant="outline" size="sm" onClick={t.retry}>
+            Réessayer
+          </Button>
+        </div>
+      )}
+      {state.status === "ready" && state.comments.length === 0 && (
+        <div className="grid justify-items-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center">
+          <MessageCircle className="size-6 text-muted-foreground" aria-hidden="true" />
+          <p className="text-sm text-muted-foreground text-pretty">
+            Personne n&apos;a encore commenté cette question. Sois le premier à aider les autres.
+          </p>
+        </div>
+      )}
+      {state.status === "ready" && state.comments.length > 0 && (
+        <ul className="divide-y" aria-label="Commentaires">
+          {state.comments.map((c) => (
+            <CommentItem
+              key={c.id}
+              comment={c}
+              now={state.now}
+              onVote={() => void t.vote(c)}
+              onEdit={(body) => t.edit(c.id, body)}
+              onDelete={() => t.remove(c.id)}
+            />
+          ))}
+        </ul>
+      )}
+      {state.status === "ready" && state.nextCursor && (
+        <Button variant="ghost" size="sm" className="justify-self-center" loading={t.loadingMore} onClick={() => void t.loadMore()}>
+          Voir plus de commentaires
+        </Button>
+      )}
+
+      {sheet && (
+        <div className={cn("sticky bottom-0 -mx-4 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]")}>{composer}</div>
+      )}
+    </div>
+  );
+}

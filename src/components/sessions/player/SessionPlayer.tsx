@@ -21,6 +21,7 @@ import { useSwipe } from "@/components/sessions/player/use-swipe";
 import { useTextSize } from "@/components/sessions/player/use-text-size";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { ClinicalCaseView } from "@/components/sessions/player/ClinicalCaseView";
+import { CommentsProvider, useComments } from "@/components/sessions/player/comments/CommentsProvider";
 import { caseToCorrect, casePositions, hasLocalAnswer, nextStepPosition, prevStepPosition } from "@/lib/sessions/case-view";
 import { caseInfoByPosition } from "@/lib/sessions/map";
 import { canEdit, type PlayerState } from "@/lib/sessions/player-state";
@@ -47,7 +48,16 @@ function primaryFor(state: PlayerState, q: PlayerQuestion | undefined, casePos: 
 }
 
 export function SessionPlayer({ data }: { data: PlayerData }) {
+  return (
+    <CommentsProvider sessionId={data.session.id}>
+      <PlayerScreen data={data} />
+    </CommentsProvider>
+  );
+}
+
+function PlayerScreen({ data }: { data: PlayerData }) {
   const router = useRouter();
+  const comments = useComments();
   const path = useFacultyPath();
   const player = usePlayer(data);
   const { state, dispatch, busy } = player;
@@ -159,6 +169,7 @@ export function SessionPlayer({ data }: { data: PlayerData }) {
     else if (a.type === "flag") void toggleFlag();
     else if (a.type === "map") setDialog(isDesktop ? null : "map");
     else if (a.type === "help") setDialog("shortcuts");
+    else if (a.type === "comments" && q?.correction && q.correction.commentCount !== null) comments?.toggle(q.questionId);
   }, casePos.length);
   const swipe = useSwipe((direction) => (direction === "next" ? next() : prev()));
 

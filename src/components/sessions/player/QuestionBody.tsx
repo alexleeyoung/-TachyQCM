@@ -3,6 +3,7 @@
 import { Hand } from "lucide-react";
 import type { Ref } from "react";
 
+import { CommentsSection } from "@/components/sessions/player/comments/CommentsSection";
 import { ConfidencePicker } from "@/components/sessions/player/ConfidencePicker";
 import { CorrectionPanel } from "@/components/sessions/player/CorrectionPanel";
 import { QuestionImage } from "@/components/sessions/player/ImageViewer";
@@ -118,6 +119,9 @@ export function QuestionBody(props: QuestionBodyProps) {
       )}
       {q.correction?.optionStats && (
         <p className="text-xs text-muted-foreground">Statistiques sur {q.correction.optionStats.total} réponses d&apos;étudiants.</p>
+      )}
+      {q.correction && q.correction.commentCount !== null && (
+        <CommentsSection questionId={q.questionId} initialCount={q.correction.commentCount} position={q.position} />
       )}
     </>
   );

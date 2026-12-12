@@ -141,6 +141,7 @@ From the dashboard the student sees two entry points.
 - ⭐ Favorite questions
 - 📝 Private notes on any question
 - 🚩 Report a question (wrong answer, typo, outdated, missing image)
+- 💬 Comments under each question, shown once it is corrected (never before: no spoilers), most "▲ Utile" votes first; staff and beta students until moderation exists (`COMMENTS_ACCESS`, roadmap: `context/features/comments-roadmap.md`)
 - 📊 Statistics: success rate per course and per module, weakest courses first
 - 🕐 Recent sessions on the dashboard
 - 🌙 Dark mode
@@ -364,7 +365,7 @@ erDiagram
 
 | When this is deleted                    | These are **deleted** (Cascade)                                                                          | These **survive** (SetNull / Restrict)                                                      |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| **User**                                | accounts, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, stats | questions they wrote, codes they created/used, audit logs, **payments** and **payment receipts** (financial records) |
+| **User**                                | accounts, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, comments and votes, stats | questions they wrote, codes they created/used, audit logs, **payments** and **payment receipts** (financial records) |
 | **Study session**                       | its course/exam filters, its session questions and answers                                               | –                                                                                           |
 | **Question**                            | soft delete only (`deletedAt`), so nothing is removed                                                    | sessions that contain it keep working                                                       |
 | **Exam / course / module / faculty year / study year** | –                                                                                         | **Restrict**: cannot be deleted while content or subscriptions point to it                  |
@@ -537,6 +538,8 @@ model User {
   auditLogs           AuditLog[]
   paymentProofs       PaymentProof[]
   proofsReviewed      PaymentProof[]       @relation("ProofReviewedBy")
+  comments            QuestionComment[]
+  commentVotes        CommentVote[]
 
   @@index([lastFacultyId])
   @@map("users")
@@ -906,6 +909,7 @@ model Question {
   favorites        Favorite[]
   notes            QuestionNote[]
   reports          QuestionReport[]
+  comments         QuestionComment[]
 
   @@index([courseId, questionType, status])
   @@index([examId, position])
@@ -1043,6 +1047,42 @@ model QuestionNote {
   @@id([userId, questionId])
   @@index([questionId])
   @@map("question_notes")
+}
+
+// Comments under a question, shown to students once they are corrected (comments part 1).
+// upCount = number of CommentVote rows, kept in the same transaction as the vote.
+model QuestionComment {
+  id         String    @id @default(cuid())
+  questionId String    @map("question_id")
+  userId     String    @map("user_id")
+  body       String    @db.Text
+  upCount    Int       @default(0) @map("up_count")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  editedAt   DateTime? @map("edited_at")
+  deletedAt  DateTime? @map("deleted_at") // soft delete
+
+  question Question      @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  votes    CommentVote[]
+
+  @@index([questionId, upCount(sort: Desc), createdAt(sort: Desc)])
+  @@index([questionId, createdAt(sort: Desc)])
+  @@index([userId, createdAt])
+  @@map("question_comments")
+}
+
+// "▲ Utile": one per student and comment
+model CommentVote {
+  userId    String   @map("user_id")
+  commentId String   @map("comment_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment QuestionComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@id([userId, commentId])
+  @@index([commentId])
+  @@map("comment_votes")
 }
 
 model QuestionReport {

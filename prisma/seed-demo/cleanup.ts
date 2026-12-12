@@ -56,6 +56,8 @@ export async function cleanupDemoData(prisma: PrismaClient, demoModules: ModuleK
     prisma.auditLog.deleteMany({ where: { actorId: users } }),
     prisma.facultyInterest.deleteMany({ where: { email: { endsWith: DEMO_EMAIL_DOMAIN } } }),
     prisma.questionReport.deleteMany({ where: { OR: [{ userId: users }, { questionId: questions }] } }),
+    // Comments on demo questions go too, whoever wrote them (dev branch discussion only); votes cascade
+    prisma.questionComment.deleteMany({ where: { OR: [{ userId: users }, { questionId: questions }] } }),
     prisma.questionNote.deleteMany({ where: { OR: [{ userId: users }, { questionId: questions }] } }),
     prisma.favorite.deleteMany({ where: { OR: [{ userId: users }, { questionId: questions }] } }),
     prisma.studySession.deleteMany({ where: { userId: users } }),
