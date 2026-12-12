@@ -8,6 +8,7 @@ import {
   formatDuration,
   groupMatches,
   relaxSuggestions,
+  yearRangeSummary,
   yearsInRange,
   type QuestionFilters,
   type QuestionGroup,
@@ -20,6 +21,32 @@ describe("yearsInRange", () => {
     expect(yearsInRange(years, 2019, 2021)).toEqual([2019, 2020, 2021]);
     expect(yearsInRange(years, 2021, null)).toEqual([2021, 2022]);
     expect(yearsInRange(years, null, 2018)).toEqual([2018]);
+  });
+});
+
+describe("yearRangeSummary", () => {
+  const years = [2018, 2019, 2020, 2021, 2022];
+  const counts = new Map([
+    [2018, 10],
+    [2019, 0],
+    [2020, 5],
+    [2022, 7],
+  ]);
+  it("sums every year without a bound", () => {
+    expect(yearRangeSummary(years, counts, null, null)).toEqual({
+      label: "Toutes les années",
+      questions: 22,
+      years: [2022, 2021, 2020, 2019, 2018],
+    });
+  });
+  it("labels a range by its exam years, newest first", () => {
+    const s = yearRangeSummary(years, counts, 2019, null);
+    expect(s.label).toBe("2019 → 2022 · 4 ans");
+    expect(s.questions).toBe(12);
+    expect(s.years).toEqual([2022, 2021, 2020, 2019]);
+  });
+  it("shows a single year alone", () => {
+    expect(yearRangeSummary(years, counts, 2020, 2020)).toMatchObject({ label: "2020", questions: 5 });
   });
 });
 

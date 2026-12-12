@@ -160,6 +160,10 @@ export function QcmSessionBuilder({ data, initialFilters }: QcmSessionBuilderPro
               dispatch({ type: "yearFrom", year: y });
               dispatch({ type: "yearTo", year: y });
             }}
+            onClearYears={() => {
+              dispatch({ type: "yearFrom", year: null });
+              dispatch({ type: "yearTo", year: null });
+            }}
             onSources={(kinds) => dispatch({ type: "sourceKinds", kinds })}
           />
           {/* Below lg the summary comes last in the column (the sticky bar starts the session) */}
