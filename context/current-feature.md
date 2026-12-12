@@ -1,18 +1,31 @@
-# Current Feature
+# Current Feature: Question comments Part 6 – Name, profile picture and public profiles
 
-<!-- Feature name and a short description -->
+Every comment shows who wrote it (name + picture); clicking opens a profile card with "Voir le profil", leading to a spoiler-safe profile page in the faculty. Spec: @context/features/comments-6-spec.md (rules: @context/features/comments-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **P1** Name + picture on every comment, reply and notification: uploaded photo > Google photo (`User.image`) > initials on `avatarColor`; display name > `User.name` > "Étudiant TachyQCM"; deleted account = "Utilisateur supprimé", grey, not clickable; level, reputation tag and badges kept next to the name.
+- **P2** Profile card on click (popover on desktop, bottom sheet below 768px): 64px picture, name, "3A · Alger", member since, reputation tag, ▲ reçus and comments counts, bio first line, "Voir le profil"; own card "Voir mon profil" + "Modifier mon profil"; admins get "Ouvrir dans l'admin"; loaded on open with a skeleton, cached for the page.
+- **P3** Profile page `/<faculty>/profil/[handle]`: header (96px picture, name, level · faculty, member since, reputation, team badge, bio), numbers in this faculty, their comments (Les plus utiles / Récents, 10 + "Voir plus", link to the discussion page); **no spoilers** (text of a comment on an uncorrected question never sent: exam label + "Réponds à cette question pour voir ce commentaire"); hidden / deleted comments not listed (owner sees "Masqué"); logged-in users who can enter the faculty only, `noindex`, not in the sitemap; only this faculty's comments; ⋮ "Signaler le profil" (new reason `PROFILE`); empty state; title "Nom · Alger · TachyQCM".
+- **P4** `/settings/profile`: photo upload (square crop, 256px WebP, ≤ 300 KB, magic bytes, public R2 `avatars/<userId>/<sha256>.webp`, disabled with the reason without the bucket), "Utiliser ma photo Google" / "Supprimer la photo"; display name 2–40, comment content rules, no "TachyQCM" / "Admin" / "Équipe", once every 30 days; bio ≤ 160; "Afficher mon nom complet" switch (off → "Amine B."); live comment preview.
+- **P5** Moderation: staff (admin; sub admin of the faculty) "Retirer la photo", "Réinitialiser le nom" (→ "Étudiant TachyQCM" + 30-day lock), "Effacer la bio", audited (entity `user`, no faculty); profile reports in the comments inbox under a "Profils" tab.
+- Migration `public_profiles`: `User.handle` (unique, "amine-benali-7k2p", never the cuid / email), `displayName`, `displayNameChangedAt`, `bio`, `avatarKey`, `showFullName` (default true); hand CHECKs on bio and display name lengths.
+- Comment payloads carry `author: { handle, name, avatarUrl, initials, level, badges }`, never the user id or email.
+- `script/check-comments-6.ts` covering the spec's list; lint, tests, build pass; 375px card (sheet) and profile page usable.
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner picks before `start`: P1–P5 recommended; P6 "Masquer ses commentaires" optional; P7 "Suivre" later.
+- Spec mentions "blocked words" for names / bios, but the owner decided in part 2 there is no bad-word filter: use the existing comment content rules (links, phone numbers, `TQ-` codes) plus the impersonation words only.
+- Pipeline to reuse: faculty emblem upload (part 4.2: browser resize to WebP, `checkEmblemBytes`, public R2 bucket `R2_PUBLIC_BUCKET` + `NEXT_PUBLIC_R2_PUBLIC_URL`); public bucket is not configured locally, so the upload path can only be checked by script / disabled state.
+- `CommentReportReason` gets `PROFILE`, but a profile report has no comment: the data shape for profile reports (separate table or nullable `comment_id`) needs deciding at `start`.
+- `profil` must be added to `STUDENT_SECTIONS` / `RESERVED_SLUGS`-style checks if needed (faculty sub-route, not top-level); `/settings/profile` is already behind login (part 4).
+- Students need `COMMENTS_ACCESS=all` or `COMMENTS_BETA_EMAILS` to see comments in the browser.
+
 ## History
 
 <!--keep this updated earliest to latest -->

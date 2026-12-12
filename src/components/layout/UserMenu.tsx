@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutGrid, LogOut, Settings } from "lucide-react";
+import { LayoutGrid, LogOut, Settings, UserRound } from "lucide-react";
 
 import { signOutAction } from "@/actions/auth";
 import { useShellData } from "@/components/layout/DashboardShellProvider";
@@ -21,6 +21,8 @@ import type { Role } from "@/lib/auth/roles";
 import { ROLE_LABELS, isStaff } from "@/lib/auth/roles";
 import { avatarColor } from "@/lib/avatar";
 import { PICKER_PATH } from "@/lib/faculty/paths";
+import { NOTIFICATION_SETTINGS_PATH } from "@/lib/notifications/rules";
+import { PROFILE_SETTINGS_PATH } from "@/lib/profile/rules";
 import type { ViewSwitch } from "@/lib/view";
 
 function initials(name: string) {
@@ -90,7 +92,12 @@ export function UserMenuView({ user, viewSwitch, changeFaculty = false }: UserMe
           </DropdownMenuItem>
         )}
         <DropdownMenuItem asChild>
-          <Link href="/settings">
+          <Link href={PROFILE_SETTINGS_PATH}>
+            <UserRound /> Mon profil
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={NOTIFICATION_SETTINGS_PATH}>
             <Settings /> Paramètres
           </Link>
         </DropdownMenuItem>

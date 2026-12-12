@@ -3,9 +3,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { Prisma } from "@/generated/prisma/client";
-import { avatarColor } from "@/lib/avatar";
-import { displayName, nameInitials } from "@/lib/comments/rules";
 import { prisma } from "@/lib/prisma";
+import { DELETED_USER_NAME, IDENTITY_SELECT, publicIdentity } from "@/lib/profile/identity";
 import {
   DEDUPE_MS,
   DEDUPED_KINDS,
@@ -93,7 +92,7 @@ const LIST_SELECT = {
   updatedAt: true,
   questionId: true,
   commentId: true,
-  actor: { select: { id: true, name: true, image: true } },
+  actor: { select: IDENTITY_SELECT },
   comment: { select: { parentId: true, hiddenReason: true } },
   reply: { select: { body: true, deletedAt: true, hiddenAt: true } },
   faculty: { select: { slug: true, name: true } },
@@ -104,7 +103,9 @@ type ListRow = Prisma.NotificationGetPayload<{ select: typeof LIST_SELECT }>;
 function toView(row: ListRow): NotificationView {
   const kind = row.kind as NotificationKind;
   const team = isTeamKind(kind);
-  const actorName = row.actor ? displayName(row.actor.name) : null;
+  // Part 6: the actor as everyone sees them; an account deleted since then is "Utilisateur supprimé"
+  const identity = row.actor ? publicIdentity(row.actor) : { name: DELETED_USER_NAME, initials: "", avatarUrl: null, avatarClass: "bg-muted text-muted-foreground" };
+  const actorName = identity.name;
   const replyPublic = row.reply && !row.reply.deletedAt && !row.reply.hiddenAt;
   return {
     id: row.id,
@@ -112,9 +113,7 @@ function toView(row: ListRow): NotificationView {
     text: notificationText({ kind, actorName, actorCount: row.actorCount, onReply: row.comment.parentId !== null, reason: row.comment.hiddenReason }),
     excerpt: replyPublic ? truncate(row.reply!.body.replace(/\s+/g, " ").trim(), 120) : null,
     actor:
-      team || !row.actor
-        ? null
-        : { initials: nameInitials(row.actor.name), image: row.actor.image, avatarClass: avatarColor(row.actor.id) },
+      team ? null : { initials: identity.initials, image: identity.avatarUrl, avatarClass: identity.avatarClass },
     href: discussionPath(row.faculty.slug, row.questionId, row.commentId),
     facultyName: row.faculty.name,
     read: row.readAt !== null,

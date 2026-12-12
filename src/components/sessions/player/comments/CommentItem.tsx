@@ -4,6 +4,7 @@ import { Ellipsis, EyeOff, Flag, MessageSquareReply, Pencil, Pin, PinOff, Shield
 import { useState, type ReactNode } from "react";
 
 import { CommentReasonDialog } from "@/components/comments/CommentReasonDialog";
+import { AuthorProfile } from "@/components/profile/AuthorProfile";
 import { CommentComposer } from "@/components/sessions/player/comments/CommentComposer";
 import { BeforeCorrectionTag, PinnedTag, QuestionAuthorBadge, ReputationTag, TeamBadge } from "@/components/sessions/player/comments/CommentTags";
 import { UpvoteButton } from "@/components/sessions/player/comments/UpvoteButton";
@@ -17,7 +18,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -92,16 +92,15 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
   };
 
   return (
+    <AuthorProfile author={c.author} size={compact ? "xs" : "sm"}>
+      {({ avatar, name }) => (
     <div className={cn("flex gap-3", compact ? "py-2.5" : "py-3", c.status !== "visible" && "opacity-80")}>
-      <Avatar className={cn("shrink-0", compact ? "size-7" : "size-9")}>
-        {c.author.image && <AvatarImage src={c.author.image} alt="" referrerPolicy="no-referrer" />}
-        <AvatarFallback className={cn("font-semibold", compact ? "text-[10px]" : "text-xs", c.author.avatarClass)}>{c.author.initials}</AvatarFallback>
-      </Avatar>
+      {avatar}
       <div className="grid min-w-0 flex-1 gap-1.5">
         {c.pinned && <PinnedTag />}
         <div className="flex min-w-0 items-start gap-2">
           <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
-            <span className="truncate font-semibold">{c.author.name}</span>
+            {name}
             {c.mine && (
               <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
                 Toi
@@ -281,5 +280,7 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
         onConfirm={(reason) => run(() => onModerate("delete", reason))}
       />
     </div>
+      )}
+    </AuthorProfile>
   );
 }

@@ -8,7 +8,7 @@ export const FACULTY_COOKIE = "tq_faculty";
 export const FACULTY_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 /** Student sections under a faculty (`/<slug>/<section>/…`). Account pages (`/settings`) stay global. */
-export const STUDENT_SECTIONS = ["dashboard", "sessions", "subscription", "favorites", "statistics", "comments", "questions"] as const;
+export const STUDENT_SECTIONS = ["dashboard", "sessions", "subscription", "favorites", "statistics", "comments", "questions", "profil"] as const;
 
 /** Resolves the student's home on the server (last faculty's dashboard, else the picker). */
 export const CONTINUE_PATH = "/continue";
