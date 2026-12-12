@@ -25,7 +25,7 @@ vi.mock("@/server/staff-faculties", () => ({
 
 const { requirePermission } = await import("@/server/auth");
 
-const SUB_ADMIN_ALLOWED: Permission[] = ["editor.access", "question.create", "question.editOwn", "question.importOwn", "reports.handleOwn"];
+const SUB_ADMIN_ALLOWED: Permission[] = ["editor.access", "question.create", "question.editOwn", "question.importOwn", "reports.handleOwn", "comments.moderateOwn"];
 
 describe("can", () => {
   it("lets admins do everything", () => {
@@ -195,7 +195,7 @@ describe("work navigation", () => {
   it("gives the workspace its own items, inside the faculty of the URL", () => {
     expect(labels("editor", "SUB_ADMIN")).toEqual(["Mes facultés"]);
     const nav = workNavFor("editor", "SUB_ADMIN", "oran");
-    expect(nav.flatMap((s) => s.items.map((i) => i.label))).toEqual(["Accueil", "Examens", "Mes questions", "Import", "Signalements"]);
+    expect(nav.flatMap((s) => s.items.map((i) => i.label))).toEqual(["Accueil", "Examens", "Mes questions", "Import", "Signalements", "Commentaires"]);
     // Workspace part 4: sub admins import (drafts only), the admin import stays admin only
     expect(nav[0].items.find((i) => i.label === "Import")).toMatchObject({ href: "/redaction/oran/import", ready: true, permission: "question.importOwn" });
     expect(can("SUB_ADMIN", "question.importOwn") && !can("SUB_ADMIN", "question.import") && !can("USER", "question.importOwn")).toBe(true);

@@ -7,10 +7,11 @@ import {
   editCommentSchema,
   listCommentsSchema,
   postCommentSchema,
+  reportCommentSchema,
   voteCommentSchema,
 } from "@/lib/validations/comments";
 import { assertActiveSession, requireUser } from "@/server/auth";
-import { deleteComment, editComment, listComments, postComment, voteComment, type CommentFailureReason } from "@/server/comments";
+import { deleteComment, editComment, listComments, postComment, reportComment, voteComment, type CommentFailureReason } from "@/server/comments";
 import { rateLimit, type RateLimitBucket } from "@/server/rate-limit";
 import type { CommentPage, CommentView } from "@/types/comments";
 
@@ -23,6 +24,9 @@ const MESSAGES: Record<Exclude<CommentFailureReason, "invalid-body">, string> = 
   disabled: "Les commentaires ne sont pas encore ouverts pour ton compte.",
   unverified: "Confirme ton adresse e-mail pour pouvoir commenter.",
   "own-vote": "Tu ne peux pas voter pour ton commentaire.",
+  banned: "Tu ne peux plus commenter pour le moment.",
+  "own-report": "Tu ne peux pas signaler ton propre commentaire.",
+  removed: "Ce commentaire a été retiré par l'équipe : il ne peut plus être modifié.",
 };
 const RATE_LIMITED = "Trop d'actions d'un coup. Réessaie dans quelques minutes.";
 const ERROR = "Une erreur est survenue. Réessaie.";
@@ -47,7 +51,9 @@ async function run<S extends z.ZodType, O extends { ok: true } | ServiceFailure,
     const outcome = await service(user.id, parsed.data);
     if (!outcome.ok) {
       const failure = outcome as ServiceFailure;
-      if (failure.reason === "invalid-body") return { success: false, error: failure.error ?? ERROR };
+      // The service's own text first (body rules, ban end date)
+      if (failure.error) return { success: false, error: failure.error };
+      if (failure.reason === "invalid-body") return { success: false, error: ERROR };
       return { success: false, error: MESSAGES[failure.reason] ?? ERROR };
     }
     return { success: true, data: pick(outcome as Extract<O, { ok: true }>) };
@@ -58,7 +64,19 @@ async function run<S extends z.ZodType, O extends { ok: true } | ServiceFailure,
 }
 
 export async function listCommentsAction(input: unknown): Promise<CommentResult<CommentPage>> {
-  return run(listCommentsSchema, input, "player", listComments, (o) => ({ comments: o.comments, nextCursor: o.nextCursor, total: o.total }), false);
+  return run(
+    listCommentsSchema,
+    input,
+    "player",
+    listComments,
+    (o) => ({ comments: o.comments, nextCursor: o.nextCursor, total: o.total, canModerate: o.canModerate, bannedUntil: o.bannedUntil }),
+    false,
+  );
+}
+
+/** "Signaler" (comments part 2): 20 alerts per day per student. */
+export async function reportCommentAction(input: unknown): Promise<CommentResult<{ already: boolean; hidden: boolean }>> {
+  return run(reportCommentSchema, input, "comment-report", reportComment, (o) => ({ already: o.already, hidden: o.hidden }));
 }
 
 export async function postCommentAction(input: unknown): Promise<CommentResult<CommentView>> {

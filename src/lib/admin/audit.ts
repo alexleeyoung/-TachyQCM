@@ -6,6 +6,7 @@ import { batchPath } from "@/lib/admin/codes";
 import { userPath } from "@/lib/admin/users";
 import { validDay } from "@/lib/admin/question-bank";
 import { ROLE_LABELS, type Role } from "@/lib/auth/roles";
+import { banSpan, commentReasonLabel } from "@/lib/comments/moderation";
 import { promoDayOf } from "@/lib/faculty/price";
 import { ADMIN_ROOT, adminFacultyPath } from "@/lib/faculty/paths";
 import { formatPrice, formatShortDate } from "@/lib/format";
@@ -47,6 +48,7 @@ export const AUDIT_ENTITY_TYPES = [
   "subscription",
   "user",
   "content_request",
+  "comment",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -66,6 +68,7 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
   subscription: "Abonnement",
   user: "Utilisateur",
   content_request: "Demande",
+  comment: "Commentaire",
 };
 
 export function entityTypeLabel(type: string): string {
@@ -618,6 +621,29 @@ const summarizeUser: Summarizer = (row, _names, n, b, a) => {
   return `a modifié le compte de ${who}`;
 };
 
+/** Comments part 2: moderation decisions (the comment's author is `userId`). */
+const summarizeComment: Summarizer = (_row, _names, n, b, a) => {
+  const who = n.user(str(a.userId) ?? str(b.userId));
+  const text = str(b.comment);
+  const quoted = text ? ` « ${cut(text, 50)} »` : "";
+  const alerts = num(a.alerts) ?? 0;
+  const closed = alerts > 0 ? ` (${count(alerts, "signalement", "signalements")})` : "";
+  switch (a.moderation) {
+    case "kept":
+      return `a gardé le commentaire${quoted} de ${who}${closed}`;
+    case "hidden":
+      return `a masqué le commentaire${quoted} de ${who} : ${commentReasonLabel(str(a.reason)).toLowerCase()}`;
+    case "deleted":
+      return `a supprimé le commentaire${quoted} de ${who} : ${commentReasonLabel(str(a.reason)).toLowerCase()}`;
+    case "banned":
+      return `a banni ${who} des commentaires ${str(a.bannedUntil) ? banSpan(str(a.bannedUntil)!) : ""}`.trimEnd();
+    case "unbanned":
+      return `a levé le bannissement des commentaires de ${who}`;
+    default:
+      return `a modéré un commentaire de ${who}`;
+  }
+};
+
 const SUMMARIZERS: Record<AuditEntityType, Summarizer> = {
   question: summarizeQuestion,
   clinical_case: summarizeCase,
@@ -634,6 +660,7 @@ const SUMMARIZERS: Record<AuditEntityType, Summarizer> = {
   subscription: summarizeSubscription,
   user: summarizeUser,
   content_request: summarizeRequest,
+  comment: summarizeComment,
 };
 
 const ACTION_VERBS: Record<AuditActionName, string> = {
@@ -710,6 +737,11 @@ export function auditEntityLink(row: AuditRow, names: AuditNames): AuditEntityLi
       return names.users[id] ? { href: userPath(id), label: "Ouvrir l'utilisateur" } : null;
     case "content_request":
       return inFaculty("/team?tab=requests", "Voir les demandes");
+    case "comment": {
+      // A decided comment is in "Traités"; a ban alone leaves it where it was ("Tous")
+      const banOnly = ["banned", "unbanned"].includes(String(asObj(row.after).moderation));
+      return inFaculty(`/comments?tab=${banOnly ? "all" : "handled"}&id=${encodeURIComponent(id)}`, "Ouvrir le commentaire");
+    }
   }
   return null;
 }

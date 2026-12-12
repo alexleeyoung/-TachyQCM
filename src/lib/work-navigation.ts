@@ -8,6 +8,7 @@ import {
   House,
   KeyRound,
   Layers,
+  MessagesSquare,
   Library,
   ScrollText,
   Upload,
@@ -21,7 +22,7 @@ import { ADMIN_ROOT, adminFacultyPath, EDITOR_ROOT, editorFacultyPath } from "@/
 import { can, type Permission } from "@/lib/permissions";
 import type { WorkView } from "@/lib/view";
 
-export type WorkBadge = "receipts" | "reports" | "sentBack" | "requests";
+export type WorkBadge = "receipts" | "reports" | "sentBack" | "requests" | "comments";
 
 export interface WorkNavItem {
   label: string;
@@ -62,6 +63,7 @@ function adminFacultyNav(slug: string): WorkNavSection[] {
       items: [
         { label: "Codes", href: path("/codes"), icon: KeyRound, permission: "codes.generate", ready: true },
         { label: "Signalements", href: path("/reports"), icon: Flag, permission: "reports.handleAny", ready: true, badge: "reports" },
+        { label: "Commentaires", href: path("/comments"), icon: MessagesSquare, permission: "comments.moderate", ready: true, badge: "comments" },
         // Sub admins of the faculty: numbers, exam assignments and their requests
         { label: "Équipe", href: path("/team"), icon: UsersRound, permission: "structure.manage", ready: true, badge: "requests" },
       ],
@@ -104,6 +106,7 @@ function editorNav(slug: string | null): WorkNavSection[] {
         { label: "Mes questions", href: path("/questions"), icon: FilePenLine, permission: "question.editOwn", ready: true, badge: "sentBack" },
         { label: "Import", href: path("/import"), icon: Upload, permission: "question.importOwn", ready: true },
         { label: "Signalements", href: path("/reports"), icon: Flag, permission: "reports.handleOwn", ready: true, badge: "reports" },
+        { label: "Commentaires", href: path("/comments"), icon: MessagesSquare, permission: "comments.moderateOwn", ready: true, badge: "comments" },
       ],
     },
   ];

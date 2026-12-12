@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
+import { Prisma } from "@/generated/prisma/client";
 import type { Role } from "@/lib/auth/roles";
 import { prisma } from "@/lib/prisma";
 import { examLabel } from "@/lib/sessions/exams";
@@ -19,9 +20,12 @@ export interface StaffCounts {
   /** Admins: open requests for a missing exam or course (workspace part 5), in all faculties and per faculty slug. */
   requests: number;
   requestsByFaculty: Record<string, number>;
+  /** Comments with open alerts (comments part 2), per faculty slug; sub admins: on their own questions. */
+  comments: number;
+  commentsByFaculty: Record<string, number>;
 }
 
-const NO_COUNTS: StaffCounts = { receipts: 0, reports: 0, reportsByFaculty: {}, sentBack: 0, sentBackByFaculty: {}, requests: 0, requestsByFaculty: {} };
+const NO_COUNTS: StaffCounts = { receipts: 0, reports: 0, reportsByFaculty: {}, sentBack: 0, sentBackByFaculty: {}, requests: 0, requestsByFaculty: {}, comments: 0, commentsByFaculty: {} };
 
 /** Prisma filter: questions of exams in a faculty this sub admin is assigned to (F4). */
 export function inAssignedFaculties(userId: string) {
@@ -41,7 +45,7 @@ export function ownQuestions(userId: string) {
 export const getStaffCounts = cache(async (userId: string, role: Role): Promise<StaffCounts> => {
   if (role === "USER") return NO_COUNTS;
   if (role === "ADMIN") {
-    const [receipts, byFaculty, requestRows] = await Promise.all([
+    const [receipts, byFaculty, requestRows, commentRows] = await Promise.all([
       prisma.paymentProof.count({ where: { status: "PENDING" } }),
       // Every faculty's open reports at once: their sum is the switcher's total
       prisma.$queryRaw<{ slug: string; n: number }[]>`
@@ -59,6 +63,7 @@ export const getStaffCounts = cache(async (userId: string, role: Role): Promise<
         FROM content_requests cr JOIN faculties f ON f.id = cr.faculty_id
         WHERE cr.status = 'OPEN'
         GROUP BY 1`,
+      commentAlertsByFaculty(null),
     ]);
     const sum = (rows: { n: number }[]) => rows.reduce((s, r) => s + r.n, 0);
     return {
@@ -69,9 +74,11 @@ export const getStaffCounts = cache(async (userId: string, role: Role): Promise<
       sentBackByFaculty: {},
       requests: sum(requestRows),
       requestsByFaculty: Object.fromEntries(requestRows.map((r) => [r.slug, r.n])),
+      comments: sum(commentRows),
+      commentsByFaculty: Object.fromEntries(commentRows.map((r) => [r.slug, r.n])),
     };
   }
-  const [reportRows, sentBackRows] = await Promise.all([
+  const [reportRows, sentBackRows, commentRows] = await Promise.all([
     // Open reports on their own questions per assigned faculty (the "Signalements" badge of each one)
     prisma.$queryRaw<{ slug: string; n: number }[]>`
       SELECT f.slug, COUNT(*)::int AS n
@@ -95,6 +102,7 @@ export const getStaffCounts = cache(async (userId: string, role: Role): Promise<
       JOIN staff_faculties sf ON sf.faculty_id = f.id AND sf.user_id = ${userId}
       WHERE q.created_by_id = ${userId} AND q.deleted_at IS NULL AND q.status = 'DRAFT' AND q.review_note IS NOT NULL
       GROUP BY 1`,
+    commentAlertsByFaculty(userId),
   ]);
   return {
     receipts: 0,
@@ -104,12 +112,34 @@ export const getStaffCounts = cache(async (userId: string, role: Role): Promise<
     sentBackByFaculty: Object.fromEntries(sentBackRows.map((r) => [r.slug, r.n])),
     requests: 0,
     requestsByFaculty: {},
+    comments: commentRows.reduce((sum, r) => sum + r.n, 0),
+    commentsByFaculty: Object.fromEntries(commentRows.map((r) => [r.slug, r.n])),
   };
 });
 
+/**
+ * Comments with open alerts per faculty slug (the "Commentaires" badge). `ownerId`: a sub
+ * admin's own questions, in their assigned faculties only.
+ */
+function commentAlertsByFaculty(ownerId: string | null) {
+  const own = ownerId
+    ? Prisma.sql`JOIN staff_faculties sf ON sf.faculty_id = f.id AND sf.user_id = ${ownerId} WHERE q.created_by_id = ${ownerId} AND`
+    : Prisma.sql`WHERE`;
+  return prisma.$queryRaw<{ slug: string; n: number }[]>`
+    SELECT f.slug, COUNT(*)::int AS n
+    FROM question_comments c
+    JOIN questions q ON q.id = c.question_id
+    JOIN exams e ON e.id = q.exam_id
+    JOIN modules m ON m.id = e.module_id
+    JOIN faculty_years fy ON fy.id = m.faculty_year_id
+    JOIN faculties f ON f.id = fy.faculty_id
+    ${own} c.report_count > 0 AND c.deleted_at IS NULL AND q.deleted_at IS NULL
+    GROUP BY 1`;
+}
+
 /** The view switcher's badge: everything waiting for this staff member. */
 export function staffBadge(counts: StaffCounts): number {
-  return counts.receipts + counts.reports + counts.sentBack + counts.requests;
+  return counts.receipts + counts.reports + counts.sentBack + counts.requests + counts.comments;
 }
 
 export interface StaffUser {
@@ -138,19 +168,22 @@ export interface AdminHomeData {
   drafts: number;
   /** Open requests of the faculty's sub admins for a missing exam or course. */
   requests: number;
+  /** Comments with open alerts (comments part 2). */
+  comments: number;
 }
 
 /** One faculty's admin home: its pending receipts, open reports, drafts and requests. */
 export async function getAdminHomeData(facultyId: string): Promise<AdminHomeData> {
   const inFaculty = { exam: { module: { facultyYear: { facultyId } } } };
-  const [receipts, reports, drafts, requests] = await Promise.all([
+  const [receipts, reports, drafts, requests, comments] = await Promise.all([
     prisma.paymentProof.count({ where: { status: "PENDING", facultyYear: { facultyId } } }),
     prisma.questionReport.count({ where: { status: "OPEN", question: { deletedAt: null, ...inFaculty } } }),
     // The review queue's count: sent-back drafts wait for their author, unsent ones are still being typed
     prisma.question.count({ where: awaitingReviewWhere(facultyId) }),
     prisma.contentRequest.count({ where: { facultyId, status: "OPEN" } }),
+    prisma.questionComment.count({ where: { reportCount: { gt: 0 }, deletedAt: null, question: { deletedAt: null, ...inFaculty } } }),
   ]);
-  return { receipts, reports, drafts, requests };
+  return { receipts, reports, drafts, requests, comments };
 }
 
 /** A card of `/redaction`: one assigned faculty with the staff member's own questions there. */
@@ -205,6 +238,8 @@ export interface EditorHomeData {
   reports: number;
   /** Their drafts an admin sent back with a comment. */
   sentBack: number;
+  /** Comments with open alerts on their questions (comments part 2). */
+  comments: number;
   /** The exam they last added or edited a question in. */
   lastExam: EditorLastExam | null;
 }
@@ -212,10 +247,11 @@ export interface EditorHomeData {
 /** One faculty's workspace home (`/redaction/<slug>`): counts of the user's own questions there. */
 export async function getEditorHomeData(userId: string, facultyId: string): Promise<EditorHomeData> {
   const mine = { createdById: userId, deletedAt: null, exam: { module: { facultyYear: { facultyId } } } };
-  const [byStatus, ownReports, sentBack, last] = await Promise.all([
+  const [byStatus, ownReports, sentBack, comments, last] = await Promise.all([
     prisma.question.groupBy({ by: ["status"], where: mine, _count: { _all: true } }),
     prisma.questionReport.count({ where: { status: "OPEN", question: mine } }),
     prisma.question.count({ where: { ...mine, status: "DRAFT", reviewNote: { not: null } } }),
+    prisma.questionComment.count({ where: { reportCount: { gt: 0 }, deletedAt: null, question: mine } }),
     prisma.question.findFirst({
       where: mine,
       orderBy: { updatedAt: "desc" },
@@ -237,5 +273,5 @@ export async function getEditorHomeData(userId: string, facultyId: string): Prom
       }
     : null;
 
-  return { drafts: count("DRAFT"), published: count("PUBLISHED"), reports: ownReports, sentBack, lastExam };
+  return { drafts: count("DRAFT"), published: count("PUBLISHED"), reports: ownReports, sentBack, comments, lastExam };
 }

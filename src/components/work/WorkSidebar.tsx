@@ -40,6 +40,8 @@ interface WorkSidebarProps {
     sentBackByFaculty: Record<string, number>;
     /** Admins: open content requests per faculty slug ("Équipe" of that faculty). */
     requestsByFaculty: Record<string, number>;
+    /** Comments with open alerts per faculty slug (sub admins: their own questions). */
+    commentsByFaculty: Record<string, number>;
   };
   /** The faculties of this area (admin: all; workspace: the assigned ones): the one of the URL heads the sidebar. */
   faculties: SidebarFaculty[];
@@ -62,6 +64,7 @@ export function WorkSidebar({ area, role, counts, faculties }: WorkSidebarProps)
     reports: faculty ? (counts.reportsByFaculty[faculty.slug] ?? 0) : counts.reports,
     sentBack: faculty ? (counts.sentBackByFaculty[faculty.slug] ?? 0) : counts.sentBack,
     requests: faculty ? (counts.requestsByFaculty[faculty.slug] ?? 0) : counts.requests,
+    comments: faculty ? (counts.commentsByFaculty[faculty.slug] ?? 0) : counts.comments,
   };
 
   return (

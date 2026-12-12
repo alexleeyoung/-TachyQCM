@@ -22,6 +22,9 @@ const RULES = {
   "users.manage": ["ADMIN"],
   "reports.handleOwn": ["ADMIN", "SUB_ADMIN"],
   "reports.handleAny": ["ADMIN"],
+  // Comments part 2: moderate the comments of own questions (sub admins) / of every question and ban (admins)
+  "comments.moderateOwn": ["ADMIN", "SUB_ADMIN"],
+  "comments.moderate": ["ADMIN"],
   "audit.view": ["ADMIN"],
   "payments.review": ["ADMIN"],
   // Move a student's subscription to the same level in another faculty (I5)

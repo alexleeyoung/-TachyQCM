@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CircleCheck, FilePenLine, FilePlus2, Flag, MessageSquareWarning, NotebookPen, Plus } from "lucide-react";
+import { CircleCheck, FilePenLine, FilePlus2, Flag, MessageSquareWarning, MessagesSquare, NotebookPen, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import { CountCard, WorkHomeHeader, WorkSection } from "@/components/work/WorkHo
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
 import { MyRequestsList } from "@/components/work/requests/MyRequestsList";
 import { examAdminLabel } from "@/lib/admin/exams";
+import { commentsPath } from "@/lib/comments/moderation";
 import { editorFacultyPath } from "@/lib/faculty/paths";
 import { plural } from "@/lib/format";
 import { kindLabel } from "@/lib/sessions/filters";
@@ -51,7 +52,7 @@ async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) 
       <WorkHomeHeader eyebrow={`Gestion des questions · ${faculty.name}`} firstName={user.firstName} subtitle="Tes questions de cette faculté en un coup d'œil." />
 
       <WorkSection title="Mes questions">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <CountCard
             icon={MessageSquareWarning}
             // Red only when something waits for them
@@ -84,6 +85,14 @@ async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) 
             label={data.reports === 1 ? "signalement ouvert" : "signalements ouverts"}
             emptyText="Aucun signalement"
             action={{ href: editorFacultyPath(faculty.slug, "/reports"), label: "Voir les signalements" }}
+          />
+          <CountCard
+            icon={MessagesSquare}
+            tone="bg-cas-clinique/10 text-cas-clinique"
+            count={data.comments}
+            label={data.comments === 1 ? "commentaire signalé" : "commentaires signalés"}
+            emptyText="Aucun commentaire signalé"
+            action={{ href: commentsPath(faculty.slug, {}, "editor"), label: "Voir les commentaires" }}
           />
         </div>
       </WorkSection>

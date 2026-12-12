@@ -141,7 +141,8 @@ From the dashboard the student sees two entry points.
 - ⭐ Favorite questions
 - 📝 Private notes on any question
 - 🚩 Report a question (wrong answer, typo, outdated, missing image)
-- 💬 Comments under each question, shown once it is corrected (never before: no spoilers), most "▲ Utile" votes first; staff and beta students until moderation exists (`COMMENTS_ACCESS`, roadmap: `context/features/comments-roadmap.md`)
+- 💬 Comments under each question, shown once it is corrected (never before: no spoilers), most "▲ Utile" votes first; staff and beta students for now (`COMMENTS_ACCESS`, roadmap: `context/features/comments-roadmap.md`)
+- 🛡️ Comment moderation: students "Signaler" a comment (one alert each, 20 per day); 5 alerts (or 1 from staff) hide it until a moderator decides; inbox `/admin/<faculty>/comments` and `/redaction/<faculty>/comments` (sub admins: comments on their own questions) with Garder / Masquer / Supprimer; admins ban a student from commenting (7 j / 30 j / définitif); the same text 3 times in an hour is refused (no bad-word filter: owner decision)
 - 📊 Statistics: success rate per course and per module, weakest courses first
 - 🕐 Recent sessions on the dashboard
 - 🌙 Dark mode
@@ -365,7 +366,7 @@ erDiagram
 
 | When this is deleted                    | These are **deleted** (Cascade)                                                                          | These **survive** (SetNull / Restrict)                                                      |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| **User**                                | accounts, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, comments and votes, stats | questions they wrote, codes they created/used, audit logs, **payments** and **payment receipts** (financial records) |
+| **User**                                | accounts, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, comments, votes and comment alerts, stats | questions they wrote, codes they created/used, audit logs, **payments** and **payment receipts** (financial records) |
 | **Study session**                       | its course/exam filters, its session questions and answers                                               | –                                                                                           |
 | **Question**                            | soft delete only (`deletedAt`), so nothing is removed                                                    | sessions that contain it keep working                                                       |
 | **Exam / course / module / faculty year / study year** | –                                                                                         | **Restrict**: cannot be deleted while content or subscriptions point to it                  |
@@ -511,6 +512,7 @@ model User {
   activeSessionAt    DateTime? @map("active_session_at")
   activeSessionLabel String?   @map("active_session_label") // "Android – Chrome", shown on /login/confirm
   lastFacultyId String?   @map("last_faculty_id") // last faculty opened (also in the tq_faculty cookie)
+  commentBannedUntil DateTime? @map("comment_banned_until") // can't post comments before this (9999-12-31 = permanent)
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
@@ -540,6 +542,9 @@ model User {
   proofsReviewed      PaymentProof[]       @relation("ProofReviewedBy")
   comments            QuestionComment[]
   commentVotes        CommentVote[]
+  commentsHidden        QuestionComment[] @relation("CommentHiddenBy")
+  commentReports        CommentReport[]   @relation("CommentReportAuthor")
+  commentReportsHandled CommentReport[]   @relation("CommentReportHandler")
 
   @@index([lastFacultyId])
   @@map("users")
@@ -1060,15 +1065,60 @@ model QuestionComment {
   createdAt  DateTime  @default(now()) @map("created_at")
   editedAt   DateTime? @map("edited_at")
   deletedAt  DateTime? @map("deleted_at") // soft delete
+  // Moderation (comments part 2): hiddenAt without hiddenById = hidden by the alerts, waiting
+  hiddenAt     DateTime? @map("hidden_at")
+  hiddenById   String?   @map("hidden_by_id") // moderator who hid or deleted it
+  hiddenReason String?   @map("hidden_reason") // CommentReportReason, shown to the author
+  reportCount  Int       @default(0) @map("report_count") // open alerts
 
-  question Question      @relation(fields: [questionId], references: [id], onDelete: Restrict)
-  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hiddenBy User?           @relation("CommentHiddenBy", fields: [hiddenById], references: [id], onDelete: SetNull)
   votes    CommentVote[]
+  reports  CommentReport[]
 
   @@index([questionId, upCount(sort: Desc), createdAt(sort: Desc)])
   @@index([questionId, createdAt(sort: Desc)])
   @@index([userId, createdAt])
+  @@index([hiddenById])
   @@map("question_comments")
+}
+
+enum CommentReportReason {
+  INSULT
+  SPAM
+  WRONG_INFO
+  SPOILER
+  OTHER
+}
+
+enum CommentReportStatus {
+  OPEN
+  ACCEPTED // the comment was hidden or deleted
+  REJECTED // kept
+}
+
+// "Signaler" on a comment: one per student and comment
+model CommentReport {
+  id          String              @id @default(cuid())
+  commentId   String              @map("comment_id")
+  userId      String              @map("user_id")
+  reason      CommentReportReason
+  message     String?             @db.Text
+  status      CommentReportStatus @default(OPEN)
+  handledById String?             @map("handled_by_id")
+  handledAt   DateTime?           @map("handled_at")
+  createdAt   DateTime            @default(now()) @map("created_at")
+
+  comment   QuestionComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user      User            @relation("CommentReportAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  handledBy User?           @relation("CommentReportHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@unique([commentId, userId])
+  @@index([commentId, status])
+  @@index([userId, createdAt])
+  @@index([handledById])
+  @@map("comment_reports")
 }
 
 // "▲ Utile": one per student and comment

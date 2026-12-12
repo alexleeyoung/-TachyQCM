@@ -1,18 +1,31 @@
-# Current Feature
+# Current Feature: Question comments Part 2 – Reporting comments and moderation
 
-<!-- Feature name and a short description -->
+Students report ("Signaler") bad comments, too many reports hide a comment automatically, and the team moderates from a comments inbox in `/admin/[faculty]/comments` and `/redaction/[faculty]/comments`. Spec: @context/features/comments-2-spec.md (rules: @context/features/comments-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **M1 – Student "Signaler" + auto-hide**: ⋮ on someone else's comment → dialog with reason chips (Insulte, Spam, Info fausse, Spoiler, Autre) + optional message → "Merci, l'équipe va vérifier."; "Déjà signalé" afterwards; one report per student per comment; 20 reports per day per student.
+- Auto-hide at 5 open reports from 5 students (or 1 from staff), threshold in a constant; hidden for everyone but the author ("Masqué en attente de vérification"); a comment removed by the team shows its author "Ton commentaire a été retiré : {raison}".
+- **M2 – Comments inbox** (admin and sub admin, `useWorkPaths`): tabs Signalés (n) / Masqués / Tous les commentaires (search, level, module, exam) / Traités; detail with author (admin: user page link), reports, `StudentPreview` with correction, other comments of the question; Garder / Masquer (reason chip) / Supprimer, keys `J` / `K` / `G` / `M`.
+- Sub admins: comments on their own questions only (`ownerId`); permissions `comments.moderate` (admin) / `comments.moderateOwn` (sub admin).
+- Sidebar "Commentaires" with the open report count (`getStaffCounts`), card on the faculty home; staff in the player get Masquer / Supprimer in the ⋮ menu.
+- Every decision writes one `AuditLog` row (entity `comment`, `facultyId`) with a part 13 summarizer sentence.
+- **M3 – Ban** (admin only): 7 j / 30 j / définitif via `User.commentBannedUntil`; banned students can read and vote but the composer reads "Tu ne peux plus commenter jusqu'au …".
+- **M4 – Automatic filter**: same body 3 times in an hour by one student refused. **Owner decision (2026-12-12): no bad-word filter / blocklist** (bad words are left to the alerts and moderators).
+- Acceptance: 5 reports hide a comment without staff action; moderators see the question and correction; sub admins limited to their own questions; 375px inbox usable; lint, tests, build pass.
 
 ## Notes
 
-<!-- any extra notes-->
+- Done: `comments-2:check` 39/39 on the dev branch, 605 Vitest tests, lint, type-check and build pass. Browser (admin, temporary reported comment, deleted afterwards): desktop inbox and `M` → reason → hidden → Traités; 375px detail; fixed there: the four tabs widened the page to 423px (`grid-cols-1` on both comments pages). Not checked in the browser: the student "Signaler" dialog and the ban notice (covered by the check script).
+- Owner ran `start` without choosing: M1–M4 built (M4 without the blocklist, see Goals); M5 (new accounts can't post) and M6 (AI pre-check) not built.
+- Migration `comment_moderation`: `QuestionComment.hiddenAt`, `hiddenById` (null = automatic), `hiddenReason`, `reportCount`; new `CommentReport` (`reason` enum `INSULT | SPAM | WRONG_INFO | SPOILER | OTHER`, `status` `OPEN | ACCEPTED | REJECTED`, handler, unique `(commentId, userId)`); `User.commentBannedUntil`.
+- Architecture: pure `src/lib/comments/moderation.ts` (`shouldAutoHide`, `banUntil`, reason labels, `isRepeatSpam`), service `src/server/comments-moderation.ts` (faculty + ownership checks), `listComments` filters hidden comments except for their author; actions in `src/actions/admin/comments.ts` (`facultyAction`) and `src/actions/comments.ts` (student report).
+- Reuse the admin part 12 reports inbox pattern (master / detail, optimistic decisions, `UrlTabs keep`).
+- Check script `script/check-comments-2.ts`: one report per student, auto-hide at 5 (shown at 4), author still sees it, keep / hide / delete / ban, banned can't post but can vote, sub admin refused on another's question and on ban, other faculty refused, audit rows with the faculty.
 
 ## History
 

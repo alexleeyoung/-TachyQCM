@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle } from "lucide-react";
+import { Ban, MessageCircle } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 
 import { CommentComposer } from "@/components/sessions/player/comments/CommentComposer";
@@ -9,6 +9,7 @@ import { CommentsSkeleton } from "@/components/sessions/player/comments/Comments
 import { useCommentThread } from "@/components/sessions/player/comments/use-comment-thread";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { banText } from "@/lib/comments/moderation";
 import { COMMENT_SORTS, SORT_LABELS, type CommentSort } from "@/lib/comments/rules";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -27,7 +28,14 @@ export function CommentsPanel({ sessionId, questionId, onCount, sheet = false }:
   const t = useCommentThread(sessionId, questionId, onCount);
   const { state } = t;
 
-  const composer = <CommentComposer submitLabel="Publier" pending={t.posting} onSubmit={t.post} />;
+  // M3: a banned student reads and votes, but the composer gives way to the ban's end date
+  const composer = state.bannedUntil ? (
+    <p className="flex items-center gap-2 rounded-xl border border-dashed px-3 py-2.5 text-sm text-muted-foreground">
+      <Ban className="size-4 shrink-0" aria-hidden="true" /> {banText(state.bannedUntil)}
+    </p>
+  ) : (
+    <CommentComposer submitLabel="Publier" pending={t.posting} onSubmit={t.post} />
+  );
 
   return (
     <div className="grid gap-3">
@@ -81,9 +89,12 @@ export function CommentsPanel({ sessionId, questionId, onCount, sheet = false }:
               key={c.id}
               comment={c}
               now={state.now}
+              canModerate={state.canModerate}
               onVote={() => void t.vote(c)}
               onEdit={(body) => t.edit(c.id, body)}
               onDelete={() => t.remove(c.id)}
+              onReport={(reason, message) => t.report(c.id, reason, message)}
+              onModerate={(kind, reason) => t.moderate(c.id, kind, reason)}
             />
           ))}
         </ul>

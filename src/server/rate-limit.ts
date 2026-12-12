@@ -17,7 +17,8 @@ export type RateLimitBucket =
   | "report-thanks"
   | "import"
   | "comment"
-  | "comment-vote";
+  | "comment-vote"
+  | "comment-report";
 
 type Window = Parameters<typeof Ratelimit.slidingWindow>[1];
 
@@ -37,6 +38,8 @@ const LIMITS: Partial<Record<RateLimitBucket, { limit: number; window: Window }>
   // Comments under questions (comments part 1), per student
   comment: { limit: 10, window: "1 h" },
   "comment-vote": { limit: 200, window: "1 h" },
+  // "Signaler" a comment (comments part 2: DAILY_ALERTS), per student
+  "comment-report": { limit: 20, window: "1 d" },
 };
 
 const configured = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);

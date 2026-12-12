@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { toast } from "sonner";
 
-import { deleteCommentAction, editCommentAction, listCommentsAction, postCommentAction, voteCommentAction } from "@/actions/comments";
+import { deleteCommentByStaffAction, hideCommentAction } from "@/actions/admin/comments";
+import { deleteCommentAction, editCommentAction, listCommentsAction, postCommentAction, reportCommentAction, voteCommentAction } from "@/actions/comments";
+import { useFaculty } from "@/components/faculty/FacultyProvider";
+import type { CommentReportReason } from "@/lib/comments/moderation";
 import { mergePages, type CommentSort } from "@/lib/comments/rules";
 import type { CommentView } from "@/types/comments";
 
@@ -11,16 +14,21 @@ interface ThreadState {
   comments: CommentView[];
   nextCursor: string | null;
   total: number;
+  /** Staff who may hide / delete this question's comments from here. */
+  canModerate: boolean;
+  /** ISO: posting refused until then. */
+  bannedUntil: string | null;
   /** Time of the last load, for relative dates and the "Nouveau" tag. */
   now: number;
   status: "loading" | "ready" | "error";
   error: string | null;
 }
 
-const LOADING: ThreadState = { comments: [], nextCursor: null, total: 0, now: 0, status: "loading", error: null };
+const LOADING: ThreadState = { comments: [], nextCursor: null, total: 0, canModerate: false, bannedUntil: null, now: 0, status: "loading", error: null };
 
 /** Comments of one question: pages, sort, post, edit, delete and votes (optimistic). */
 export function useCommentThread(sessionId: string, questionId: string, onCount: Dispatch<SetStateAction<number>>) {
+  const faculty = useFaculty();
   const [sort, setSort] = useState<CommentSort>("top");
   const [state, setState] = useState<ThreadState>(LOADING);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -88,12 +96,44 @@ export function useCommentThread(sessionId: string, questionId: string, onCount:
     return true;
   };
 
+  /** Out of the list; the public count only moves for a comment everyone could see. */
+  const dropComment = (id: string) => {
+    const visible = state.comments.find((c) => c.id === id)?.status === "visible";
+    setState((s) => ({ ...s, comments: s.comments.filter((c) => c.id !== id), total: visible ? Math.max(0, s.total - 1) : s.total }));
+    if (visible) onCount((n) => Math.max(0, n - 1));
+  };
+
   const remove = async (id: string) => {
     const result = await deleteCommentAction({ sessionId, commentId: id });
     if (!result.success) return void toast.error(result.error);
-    setState((s) => ({ ...s, comments: s.comments.filter((c) => c.id !== id), total: Math.max(0, s.total - 1) }));
-    onCount((n) => Math.max(0, n - 1));
+    dropComment(id);
     toast.success("Commentaire supprimé");
+  };
+
+  /** "Signaler": the comment stays in the list ("Déjà signalé"), unless the alert hid it. */
+  const report = async (id: string, reason: CommentReportReason, message: string | null): Promise<boolean> => {
+    const result = await reportCommentAction({ sessionId, commentId: id, reason, message });
+    if (!result.success) {
+      toast.error(result.error);
+      return false;
+    }
+    if (result.data.hidden) dropComment(id);
+    else setComment(id, (c) => ({ ...c, reportedByMe: true }));
+    toast.success(result.data.already ? "Tu avais déjà signalé ce commentaire." : "Merci, l'équipe va vérifier.");
+    return true;
+  };
+
+  /** Staff in the player: Masquer / Supprimer without opening the inbox. */
+  const moderate = async (id: string, kind: "hide" | "delete", reason: CommentReportReason): Promise<boolean> => {
+    const run = kind === "hide" ? hideCommentAction : deleteCommentByStaffAction;
+    const result = await run({ faculty: faculty.slug, commentId: id, reason });
+    if (!result.success) {
+      toast.error(result.error);
+      return false;
+    }
+    dropComment(id);
+    toast.success(kind === "hide" ? "Commentaire masqué." : "Commentaire supprimé.");
+    return true;
   };
 
   const vote = async (comment: CommentView) => {
@@ -107,5 +147,5 @@ export function useCommentThread(sessionId: string, questionId: string, onCount:
     setComment(comment.id, (c) => ({ ...c, votedByMe: result.data.voted, upCount: result.data.upCount }));
   };
 
-  return { sort, changeSort, state, retry, loadMore, loadingMore, posting, post, edit, remove, vote };
+  return { sort, changeSort, state, retry, loadMore, loadingMore, posting, post, edit, remove, vote, report, moderate };
 }

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { CreditCard, FilePenLine, FilePlus2, FileStack, Flag, KeyRound, MessageSquarePlus } from "lucide-react";
+import { CreditCard, FilePenLine, FilePlus2, FileStack, Flag, KeyRound, MessageSquarePlus, MessagesSquare } from "lucide-react";
 
 import Link from "next/link";
 
@@ -12,6 +12,7 @@ import { CountCard, SoonShortcut, WorkHomeHeader, WorkSection } from "@/componen
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
 import { Button } from "@/components/ui/button";
 import { codesPath } from "@/lib/admin/codes";
+import { commentsPath } from "@/lib/comments/moderation";
 import { reportsPath } from "@/lib/admin/reports";
 import { statRangeFromParams } from "@/lib/admin/stats";
 import { teamPath } from "@/lib/admin/team";
@@ -51,7 +52,7 @@ async function AdminFacultyHome({ params, searchParams }: PageProps<"/admin/[fac
       <WorkHomeHeader eyebrow={`Mode admin · ${faculty.name}`} firstName={user.firstName} subtitle="Voici ce qui t'attend aujourd'hui dans cette faculté." />
 
       <WorkSection title="À traiter">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <CountCard
             icon={CreditCard}
             tone="bg-qcm/10 text-qcm"
@@ -83,6 +84,14 @@ async function AdminFacultyHome({ params, searchParams }: PageProps<"/admin/[fac
             label={data.requests === 1 ? "demande de l'équipe" : "demandes de l'équipe"}
             emptyText="Aucune demande de l'équipe"
             action={{ href: teamPath(faculty.slug, "requests"), label: "Voir les demandes" }}
+          />
+          <CountCard
+            icon={MessagesSquare}
+            tone="bg-cas-clinique/10 text-cas-clinique"
+            count={data.comments}
+            label={data.comments === 1 ? "commentaire signalé" : "commentaires signalés"}
+            emptyText="Aucun commentaire signalé"
+            action={{ href: commentsPath(faculty.slug), label: "Voir les commentaires" }}
           />
         </div>
       </WorkSection>
