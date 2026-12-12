@@ -135,6 +135,14 @@ model User {
   commentBannedUntil DateTime? @map("comment_banned_until")
   // Comments part 4: notification kinds the user turned off (empty = all on)
   notificationsOff NotificationKind[] @default([]) @map("notifications_off")
+  // Comments part 6: public profile. handle = URL id ("amine-7k2p9x"), never the id or the email
+  handle               String?   @unique
+  displayName          String?   @map("display_name") // 2–40 (CHECK); null = account name
+  displayNameChangedAt DateTime? @map("display_name_changed_at") // once every 30 days
+  bio                  String? // ≤ 160 (CHECK)
+  avatarKey            String?   @map("avatar_key") // uploaded photo in the PUBLIC R2 bucket
+  showGooglePhoto      Boolean   @default(true) @map("show_google_photo") // false = initials when no upload
+  showFullName         Boolean   @default(true) @map("show_full_name") // false = "Amine B."
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
@@ -177,6 +185,9 @@ model User {
   commentReportsHandled CommentReport[]    @relation("CommentReportHandler")
   notifications       Notification[]       @relation("NotificationRecipient")
   notificationsCaused Notification[]       @relation("NotificationActor")
+  profileReports         ProfileReport[]   @relation("ProfileReported")
+  profileReportsSent     ProfileReport[]   @relation("ProfileReportAuthor")
+  profileReportsHandled  ProfileReport[]   @relation("ProfileReportHandler")
 
   @@index([lastFacultyId])
   @@map("users")
@@ -252,6 +263,7 @@ model Faculty {
   interests FacultyInterest[]
   notifications Notification[]
   requests  ContentRequest[]
+  profileReports ProfileReport[]
 
   @@map("faculties")
 }
@@ -784,6 +796,39 @@ model CommentReport {
   @@index([userId, createdAt])
   @@index([handledById])
   @@map("comment_reports")
+}
+
+enum ProfileReportReason {
+  PHOTO
+  NAME
+  BIO
+  OTHER
+}
+
+// "Signaler le profil" (comments part 6): lands in the comments inbox of the faculty it was sent
+// from ("Profils" tab). One open report per student and profile (partial unique index).
+model ProfileReport {
+  id            String              @id @default(cuid())
+  profileUserId String              @map("profile_user_id")
+  userId        String              @map("user_id")
+  facultyId     String              @map("faculty_id")
+  reason        ProfileReportReason
+  message       String?             @db.Text
+  status        CommentReportStatus @default(OPEN)
+  handledById   String?             @map("handled_by_id")
+  handledAt     DateTime?           @map("handled_at")
+  createdAt     DateTime            @default(now()) @map("created_at")
+
+  profileUser User    @relation("ProfileReported", fields: [profileUserId], references: [id], onDelete: Cascade)
+  user        User    @relation("ProfileReportAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  handledBy   User?   @relation("ProfileReportHandler", fields: [handledById], references: [id], onDelete: SetNull)
+  faculty     Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@index([facultyId, status, createdAt])
+  @@index([profileUserId, status])
+  @@index([userId, createdAt])
+  @@index([handledById])
+  @@map("profile_reports")
 }
 
 // "▲ Utile": one per student and comment

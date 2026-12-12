@@ -5,10 +5,13 @@ import type { CommentSort } from "@/lib/comments/rules";
 import type { CommentBadges } from "@/lib/comments/thread";
 
 export interface CommentAuthor {
+  /** Profile URL id (part 6); null = no profile to open (placeholder, deleted account). */
+  handle: string | null;
+  /** Display name (part 6), "Amine B." when the full name is off. */
   name: string;
   initials: string;
-  /** Google photo, or null (initials shown). */
-  image: string | null;
+  /** Uploaded photo, else Google photo, else null (initials shown). */
+  avatarUrl: string | null;
   /** Avatar color classes, derived on the server from the author's id. */
   avatarClass: string;
   /** "3A", "Résidanat": highest running level in the question's faculty; null for staff or without one. */

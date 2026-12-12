@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import { newExamsBanner, type NewExamCandidate, type NewExamsBanner } from "@/lib/faculty/new-exams";
 import { prisma } from "@/lib/prisma";
+import { publicObjectUrl } from "@/lib/profile/identity";
 import { countTypes, type TypeGroup } from "@/lib/question-types";
 import { computeStreakFromDays } from "@/lib/streak";
 import { getAccessibleFacultyYearIds } from "@/server/access";
@@ -77,7 +78,7 @@ export const getShellData = cache(
   // Started together; only the year rows, modules and staff counts wait for what they need
   const userPromise = prisma.user.findUniqueOrThrow({
     where: { id: userId },
-    select: { name: true, email: true, image: true, role: true, emailVerified: true },
+    select: { name: true, email: true, image: true, avatarKey: true, showGooglePhoto: true, role: true, emailVerified: true },
   });
   const yearIdsPromise = getAccessibleFacultyYearIds(userId, facultyId);
   const commentsPromise = commentsEnabledFor(userId);
@@ -104,7 +105,8 @@ export const getShellData = cache(
       name,
       firstName: name.split(" ")[0],
       email: user.email,
-      image: user.image,
+      // Part 6: the same picture as on the user's comments
+      image: user.avatarKey ? (publicObjectUrl(user.avatarKey, process.env.NEXT_PUBLIC_R2_PUBLIC_URL) ?? null) : user.showGooglePhoto ? user.image : null,
       role: user.role,
       emailVerified: user.emailVerified !== null,
       staffBadge: staffBadge(staffCounts),

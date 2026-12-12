@@ -9,7 +9,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { COMMENT_REASON_LABELS, COMMENT_REPORT_REASONS, REPORT_MESSAGE_MAX, type CommentReportReason } from "@/lib/comments/moderation";
 import { cn } from "@/lib/utils";
 
-interface CommentReasonDialogProps {
+interface CommentReasonDialogProps<R extends string> {
+  /** The chips (default: the comment reasons). */
+  reasons?: readonly R[];
+  labels?: Record<R, string>;
+  messagePlaceholder?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -21,12 +25,25 @@ interface CommentReasonDialogProps {
   withMessage?: boolean;
   pending?: boolean;
   /** Resolves true when done (the dialog then closes and resets). */
-  onConfirm: (reason: CommentReportReason, message: string | null) => Promise<boolean> | boolean;
+  onConfirm: (reason: R, message: string | null) => Promise<boolean> | boolean;
 }
 
-/** The reasons as chips (one to pick), and an optional message: "Signaler", "Masquer", "Supprimer". */
-export function CommentReasonDialog({ open, onOpenChange, title, description, confirmLabel, destructive, withMessage, pending, onConfirm }: CommentReasonDialogProps) {
-  const [reason, setReason] = useState<CommentReportReason | null>(null);
+/** The reasons as chips (one to pick), and an optional message: "Signaler", "Masquer", "Supprimer" (and "Signaler le profil"). */
+export function CommentReasonDialog<R extends string = CommentReportReason>({
+  reasons = COMMENT_REPORT_REASONS as unknown as readonly R[],
+  labels = COMMENT_REASON_LABELS as Record<R, string>,
+  messagePlaceholder = "Ce qui ne va pas dans ce commentaire…",
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel,
+  destructive,
+  withMessage,
+  pending,
+  onConfirm,
+}: CommentReasonDialogProps<R>) {
+  const [reason, setReason] = useState<R | null>(null);
   const [message, setMessage] = useState("");
   const groupId = useId();
   const messageId = useId();
@@ -57,7 +74,7 @@ export function CommentReasonDialog({ open, onOpenChange, title, description, co
               Raison
             </span>
             <div className="flex flex-wrap gap-2">
-              {COMMENT_REPORT_REASONS.map((r) => {
+              {reasons.map((r) => {
                 const on = reason === r;
                 return (
                   <button
@@ -71,7 +88,7 @@ export function CommentReasonDialog({ open, onOpenChange, title, description, co
                       on && "border-primary bg-primary/10 font-medium text-primary hover:bg-primary/15",
                     )}
                   >
-                    {COMMENT_REASON_LABELS[r]}
+                    {labels[r]}
                   </button>
                 );
               })}
@@ -86,7 +103,7 @@ export function CommentReasonDialog({ open, onOpenChange, title, description, co
                 onChange={(e) => setMessage(e.target.value)}
                 maxLength={REPORT_MESSAGE_MAX}
                 rows={3}
-                placeholder="Ce qui ne va pas dans ce commentaire…"
+                placeholder={messagePlaceholder}
               />
             </div>
           )}

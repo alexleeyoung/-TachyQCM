@@ -143,6 +143,18 @@ export function commentTabFromParams(params: Params): CommentTab {
 
 export type CommentTabCounts = Record<CommentTab, number>;
 
+/** Part 6: the inbox also has a "Profils" tab (reported profiles), outside the comment queue. */
+export const INBOX_TABS = [...COMMENT_TABS, "profiles"] as const;
+export type InboxTab = (typeof INBOX_TABS)[number];
+
+export function inboxTabFromParams(params: Params): InboxTab {
+  return oneOf(INBOX_TABS, [first(params.tab) ?? ""])[0] ?? "reported";
+}
+
+export function inboxTabLabels(counts: Pick<CommentTabCounts, "reported" | "hidden"> & { profiles: number }): Record<InboxTab, string> {
+  return { ...commentTabLabels(counts), profiles: `Profils (${counts.profiles})` };
+}
+
 export function commentTabLabels(counts: Pick<CommentTabCounts, "reported" | "hidden">): Record<CommentTab, string> {
   return {
     reported: `Signalés (${counts.reported})`,

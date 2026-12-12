@@ -3,23 +3,25 @@ import { Suspense } from "react";
 
 import { CommentFilters } from "@/components/admin/comments/CommentFilters";
 import { CommentInbox } from "@/components/admin/comments/CommentInbox";
+import { ProfileReportsPanel } from "@/components/admin/comments/ProfileReportsPanel";
 import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { UrlTabs } from "@/components/admin/kit/UrlTabs";
 import { isTableFiltered } from "@/lib/admin/table-url";
 import {
-  COMMENT_TABS,
   commentStateFromParams,
-  commentTabFromParams,
-  commentTabLabels,
+  INBOX_TABS,
+  inboxTabFromParams,
+  inboxTabLabels,
   keptCommentParams,
   queueSummary,
-  type CommentTab,
+  type InboxTab,
 } from "@/lib/comments/moderation";
 import { editorFacultyPath } from "@/lib/faculty/paths";
 import { first, type Params } from "@/lib/sessions/url";
 import { getBankOptions } from "@/server/admin/question-bank";
 import { requireFacultyAccess } from "@/server/auth";
+import { countReportedProfiles, listReportedProfiles } from "@/server/profiles";
 import { getCommentDetail, getCommentTabCounts, listCommentQueue, type ModerationScope } from "@/server/comments-moderation";
 import type { FacultySummary } from "@/server/faculties";
 
@@ -41,14 +43,15 @@ async function loadFrame(params: FacultyParams, searchParams: Promise<Params>) {
   const { user, faculty } = await requireFacultyAccess("comments.moderateOwn", slug);
   // The owner is always the logged-in staff member (never read from the URL)
   const scope: ModerationScope = { ownerId: user.id };
-  const [counts, options] = await Promise.all([getCommentTabCounts(faculty.id, scope), getBankOptions(faculty.id)]);
-  return { faculty, scope, query, counts, options, now: Date.now() };
+  // Profiles (part 6) are moderated by every sub admin of the faculty, not only on their own questions
+  const [comments, profiles, options] = await Promise.all([getCommentTabCounts(faculty.id, scope), countReportedProfiles(faculty.id), getBankOptions(faculty.id)]);
+  return { faculty, scope, query, counts: { ...comments, profiles }, options, now: Date.now() };
 }
 
 /** The admin comments inbox on the comments of this staff member's own questions (comments part 2). */
 async function CommentsFrame({ params, searchParams }: { params: FacultyParams; searchParams: Promise<Params> }) {
   const { faculty, scope, query, counts, options, now } = await loadFrame(params, searchParams);
-  const tab = commentTabFromParams(query);
+  const tab = inboxTabFromParams(query);
   const state = commentStateFromParams(query);
 
   return (
@@ -59,8 +62,8 @@ async function CommentsFrame({ params, searchParams }: { params: FacultyParams; 
       // One column: the four tabs would otherwise widen the page at 375px
       className="grid-cols-1"
     >
-      <CommentFilters tab={tab} options={options} levels={state.filters.level} modules={state.filters.module} />
-      <UrlTabs tabs={COMMENT_TABS} labels={commentTabLabels(counts)} defaultTab="reported" tab={tab} keep={keptCommentParams(query)}>
+      {tab !== "profiles" && <CommentFilters tab={tab} options={options} levels={state.filters.level} modules={state.filters.module} />}
+      <UrlTabs tabs={INBOX_TABS} labels={inboxTabLabels(counts)} defaultTab="reported" tab={tab} keep={keptCommentParams(query)}>
         <Suspense key={tab} fallback={<DataTableSkeleton label="les commentaires" rows={8} />}>
           <TabContent tab={tab} faculty={faculty} scope={scope} query={query} now={now} />
         </Suspense>
@@ -70,7 +73,7 @@ async function CommentsFrame({ params, searchParams }: { params: FacultyParams; 
 }
 
 interface TabContentProps {
-  tab: CommentTab;
+  tab: InboxTab;
   faculty: FacultySummary;
   scope: ModerationScope;
   query: Params;
@@ -78,6 +81,7 @@ interface TabContentProps {
 }
 
 async function TabContent({ tab, faculty, scope, query, now }: TabContentProps) {
+  if (tab === "profiles") return <ProfileReportsPanel profiles={await listReportedProfiles(faculty.id)} now={now} />;
   const state = commentStateFromParams(query);
   const list = await listCommentQueue(faculty.id, tab, state, scope);
   const asked = first(query.id) ?? null;

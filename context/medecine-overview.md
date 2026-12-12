@@ -146,6 +146,7 @@ From the dashboard the student sees two entry points.
 - 🛡️ Comment moderation: students "Signaler" a comment (one alert each, 20 per day); 5 alerts (or 1 from staff) hide it until a moderator decides; inbox `/admin/<faculty>/comments` and `/redaction/<faculty>/comments` (sub admins: comments on their own questions) with Garder / Masquer / Supprimer; admins ban a student from commenting (7 j / 30 j / définitif); the same text 3 times in an hour is refused (no bad-word filter: owner decision)
 - 🔔 Notifications (in-app, no email): every ▲ Utile and every reply on a student's comment, team replies, "… a aussi répondu" in a thread they replied in, pin and removal by the team; unread ones on the same comment merge into one line ("Amine B. et 4 autres…"); bell in the top bar (count from the shell data, refreshed by the session status tick), each kind can be turned off at `/settings/notifications`; opening one goes to the read-only discussion page `/<faculty>/questions/[id]/discussion` (only once the student was corrected on the question)
 - 🏅 "Mes commentaires" (`/<faculty>/comments`) and reputation tags from the ▲ received in the faculty: Contributeur (10), Contributeur confirmé (50), Référence (200)
+- 🪪 Name and picture on every comment, reply and notification (uploaded photo > Google photo > initials; display name > account name > "Étudiant TachyQCM"); clicking opens a profile card (popover, bottom sheet on phones) with "Voir le profil" → `/<faculty>/profil/[handle]`: numbers and comments in that faculty only, never the text of a comment on a question the visitor wasn't corrected on, logged-in users of the faculty only, `noindex`, "Signaler le profil"; `/settings/profile`: photo (256px WebP in the public R2 bucket), display name (once every 30 days, no "TachyQCM" / "Admin" / "Équipe"), bio ≤ 160, "Afficher mon nom complet"; staff "Retirer la photo" / "Réinitialiser le nom" / "Effacer la bio" (audited), profile reports in the comments inbox "Profils" tab
 - 👀 For the content team: the question editor and the reports inbox show the question's top 5 comments read-only ("Commentaires (n)", pinned first, links to the moderation inbox)
 - 📊 Statistics: success rate per course and per module, weakest courses first
 - 🕐 Recent sessions on the dashboard
@@ -370,7 +371,7 @@ erDiagram
 
 | When this is deleted                    | These are **deleted** (Cascade)                                                                          | These **survive** (SetNull / Restrict)                                                      |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| **User**                                | accounts, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, comments, votes and comment alerts, notifications, stats | questions they wrote, codes they created/used, audit logs, **payments** and **payment receipts** (financial records) |
+| **User**                                | accounts, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, comments, votes and comment alerts, notifications, profile reports (sent and received), stats | questions they wrote, codes they created/used, audit logs, **payments** and **payment receipts** (financial records) |
 | **Study session**                       | its course/exam filters, its session questions and answers                                               | –                                                                                           |
 | **Question**                            | soft delete only (`deletedAt`), so nothing is removed                                                    | sessions that contain it keep working                                                       |
 | **Exam / course / module / faculty year / study year** | –                                                                                         | **Restrict**: cannot be deleted while content or subscriptions point to it                  |
@@ -518,6 +519,14 @@ model User {
   lastFacultyId String?   @map("last_faculty_id") // last faculty opened (also in the tq_faculty cookie)
   commentBannedUntil DateTime? @map("comment_banned_until") // can't post comments before this (9999-12-31 = permanent)
   notificationsOff NotificationKind[] @default([]) @map("notifications_off") // kinds turned off (comments part 4)
+  // Comments part 6: public profile. handle = URL id ("amine-7k2p9x"), never the id or the email
+  handle               String?   @unique
+  displayName          String?   @map("display_name") // 2–40 (CHECK); null = account name
+  displayNameChangedAt DateTime? @map("display_name_changed_at") // once every 30 days
+  bio                  String? // ≤ 160 (CHECK)
+  avatarKey            String?   @map("avatar_key") // uploaded photo in the PUBLIC R2 bucket
+  showGooglePhoto      Boolean   @default(true) @map("show_google_photo") // false = initials when no upload
+  showFullName         Boolean   @default(true) @map("show_full_name") // false = "Amine B."
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
@@ -1160,6 +1169,39 @@ enum NotificationKind {
   THREAD_REPLY // "… a aussi répondu"
   COMMENT_PINNED
   COMMENT_REMOVED
+}
+
+enum ProfileReportReason {
+  PHOTO
+  NAME
+  BIO
+  OTHER
+}
+
+// "Signaler le profil" (comments part 6): lands in the comments inbox of the faculty it was sent
+// from ("Profils" tab). One open report per student and profile (partial unique index).
+model ProfileReport {
+  id            String              @id @default(cuid())
+  profileUserId String              @map("profile_user_id")
+  userId        String              @map("user_id")
+  facultyId     String              @map("faculty_id")
+  reason        ProfileReportReason
+  message       String?             @db.Text
+  status        CommentReportStatus @default(OPEN)
+  handledById   String?             @map("handled_by_id")
+  handledAt     DateTime?           @map("handled_at")
+  createdAt     DateTime            @default(now()) @map("created_at")
+
+  profileUser User    @relation("ProfileReported", fields: [profileUserId], references: [id], onDelete: Cascade)
+  user        User    @relation("ProfileReportAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  handledBy   User?   @relation("ProfileReportHandler", fields: [handledById], references: [id], onDelete: SetNull)
+  faculty     Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@index([facultyId, status, createdAt])
+  @@index([profileUserId, status])
+  @@index([userId, createdAt])
+  @@index([handledById])
+  @@map("profile_reports")
 }
 
 // In-app notifications (comments part 4). While unread, a new action of the same kind on the same

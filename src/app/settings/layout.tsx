@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { SessionWatch } from "@/components/auth/SessionWatch";
 import { Logo } from "@/components/layout/Logo";
+import { SettingsNav } from "@/components/profile/SettingsNav";
 import { Button } from "@/components/ui/button";
 import { CONTINUE_PATH } from "@/lib/faculty/paths";
 
@@ -21,7 +22,10 @@ export default function SettingsLayout({ children }: LayoutProps<"/settings">) {
           </Link>
         </Button>
       </header>
-      <main className="mx-auto w-full max-w-2xl px-4 pt-6 pb-12 md:pt-10">{children}</main>
+      <main className="mx-auto w-full max-w-2xl px-4 pt-6 pb-12 md:pt-10">
+        <SettingsNav />
+        {children}
+      </main>
       <SessionWatch />
     </div>
   );

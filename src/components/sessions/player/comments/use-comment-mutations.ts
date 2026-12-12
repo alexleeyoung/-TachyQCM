@@ -31,7 +31,7 @@ export function toPlaceholder(c: CommentView): CommentView {
     removedReason: null,
     beforeCorrection: null,
     badges: { team: false, questionAuthor: false },
-    author: { name: "", initials: "", image: null, avatarClass: "", level: null },
+    author: { handle: null, name: "", initials: "", avatarUrl: null, avatarClass: "", level: null },
   };
 }
 

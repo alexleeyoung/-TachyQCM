@@ -4,16 +4,13 @@ import { cache } from "react";
 
 import { Prisma } from "@/generated/prisma/client";
 import type { Role } from "@/lib/auth/roles";
-import { avatarColor } from "@/lib/avatar";
 import { banText, commentStatus, isBanned, isRepeatSpam, REPEAT_ERROR, shouldAutoHide, type CommentReportReason } from "@/lib/comments/moderation";
 import {
   checkCommentBody,
   commentsOpenTo,
   COMMENTS_PAGE,
   decodeCursor,
-  displayName,
   encodeCursor,
-  nameInitials,
   topLevel,
   type CommentSort,
 } from "@/lib/comments/rules";
@@ -21,8 +18,10 @@ import { reputationLevel } from "@/lib/comments/reputation";
 import { badgeFor, isBeforeCorrection, REPLIES_PAGE, threadOf } from "@/lib/comments/thread";
 import { levelShort } from "@/lib/faculty/labels";
 import { canEditQuestion } from "@/lib/permissions";
+import { IDENTITY_SELECT, publicIdentity } from "@/lib/profile/identity";
 import { replyRecipients } from "@/lib/notifications/rules";
 import { prisma } from "@/lib/prisma";
+import { ensureHandle } from "@/server/handles";
 import { notify } from "@/server/notifications";
 import { loadOwnedSession } from "@/server/player";
 import { loadStaffFacultyIds } from "@/server/staff-faculties";
@@ -189,13 +188,13 @@ const COMMENT_SELECT = {
   parentId: true,
   replyCount: true,
   pinnedAt: true,
-  user: { select: { id: true, name: true, image: true, role: true } },
+  user: { select: { ...IDENTITY_SELECT, role: true, handle: true } },
 } satisfies Prisma.QuestionCommentSelect;
 
 type CommentRow = Prisma.QuestionCommentGetPayload<{ select: typeof COMMENT_SELECT }>;
 
 /** Level shown next to each author: their highest running level in the faculty (students only). */
-async function authorLevels(authorIds: string[], facultyId: string, now: Date): Promise<Map<string, string>> {
+export async function authorLevels(authorIds: string[], facultyId: string, now: Date): Promise<Map<string, string>> {
   const levels = new Map<string, string>();
   if (authorIds.length === 0) return levels;
   const subs = await prisma.subscription.findMany({
@@ -268,7 +267,7 @@ function viewStatus(row: CommentRow, viewerId: string): CommentView["status"] {
   return "deleted";
 }
 
-const PLACEHOLDER_AUTHOR = { name: "", initials: "", image: null, avatarClass: "", level: null };
+const PLACEHOLDER_AUTHOR = { handle: null, name: "", initials: "", avatarUrl: null, avatarClass: "", level: null };
 const NO_BADGES = { team: false, questionAuthor: false };
 
 function toView(row: CommentRow, ctx: ViewContext): CommentView {
@@ -310,10 +309,8 @@ function toView(row: CommentRow, ctx: ViewContext): CommentView {
     status,
     removedReason: status === "removed" ? row.hiddenReason : null,
     author: {
-      name: displayName(row.user.name),
-      initials: nameInitials(row.user.name),
-      image: row.user.image,
-      avatarClass: avatarColor(row.user.id),
+      ...publicIdentity(row.user),
+      handle: row.user.handle,
       level: staff ? null : (ctx.levels.get(row.userId) ?? null),
     },
     pinned: row.pinnedAt !== null && status === "visible",
@@ -519,6 +516,7 @@ export async function postComment(userId: string, input: { sessionId: string; qu
   if (!guard.ok) return guard;
   const writer = await checkWriter(userId, input.body);
   if (!writer.ok) return writer;
+  await ensureHandle(userId); // part 6: the profile the comment links to
   const row = await prisma.questionComment.create({
     data: { questionId: input.questionId, userId, body: writer.body },
     select: COMMENT_SELECT,
@@ -545,6 +543,7 @@ export async function postReply(userId: string, input: { sessionId: string; pare
   if (root.deletedAt || root.hiddenAt) return { ok: false, reason: "parent-gone" };
   const [writer, team] = await Promise.all([checkWriter(userId, input.body), isTeamMember(userId, guard.facultyId)]);
   if (!writer.ok) return writer;
+  await ensureHandle(userId);
   const row = await prisma.$transaction(async (tx) => {
     const created = await tx.questionComment.create({
       data: { questionId: root.questionId, parentId: rootId, userId, body: writer.body },

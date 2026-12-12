@@ -615,6 +615,10 @@ function roleLabel(value: unknown): string {
 const summarizeUser: Summarizer = (row, _names, n, b, a) => {
   if (row.action === "DELETE") return `a supprimé le compte ${str(b.email) ?? "d'un utilisateur"}`;
   const who = n.user(row.entityId);
+  if (a.profileModeration === "photo") return `a retiré la photo de profil de ${who}`;
+  if (a.profileModeration === "name") return `a réinitialisé le nom de ${who}`;
+  if (a.profileModeration === "bio") return `a effacé la bio de ${who}`;
+  if (a.profileModeration === "keep") return `a gardé le profil signalé de ${who}`;
   if ("activeSession" in a) return `a déconnecté ${who}`;
   if ("role" in a && a.role !== b.role) return `a changé le rôle de ${who} : ${roleLabel(b.role)} → ${roleLabel(a.role)}`;
   if ("facultyIds" in a) return `a changé les facultés de ${who}`;

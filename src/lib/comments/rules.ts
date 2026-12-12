@@ -37,14 +37,30 @@ export function normalizeBody(raw: string): string {
     .trim();
 }
 
+export type ContentProblem = "link" | "phone" | "code";
+
+/** Links, phone numbers and approval codes: refused in comments, display names and bios (part 6). */
+export function contentProblem(text: string): ContentProblem | null {
+  if (LINK_PATTERNS.some((p) => p.test(text))) return "link";
+  if (PHONE_PATTERNS.some((p) => p.test(text))) return "phone";
+  if (CODE_PATTERNS.some((p) => p.test(text))) return "code";
+  return null;
+}
+
+/** "… dans les commentaires" / "… dans ton profil". */
+export function contentProblemText(problem: ContentProblem, where: string): string {
+  if (problem === "link") return `Les liens ne sont pas autorisés ${where}.`;
+  if (problem === "phone") return `Les numéros de téléphone ne sont pas autorisés ${where}.`;
+  return "Les codes d'activation ne doivent pas être partagés.";
+}
+
 /** The cleaned body, or the French reason it is refused. */
 export function checkCommentBody(raw: string): BodyCheck {
   const body = normalizeBody(raw);
   if (body.length < COMMENT_MIN) return { ok: false, error: `Ton commentaire doit faire au moins ${COMMENT_MIN} caractères.` };
   if (body.length > COMMENT_MAX) return { ok: false, error: `Ton commentaire ne peut pas dépasser ${COMMENT_MAX} caractères.` };
-  if (LINK_PATTERNS.some((p) => p.test(body))) return { ok: false, error: "Les liens ne sont pas autorisés dans les commentaires." };
-  if (PHONE_PATTERNS.some((p) => p.test(body))) return { ok: false, error: "Les numéros de téléphone ne sont pas autorisés dans les commentaires." };
-  if (CODE_PATTERNS.some((p) => p.test(body))) return { ok: false, error: "Les codes d'activation ne doivent pas être partagés." };
+  const problem = contentProblem(body);
+  if (problem) return { ok: false, error: contentProblemText(problem, "dans les commentaires") };
   return { ok: true, body };
 }
 
