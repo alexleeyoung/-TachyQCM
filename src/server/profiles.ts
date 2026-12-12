@@ -365,7 +365,7 @@ export async function reportProfile(
 
 /** Profiles with open reports sent from this faculty (inbox "Profils" tab). */
 export async function countReportedProfiles(facultyId: string): Promise<number> {
-  const rows = await prisma.profileReport.groupBy({ by: ["profileUserId"], where: { facultyId, status: "OPEN" } });
+  const rows = await prisma.profileReport.groupBy({ by: ["profileUserId"], where: { facultyId, status: "OPEN", profileUser: { role: "USER" } } });
   return rows.length;
 }
 

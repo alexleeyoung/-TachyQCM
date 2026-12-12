@@ -20,7 +20,10 @@ export interface StaffCounts {
   /** Admins: open requests for a missing exam or course (workspace part 5), in all faculties and per faculty slug. */
   requests: number;
   requestsByFaculty: Record<string, number>;
-  /** Comments with open alerts (comments part 2), per faculty slug; sub admins: on their own questions. */
+  /**
+   * Comments with open alerts (comments part 2; sub admins: on their own questions) plus reported
+   * student profiles (part 6), per faculty slug.
+   */
   comments: number;
   commentsByFaculty: Record<string, number>;
 }
@@ -125,15 +128,28 @@ function commentAlertsByFaculty(ownerId: string | null) {
   const own = ownerId
     ? Prisma.sql`JOIN staff_faculties sf ON sf.faculty_id = f.id AND sf.user_id = ${ownerId} WHERE q.created_by_id = ${ownerId} AND`
     : Prisma.sql`WHERE`;
+  // Reported profiles (comments part 6) count too: a sub admin handles every one of their faculties
+  const assigned = ownerId ? Prisma.sql`JOIN staff_faculties sf ON sf.faculty_id = f.id AND sf.user_id = ${ownerId}` : Prisma.empty;
   return prisma.$queryRaw<{ slug: string; n: number }[]>`
-    SELECT f.slug, COUNT(*)::int AS n
-    FROM question_comments c
-    JOIN questions q ON q.id = c.question_id
-    JOIN exams e ON e.id = q.exam_id
-    JOIN modules m ON m.id = e.module_id
-    JOIN faculty_years fy ON fy.id = m.faculty_year_id
-    JOIN faculties f ON f.id = fy.faculty_id
-    ${own} c.report_count > 0 AND c.deleted_at IS NULL AND q.deleted_at IS NULL
+    SELECT slug, SUM(n)::int AS n FROM (
+      SELECT f.slug, COUNT(*)::int AS n
+      FROM question_comments c
+      JOIN questions q ON q.id = c.question_id
+      JOIN exams e ON e.id = q.exam_id
+      JOIN modules m ON m.id = e.module_id
+      JOIN faculty_years fy ON fy.id = m.faculty_year_id
+      JOIN faculties f ON f.id = fy.faculty_id
+      ${own} c.report_count > 0 AND c.deleted_at IS NULL AND q.deleted_at IS NULL
+      GROUP BY 1
+      UNION ALL
+      SELECT f.slug, COUNT(DISTINCT pr.profile_user_id)::int AS n
+      FROM profile_reports pr
+      JOIN users u ON u.id = pr.profile_user_id
+      JOIN faculties f ON f.id = pr.faculty_id
+      ${assigned}
+      WHERE pr.status = 'OPEN' AND u.role = 'USER'
+      GROUP BY 1
+    ) t
     GROUP BY 1`;
 }
 
