@@ -2,7 +2,7 @@ import "server-only";
 
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { blockRange } from "@/lib/sessions/map";
+import { blockRange, caseInfoByPosition, type CaseInfo } from "@/lib/sessions/map";
 import { examDeadline, isPastDeadline } from "@/lib/sessions/time";
 import { examLabel } from "@/lib/sessions/exams";
 import { getAccessibleFacultyYearIds } from "@/server/access";
@@ -349,7 +349,23 @@ export async function getPlayerData(
   return { status: "ok", data };
 }
 
-export type BlockOutcome = { ok: true; questions: PlayerQuestion[] } | { ok: false; reason: "not-found" | "locked" };
+/**
+ * One question of a session as the player shows it, with its case info (discussion page, part 4).
+ * The caller checked that the session is the user's, open, and that the question may be corrected.
+ */
+export async function loadSessionQuestion(
+  userId: string,
+  session: OwnedSession,
+  position: number,
+): Promise<{ question: PlayerQuestion; total: number; caseInfo: CaseInfo | null } | null> {
+  const [rows, questions] = await Promise.all([loadMap(session.id), loadQuestions(userId, session, position, position)]);
+  const question = questions[0];
+  if (!question) return null;
+  const caseInfo = caseInfoByPosition(rows.map((r) => toMapEntry(session, r))).get(position) ?? null;
+  return { question, total: rows.length, caseInfo };
+}
+
+export type BlockOutcome ={ ok: true; questions: PlayerQuestion[] } | { ok: false; reason: "not-found" | "locked" };
 
 /** Next block of questions (20 positions, a clinical case never split). */
 export async function getQuestionBlock(userId: string, sessionId: string, from: number): Promise<BlockOutcome> {

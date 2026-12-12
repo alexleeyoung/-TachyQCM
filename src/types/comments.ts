@@ -43,6 +43,8 @@ export interface CommentView {
   replyCount: number;
   /** "📌 Épinglé par l'équipe", shown first. */
   pinned: boolean;
+  /** Part 4: "Contributeur", "Contributeur confirmé", "Référence" (▲ received in the faculty); null for staff. */
+  reputation: string | null;
   badges: CommentBadges;
   /** ISO date of the correction change this comment predates, or null. */
   beforeCorrection: string | null;
@@ -68,6 +70,8 @@ export interface CommentPage {
   canModerate: boolean;
   /** ISO: the viewer can't post until then (null = not banned). */
   bannedUntil: string | null;
+  /** Discussion page (part 4): the thread put first, and the reply to highlight in it. */
+  focus: { rootId: string; replyId: string | null } | null;
 }
 
 export interface ListCommentsInput {
@@ -75,4 +79,5 @@ export interface ListCommentsInput {
   questionId: string;
   sort: CommentSort;
   cursor: string | null;
+  focusId?: string | null;
 }

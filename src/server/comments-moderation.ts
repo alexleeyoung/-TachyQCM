@@ -22,6 +22,7 @@ import { searchTerms } from "@/lib/sessions/exam-filters";
 import { examLabel, type ExamPeriod } from "@/lib/sessions/exams";
 import { writeAudit } from "@/server/audit";
 import { syncReplyCount } from "@/server/comments";
+import { notify } from "@/server/notifications";
 import { examOrders } from "@/server/admin/question-bank";
 import type { Actor } from "@/server/admin/questions";
 import { NOT_IN_FACULTY } from "@/server/admin/scope";
@@ -401,6 +402,13 @@ async function removeComment(actor: Actor, facultyId: string, commentId: string,
       where: { commentId, status: "OPEN" },
       data: { status: "ACCEPTED", handledById: actor.id, handledAt: now },
     });
+    // Part 4: its author reads why
+    await notify(
+      tx,
+      { actorId: actor.id, commentId, questionId: comment.questionId, facultyId },
+      [{ userId: comment.userId, kind: "COMMENT_REMOVED" }],
+      now,
+    );
     await writeAudit(tx, {
       actorId: actor.id,
       action: kind === "deleted" ? "DELETE" : "UPDATE",
@@ -448,6 +456,12 @@ export async function pinComment(actor: Actor, facultyId: string, commentId: str
         data: { pinnedAt: now, pinnedById: actor.id },
       });
       if (pinned.count === 0) throw new AdminError(PIN_VISIBLE_ONLY);
+      await notify(
+        tx,
+        { actorId: actor.id, commentId, questionId: comment.questionId, facultyId },
+        [{ userId: comment.userId, kind: "COMMENT_PINNED" }],
+        now,
+      );
       await writeAudit(tx, {
         actorId: actor.id,
         action: "UPDATE",

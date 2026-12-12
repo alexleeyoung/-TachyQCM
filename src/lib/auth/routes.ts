@@ -27,9 +27,16 @@ export function isStudentRoute(pathname: string): boolean {
   return parseStudentPath(pathname) !== null;
 }
 
-/** Routes that need a session (student and staff areas). The picker and landing pages are public. */
+/** Global account pages (`/settings/…`, outside any faculty). */
+export const SETTINGS_ROOT = "/settings";
+
+export function isAccountRoute(pathname: string): boolean {
+  return matches(pathname, SETTINGS_ROOT);
+}
+
+/** Routes that need a session (student, account and staff areas). The picker and landing pages are public. */
 export function isProtectedRoute(pathname: string): boolean {
-  return isAdminRoute(pathname) || isEditorRoute(pathname) || isStudentRoute(pathname);
+  return isAdminRoute(pathname) || isEditorRoute(pathname) || isStudentRoute(pathname) || isAccountRoute(pathname);
 }
 
 /** A student's home: the last faculty's dashboard (decision R2), else the server resolves it (`/continue`). */

@@ -144,6 +144,8 @@ From the dashboard the student sees two entry points.
 - 💬 Comments under each question, shown once it is corrected (never before: no spoilers), most "▲ Utile" votes first; staff and beta students for now (`COMMENTS_ACCESS`, roadmap: `context/features/comments-roadmap.md`)
 - ↩️ Replies (one level: a reply to a reply attaches to the same comment, "@Nom"), "Équipe TachyQCM" / "Auteur de la question" badges, one comment pinned by the team per question (shown first), grey "Avant la modification de la correction (date)" tag on comments older than the latest correction change; a deleted comment with replies stays as "Commentaire supprimé"
 - 🛡️ Comment moderation: students "Signaler" a comment (one alert each, 20 per day); 5 alerts (or 1 from staff) hide it until a moderator decides; inbox `/admin/<faculty>/comments` and `/redaction/<faculty>/comments` (sub admins: comments on their own questions) with Garder / Masquer / Supprimer; admins ban a student from commenting (7 j / 30 j / définitif); the same text 3 times in an hour is refused (no bad-word filter: owner decision)
+- 🔔 Notifications (in-app, no email): every ▲ Utile and every reply on a student's comment, team replies, "… a aussi répondu" in a thread they replied in, pin and removal by the team; unread ones on the same comment merge into one line ("Amine B. et 4 autres…"); bell in the top bar (count from the shell data, refreshed by the session status tick), each kind can be turned off at `/settings/notifications`; opening one goes to the read-only discussion page `/<faculty>/questions/[id]/discussion` (only once the student was corrected on the question)
+- 🏅 "Mes commentaires" (`/<faculty>/comments`) and reputation tags from the ▲ received in the faculty: Contributeur (10), Contributeur confirmé (50), Référence (200)
 - 📊 Statistics: success rate per course and per module, weakest courses first
 - 🕐 Recent sessions on the dashboard
 - 🌙 Dark mode
@@ -367,7 +369,7 @@ erDiagram
 
 | When this is deleted                    | These are **deleted** (Cascade)                                                                          | These **survive** (SetNull / Restrict)                                                      |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| **User**                                | accounts, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, comments, votes and comment alerts, stats | questions they wrote, codes they created/used, audit logs, **payments** and **payment receipts** (financial records) |
+| **User**                                | accounts, subscriptions, study sessions (+ filters + answers), favorites, notes, reports, comments, votes and comment alerts, notifications, stats | questions they wrote, codes they created/used, audit logs, **payments** and **payment receipts** (financial records) |
 | **Study session**                       | its course/exam filters, its session questions and answers                                               | –                                                                                           |
 | **Question**                            | soft delete only (`deletedAt`), so nothing is removed                                                    | sessions that contain it keep working                                                       |
 | **Exam / course / module / faculty year / study year** | –                                                                                         | **Restrict**: cannot be deleted while content or subscriptions point to it                  |
@@ -514,6 +516,7 @@ model User {
   activeSessionLabel String?   @map("active_session_label") // "Android – Chrome", shown on /login/confirm
   lastFacultyId String?   @map("last_faculty_id") // last faculty opened (also in the tq_faculty cookie)
   commentBannedUntil DateTime? @map("comment_banned_until") // can't post comments before this (9999-12-31 = permanent)
+  notificationsOff NotificationKind[] @default([]) @map("notifications_off") // kinds turned off (comments part 4)
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
@@ -1147,6 +1150,42 @@ model CommentVote {
   @@id([userId, commentId])
   @@index([commentId])
   @@map("comment_votes")
+}
+
+enum NotificationKind {
+  COMMENT_UPVOTE
+  COMMENT_REPLY
+  TEAM_REPLY
+  THREAD_REPLY // "… a aussi répondu"
+  COMMENT_PINNED
+  COMMENT_REMOVED
+}
+
+// In-app notifications (comments part 4). While unread, a new action of the same kind on the same
+// comment updates the row (partial unique index notifications_one_unread on user, kind, comment).
+model Notification {
+  id         String           @id @default(cuid())
+  userId     String           @map("user_id")
+  actorId    String?          @map("actor_id") // latest person
+  actorIds   String[]         @default([]) @map("actor_ids") // distinct people merged
+  actorCount Int              @default(1) @map("actor_count")
+  kind       NotificationKind
+  commentId  String           @map("comment_id")
+  replyId    String?          @map("reply_id")
+  questionId String           @map("question_id") // no foreign key: link only
+  facultyId  String           @map("faculty_id")
+  readAt     DateTime?        @map("read_at")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @default(now()) @map("updated_at")
+
+  user    User             @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor   User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  comment QuestionComment  @relation("NotificationComment", fields: [commentId], references: [id], onDelete: Cascade)
+  reply   QuestionComment? @relation("NotificationReply", fields: [replyId], references: [id], onDelete: SetNull)
+  faculty Faculty          @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, updatedAt])
+  @@map("notifications")
 }
 
 model QuestionReport {

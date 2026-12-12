@@ -19,16 +19,31 @@ interface ThreadState {
   canModerate: boolean;
   /** ISO: posting refused until then. */
   bannedUntil: string | null;
+  /** Discussion page: the thread put first and the reply to highlight. */
+  focus: { rootId: string; replyId: string | null } | null;
   /** Time of the last load, for relative dates and the "Nouveau" tag. */
   now: number;
   status: "loading" | "ready" | "error";
   error: string | null;
 }
 
-const LOADING: ThreadState = { comments: [], nextCursor: null, total: 0, canModerate: false, bannedUntil: null, now: 0, status: "loading", error: null };
+const LOADING: ThreadState = {
+  comments: [],
+  nextCursor: null,
+  total: 0,
+  canModerate: false,
+  bannedUntil: null,
+  focus: null,
+  now: 0,
+  status: "loading",
+  error: null,
+};
 
-/** Comments of one question: pages, sort, post, edit, delete, votes (optimistic) and the pin. */
-export function useCommentThread(sessionId: string, questionId: string, onCount: Dispatch<SetStateAction<number>>) {
+/**
+ * Comments of one question: pages, sort, post, edit, delete, votes (optimistic) and the pin.
+ * `focusId` (discussion page): that comment's thread comes first.
+ */
+export function useCommentThread(sessionId: string, questionId: string, onCount: Dispatch<SetStateAction<number>>, focusId: string | null = null) {
   const faculty = useFaculty();
   const [sort, setSort] = useState<CommentSort>("top");
   const [state, setState] = useState<ThreadState>(LOADING);
@@ -38,7 +53,7 @@ export function useCommentThread(sessionId: string, questionId: string, onCount:
 
   useEffect(() => {
     let cancelled = false;
-    void listCommentsAction({ sessionId, questionId, sort, cursor: null }).then((result) => {
+    void listCommentsAction({ sessionId, questionId, sort, cursor: null, focusId }).then((result) => {
       if (cancelled) return;
       if (!result.success) return setState({ ...LOADING, status: "error", error: result.error });
       setState({ ...result.data, now: Date.now(), status: "ready", error: null });
@@ -47,7 +62,7 @@ export function useCommentThread(sessionId: string, questionId: string, onCount:
     return () => {
       cancelled = true;
     };
-  }, [sessionId, questionId, sort, reloadKey, onCount]);
+  }, [sessionId, questionId, sort, reloadKey, onCount, focusId]);
 
   const changeSort = (next: CommentSort) => {
     if (next === sort) return;
@@ -62,7 +77,7 @@ export function useCommentThread(sessionId: string, questionId: string, onCount:
   const loadMore = async () => {
     if (!state.nextCursor || loadingMore) return;
     setLoadingMore(true);
-    const result = await listCommentsAction({ sessionId, questionId, sort, cursor: state.nextCursor });
+    const result = await listCommentsAction({ sessionId, questionId, sort, cursor: state.nextCursor, focusId });
     setLoadingMore(false);
     if (!result.success) return void toast.error(result.error);
     setState((s) => ({ ...s, comments: mergePages(s.comments, result.data.comments), nextCursor: result.data.nextCursor, total: result.data.total }));

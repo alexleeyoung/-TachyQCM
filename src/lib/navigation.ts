@@ -6,6 +6,7 @@ import {
   House,
   LayoutDashboard,
   ListChecks,
+  MessageCircle,
   Star,
   UserRound,
   type LucideIcon,
@@ -22,6 +23,8 @@ export interface NavItem {
   iconClass?: string;
   // When set, the item opens a sub-menu instead of navigating to `href`.
   children?: NavItem[];
+  /** Shown only when comments are open to the user (comments part 4). */
+  comments?: boolean;
 }
 
 export const NEW_SESSION_NAV: NavItem[] = [
@@ -39,6 +42,7 @@ export const MAIN_NAV: NavItem[] = [
     children: NEW_SESSION_NAV,
   },
   { label: "Favoris", href: "/favorites", icon: Star, iconClass: "text-qroc" },
+  { label: "Mes commentaires", href: "/comments", icon: MessageCircle, iconClass: "text-qcm", comments: true },
   { label: "Statistiques", href: "/statistics", icon: ChartColumn, iconClass: "text-correct" },
   { label: "Abonnement", href: "/subscription", icon: CreditCard, iconClass: "text-cas-clinique" },
 ];

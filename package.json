@@ -41,7 +41,8 @@
     "redaction-5:check": "tsx --conditions=react-server script/check-redaction-5.ts",
     "comments-1:check": "tsx --conditions=react-server script/check-comments-1.ts",
     "comments-2:check": "tsx --conditions=react-server script/check-comments-2.ts",
-    "comments-3:check": "tsx --conditions=react-server script/check-comments-3.ts"
+    "comments-3:check": "tsx --conditions=react-server script/check-comments-3.ts",
+    "comments-4:check": "tsx --conditions=react-server script/check-comments-4.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",

@@ -1,4 +1,4 @@
-import { BadgeCheck, History, Pin } from "lucide-react";
+import { Award, BadgeCheck, History, Pin } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { beforeCorrectionText, PINNED_TEXT } from "@/lib/comments/thread";
@@ -17,6 +17,16 @@ export function QuestionAuthorBadge() {
   return (
     <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
       Auteur de la question
+    </Badge>
+  );
+}
+
+/** "Contributeur", "Contributeur confirmé", "Référence" (comments part 4). */
+export function ReputationTag({ label }: { label: string }) {
+  return (
+    <Badge variant="outline" className="h-5 gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+      <Award className="size-3" aria-hidden="true" />
+      {label}
     </Badge>
   );
 }

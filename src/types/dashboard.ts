@@ -50,6 +50,10 @@ export interface ShellUser {
   emailVerified: boolean;
   /** Items waiting for a staff member (receipts, reports; 0 for students): the view switcher's badge. */
   staffBadge: number;
+  /** Comments are open to this user (part 1 flag): the bell and "Mes commentaires" show. */
+  commentsEnabled: boolean;
+  /** Unread notifications (comments part 4), 0 when comments are off. */
+  unreadNotifications: number;
 }
 
 /** A year of the current faculty: `id` is the FacultyYear id, slug and name come from the level. */

@@ -17,6 +17,7 @@ import {
   REPLACED_TITLE,
   SESSION_POLL_MS,
   SESSION_STATUS_PATH,
+  UNREAD_EVENT,
   type SessionStatusResponse,
 } from "@/lib/auth/session";
 
@@ -48,6 +49,8 @@ export function SessionWatch() {
         else if (!status.ok) {
           stop();
           setReplaced(true);
+        } else if (typeof status.unread === "number") {
+          window.dispatchEvent(new CustomEvent(UNREAD_EVENT, { detail: status.unread }));
         }
       } catch {
         // Offline or network error: try again at the next tick

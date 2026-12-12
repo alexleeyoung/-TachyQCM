@@ -17,10 +17,13 @@ import {
   topLevel,
   type CommentSort,
 } from "@/lib/comments/rules";
+import { reputationLevel } from "@/lib/comments/reputation";
 import { badgeFor, isBeforeCorrection, REPLIES_PAGE, threadOf } from "@/lib/comments/thread";
 import { levelShort } from "@/lib/faculty/labels";
 import { canEditQuestion } from "@/lib/permissions";
+import { replyRecipients } from "@/lib/notifications/rules";
 import { prisma } from "@/lib/prisma";
+import { notify } from "@/server/notifications";
 import { loadOwnedSession } from "@/server/player";
 import { loadStaffFacultyIds } from "@/server/staff-faculties";
 import type { CommentPage, CommentView, ListCommentsInput, ListRepliesInput, ReplyPage } from "@/types/comments";
@@ -213,6 +216,27 @@ async function authorLevels(authorIds: string[], facultyId: string, now: Date): 
   return levels;
 }
 
+/**
+ * ▲ received by each user on their public comments and replies in this faculty (part 4:
+ * reputation). One grouped query over their comments (index on user_id).
+ */
+export async function receivedUps(userIds: string[], facultyId: string): Promise<Map<string, number>> {
+  const ups = new Map<string, number>();
+  if (userIds.length === 0) return ups;
+  const rows = await prisma.$queryRaw<{ userId: string; ups: number }[]>`
+    SELECT c.user_id AS "userId", COALESCE(SUM(c.up_count), 0)::int AS ups
+    FROM question_comments c
+    JOIN questions q ON q.id = c.question_id
+    JOIN exams e ON e.id = q.exam_id
+    JOIN modules m ON m.id = e.module_id
+    JOIN faculty_years fy ON fy.id = m.faculty_year_id
+    WHERE c.user_id = ANY(${userIds}::text[]) AND fy.faculty_id = ${facultyId}
+      AND c.deleted_at IS NULL AND c.hidden_at IS NULL
+    GROUP BY c.user_id`;
+  for (const r of rows) ups.set(r.userId, r.ups);
+  return ups;
+}
+
 /** Sub admins among the authors who work on this faculty (the team badge). */
 async function teamSubAdmins(rows: CommentRow[], facultyId: string): Promise<Set<string>> {
   const ids = [...new Set(rows.filter((r) => r.user.role === "SUB_ADMIN").map((r) => r.userId))];
@@ -228,6 +252,7 @@ interface ViewContext {
   reported: Set<string>;
   levels: Map<string, string>;
   team: Set<string>;
+  ups: Map<string, number>;
 }
 
 /**
@@ -262,6 +287,7 @@ function toView(row: CommentRow, ctx: ViewContext): CommentView {
       removedReason: null,
       author: PLACEHOLDER_AUTHOR,
       pinned: false,
+      reputation: null,
       badges: NO_BADGES,
       beforeCorrection: null,
     };
@@ -291,6 +317,7 @@ function toView(row: CommentRow, ctx: ViewContext): CommentView {
       level: staff ? null : (ctx.levels.get(row.userId) ?? null),
     },
     pinned: row.pinnedAt !== null && status === "visible",
+    reputation: staff ? null : reputationLevel(ctx.ups.get(row.userId) ?? 0),
     badges,
     beforeCorrection: isBeforeCorrection(row.createdAt, guard.correctionChangedAt) ? guard.correctionChangedAt!.toISOString() : null,
   };
@@ -298,11 +325,13 @@ function toView(row: CommentRow, ctx: ViewContext): CommentView {
 
 async function toViews(rows: CommentRow[], viewerId: string, guard: Corrected): Promise<CommentView[]> {
   const ids = rows.map((r) => r.id);
-  const [votes, reports, levels, team] = await Promise.all([
+  const authorIds = [...new Set(rows.map((r) => r.userId))];
+  const [votes, reports, levels, team, ups] = await Promise.all([
     ids.length ? prisma.commentVote.findMany({ where: { userId: viewerId, commentId: { in: ids } }, select: { commentId: true } }) : [],
     ids.length ? prisma.commentReport.findMany({ where: { userId: viewerId, commentId: { in: ids } }, select: { commentId: true } }) : [],
-    authorLevels([...new Set(rows.map((r) => r.userId))], guard.facultyId, new Date()),
+    authorLevels(authorIds, guard.facultyId, new Date()),
     teamSubAdmins(rows, guard.facultyId),
+    receivedUps(authorIds, guard.facultyId),
   ]);
   const ctx: ViewContext = {
     viewerId,
@@ -311,6 +340,7 @@ async function toViews(rows: CommentRow[], viewerId: string, guard: Corrected): 
     reported: new Set(reports.map((r) => r.commentId)),
     levels,
     team,
+    ups,
   };
   return rows.map((r) => toView(r, ctx));
 }
@@ -327,13 +357,15 @@ function visibleTo(viewerId: string): Prisma.QuestionCommentWhereInput {
 
 const PUBLIC: Prisma.QuestionCommentWhereInput = { deletedAt: null, hiddenAt: null };
 
-function pageWhere(viewerId: string, questionId: string, sort: CommentSort, cursor: string | null): Prisma.QuestionCommentWhereInput {
+function pageWhere(viewerId: string, questionId: string, sort: CommentSort, cursor: string | null, focusRootId: string | null): Prisma.QuestionCommentWhereInput {
   const and: Prisma.QuestionCommentWhereInput[] = [
     // A gone comment with public replies stays as the "Commentaire supprimé" placeholder
     { OR: [visibleTo(viewerId), { replyCount: { gt: 0 } }] },
     // The pinned comment is served apart, on the first page
     { NOT: { pinnedAt: { not: null }, ...PUBLIC } },
   ];
+  // The discussion page's focused thread too (part 4), on every page so it never shows twice
+  if (focusRootId) and.push({ id: { not: focusRootId } });
   const c = decodeCursor(cursor);
   if (c) {
     const at = new Date(c.at);
@@ -361,11 +393,15 @@ async function canModerateHere(user: { id: string; role: Role }, guard: Correcte
  * "Récents": newest), the team's pinned comment first on the first page.
  */
 export async function listComments(userId: string, input: ListCommentsInput): Promise<({ ok: true } & CommentPage) | CommentFailure> {
-  const guard = await correctedFor(userId, input.sessionId, input.questionId);
+  const [guard, focus] = await Promise.all([
+    correctedFor(userId, input.sessionId, input.questionId),
+    input.focusId ? resolveFocus(userId, input.questionId, input.focusId) : null,
+  ]);
   if (!guard.ok) return guard;
+  const focusRootId = focus?.root.id ?? null;
   const [rows, pinned, total, viewer] = await Promise.all([
     prisma.questionComment.findMany({
-      where: pageWhere(userId, input.questionId, input.sort, input.cursor),
+      where: pageWhere(userId, input.questionId, input.sort, input.cursor, focusRootId),
       orderBy: pageOrder(input.sort),
       take: COMMENTS_PAGE + 1,
       select: COMMENT_SELECT,
@@ -380,12 +416,44 @@ export async function listComments(userId: string, input: ListCommentsInput): Pr
   const last = page[page.length - 1];
   const nextCursor =
     rows.length > COMMENTS_PAGE && last ? encodeCursor({ up: last.upCount, at: last.createdAt.toISOString(), id: last.id }) : null;
+  // First page: the pinned comment, then the focused thread (when it isn't the pinned one)
+  const first: CommentRow[] = [];
+  if (!input.cursor) {
+    if (pinned) first.push(pinned);
+    if (focus && focus.root.id !== pinned?.id) first.push(focus.root);
+  }
   const [comments, canModerate] = await Promise.all([
-    toViews(pinned ? [pinned, ...page] : page, userId, guard),
+    toViews([...first, ...page], userId, guard),
     canModerateHere({ id: userId, role: viewer.role }, guard),
   ]);
   const banned = isBanned(viewer.commentBannedUntil, new Date());
-  return { ok: true, comments, nextCursor, total, canModerate, bannedUntil: banned ? viewer.commentBannedUntil!.toISOString() : null };
+  return {
+    ok: true,
+    comments,
+    nextCursor,
+    total,
+    canModerate,
+    bannedUntil: banned ? viewer.commentBannedUntil!.toISOString() : null,
+    focus: focus ? { rootId: focus.root.id, replyId: focus.replyId } : null,
+  };
+}
+
+/**
+ * The discussion page's comment (part 4): a top-level comment, or a reply whose thread is put
+ * first. Only what the viewer may see (public, their own, or a placeholder with replies).
+ */
+async function resolveFocus(viewerId: string, questionId: string, focusId: string): Promise<{ root: CommentRow; replyId: string | null } | null> {
+  const target = await prisma.questionComment.findFirst({
+    where: { id: focusId, questionId, AND: [{ OR: [visibleTo(viewerId), { replyCount: { gt: 0 } }] }] },
+    select: COMMENT_SELECT,
+  });
+  if (!target) return null;
+  if (!target.parentId) return { root: target, replyId: null };
+  const root = await prisma.questionComment.findFirst({
+    where: { id: target.parentId, AND: [{ OR: [visibleTo(viewerId), { replyCount: { gt: 0 } }] }] },
+    select: COMMENT_SELECT,
+  });
+  return root ? { root, replyId: target.id } : null;
 }
 
 /** Replies of a top-level comment, oldest first, REPLIES_PAGE at a time. */
@@ -419,6 +487,16 @@ export async function listReplies(userId: string, input: ListRepliesInput): Prom
 export type CommentOutcome = { ok: true; comment: CommentView } | CommentFailure;
 
 const HOUR_MS = 60 * 60 * 1000;
+/** Latest replies read to find who already replied in a thread (deduplicated by replyRecipients). */
+const THREAD_SCAN = 200;
+
+/** An admin, or a sub admin of this faculty: their replies notify as "L'équipe TachyQCM". */
+async function isTeamMember(userId: string, facultyId: string): Promise<boolean> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
+  if (!user || user.role === "USER") return false;
+  if (user.role === "ADMIN") return true;
+  return (await loadStaffFacultyIds(user)).includes(facultyId);
+}
 
 /** Content rules, verified email, ban and copy-paste spam: shared by comments and replies. */
 async function checkWriter(userId: string, rawBody: string): Promise<{ ok: true; body: string } | CommentFailure> {
@@ -459,13 +537,13 @@ export async function postReply(userId: string, input: { sessionId: string; pare
   const rootId = threadOf(target);
   const root = await prisma.questionComment.findUnique({
     where: { id: rootId },
-    select: { questionId: true, parentId: true, deletedAt: true, hiddenAt: true },
+    select: { questionId: true, parentId: true, deletedAt: true, hiddenAt: true, userId: true },
   });
   if (!root || root.parentId) return { ok: false, reason: "not-found" };
   const guard = await correctedFor(userId, input.sessionId, root.questionId);
   if (!guard.ok) return guard;
   if (root.deletedAt || root.hiddenAt) return { ok: false, reason: "parent-gone" };
-  const writer = await checkWriter(userId, input.body);
+  const [writer, team] = await Promise.all([checkWriter(userId, input.body), isTeamMember(userId, guard.facultyId)]);
   if (!writer.ok) return writer;
   const row = await prisma.$transaction(async (tx) => {
     const created = await tx.questionComment.create({
@@ -473,6 +551,18 @@ export async function postReply(userId: string, input: { sessionId: string; pare
       select: { id: true },
     });
     await syncReplyCount(tx, rootId);
+    // Part 4: the comment's author, and the people who already replied in the thread
+    const earlier = await tx.questionComment.findMany({
+      where: { parentId: rootId, id: { not: created.id }, ...PUBLIC },
+      orderBy: { createdAt: "desc" },
+      take: THREAD_SCAN,
+      select: { userId: true },
+    });
+    await notify(
+      tx,
+      { actorId: userId, commentId: rootId, replyId: created.id, questionId: root.questionId, facultyId: guard.facultyId },
+      replyRecipients({ replierId: userId, rootAuthorId: root.userId, participantIds: earlier.map((e) => e.userId), team }),
+    );
     return tx.questionComment.findUniqueOrThrow({ where: { id: created.id }, select: COMMENT_SELECT });
   });
   const [view] = await toViews([row], userId, guard);
@@ -537,7 +627,15 @@ export async function voteComment(userId: string, input: { sessionId: string; co
   const upCount = await prisma.$transaction(async (tx) => {
     if (input.voted) {
       const added = await tx.commentVote.createMany({ data: [{ userId, commentId }], skipDuplicates: true });
-      if (added.count === 1) await tx.questionComment.update({ where: { id: commentId }, data: { upCount: { increment: 1 } } });
+      if (added.count === 1) {
+        await tx.questionComment.update({ where: { id: commentId }, data: { upCount: { increment: 1 } } });
+        // Part 4: the author hears of it (a vote undone keeps its notification; redone within 24 h, not twice)
+        await notify(
+          tx,
+          { actorId: userId, commentId, questionId: found.comment.questionId, facultyId: found.guard.facultyId },
+          [{ userId: found.comment.userId, kind: "COMMENT_UPVOTE" }],
+        );
+      }
     } else {
       const removed = await tx.commentVote.deleteMany({ where: { userId, commentId } });
       if (removed.count === 1) await tx.questionComment.update({ where: { id: commentId }, data: { upCount: { decrement: 1 } } });

@@ -14,6 +14,8 @@ export const listCommentsSchema = z.object({
   questionId: id,
   sort: z.enum(["top", "recent"]),
   cursor: z.string().max(120).nullable(),
+  /** Discussion page (part 4): this comment (or its thread) comes first on the first page. */
+  focusId: id.nullable().optional(),
 });
 
 export const postCommentSchema = z.object({ sessionId: id, questionId: id, body });

@@ -1,6 +1,7 @@
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { FacultyLogo } from "@/components/faculty/FacultyLogo";
 import { FacultySwitcher } from "@/components/faculty/FacultySwitcher";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { UserMenu } from "@/components/layout/UserMenu";
 import { ViewSwitcher } from "@/components/layout/ViewSwitcher";
@@ -25,6 +26,7 @@ export function TopBar({ viewSwitch, faculties }: TopBarProps) {
         {viewSwitch && <ViewSwitcher {...viewSwitch} />}
         {faculties.length > 1 && <FacultySwitcher faculties={faculties} />}
         <YearSwitcher />
+        <NotificationBell />
         <ThemeToggle />
         <UserMenu viewSwitch={viewSwitch} />
       </div>

@@ -20,7 +20,12 @@ export interface SessionStatusResponse {
   ok: boolean;
   /** false: nothing to watch (signed out or staff, decision S2), the client stops checking. */
   watch: boolean;
+  /** Unread notifications (comments part 4), for the bell. */
+  unread?: number;
 }
+
+/** Window event carrying the unread count from the status tick to the bell. */
+export const UNREAD_EVENT = "tq:unread";
 
 export const REPLACED_TITLE = "Tu as été déconnecté";
 export const REPLACED_MESSAGE =
