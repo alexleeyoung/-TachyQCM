@@ -1,18 +1,38 @@
-# Current Feature
+# Current Feature: Question comments Part 3 – Replies, team answers and pinned comment
 
-<!-- Feature name and a short description -->
+Replies one level deep, official team badges, one pinned comment per question, and a tag on comments written before the correction changed (spec: @context/features/comments-3-spec.md, rules: @context/features/comments-roadmap.md; needs parts 1 and 2).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- **R1 Replies (recommended)**: migration `comment_replies`: `QuestionComment.parentId String?` (self relation, `onDelete: Restrict`) and `replyCount Int @default(0)`. Every student who can read the question's comments (part 1 rules: access + already corrected) can reply; same content rules, rate limit and verified email as a comment; edit / delete own reply at any time.
+  - **One level only**: a reply to a reply attaches to the same parent and starts with "@Amine B." (service check: the parent has no parent).
+  - Under a comment: "Répondre" and "Voir les N réponses" (oldest first, 5 then "Voir plus"); replies don't change the parent's order.
+  - Replies can be voted ▲ and reported like comments.
+  - Deleting a comment with replies: text becomes "Commentaire supprimé", replies stay; without replies it disappears.
+- **R2 Badges (recommended)**: "Équipe TachyQCM" (accent color, check icon, instead of the level) for an admin or a sub admin **of the question's faculty**; "Auteur de la question" for the question's `createdById`. Optional: a team reply shows first among replies.
+- **R3 Pinned comment**: staff (admin; sub admin on their own questions) pin one comment per question (`pinnedAt`, `pinnedById`; pinning another unpins the first); shown first with "📌 Épinglé par l'équipe" whatever the sort; audit row on pin / unpin.
+- **R4 "Avant la correction" tag**: comments posted before the latest correction change get a grey "Avant la modification de la correction (12/12/2026)" tag; read from the latest correction-change audit row, or a `Question.correctionChangedAt` column if simpler.
+- **R5 (optional)**: option letters ("B", "D") in comments shown as small colored chips.
+- Architecture: pure `threadOf` helpers, `badgeFor(author, question, faculty)`, `isBeforeCorrection(commentAt, changedAt)`; service `listReplies`, `postReply` (parent of the same question, not deleted, not hidden), `pinComment` / `unpinComment` (ownership + faculty), `replyCount` updated in the same transaction; UI `ReplyList`, `ReplyComposer` (inline, focused, "@Nom" prefilled), `TeamBadge`, `PinnedTag`.
+- `script/check-comments-3.ts`: student replies to another student's comment, no access / not corrected refused, reply to a reply attaches to the parent, counters, team badge only for staff of that faculty, one pin per question, sub admin can't pin on another author's question, deleted parent with replies, "avant la correction" tag after a correction change.
+- Acceptance: a reply never creates a second level; the team badge never shows for a student or a sub admin of another faculty; only one pinned comment per question, always first; lint, tests, build pass; 375px usable.
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner chooses items R1–R5 before `start` (R1, R2 recommended **yes**; R3, R4 recommended yes; R5 optional).
+- Part 2 moderation (hidden / pending / deleted statuses, alerts, auto-hide at 5) must apply to replies too; the moderation inbox will receive reported replies.
+- Part 1 counts and keyset paging (`listComments`) list top-level comments only once replies exist (`parentId IS NULL`).
+- `onDelete: Restrict` on the parent means a hard delete of a parent is impossible while replies exist (comments are soft-deleted anyway).
+- Correction changes are detected in the editor (`correctionChanged`, admin part 5) and written as question UPDATE audit rows; R4 must pick a reliable source (audit row or new column).
+- Notifications for replies are part of a later comments part (roadmap), not this one.
+- **Built (owner ran `start` without choosing): R1–R4; R5 and the optional "team reply first" not built.**
+- Decision: `parentId` is `onDelete: Cascade`, not Restrict: with Restrict, deleting an account whose comment got replies would fail (account deletion cascades its comments).
+- Decision: R4 uses a new `questions.correction_changed_at` column, set by `updateQuestion` when the correct options or the type of a published question change (not backfilled from older audit rows).
+- Decision: the placeholder is computed on read (deleted / hidden top-level comment with public replies → status `deleted`, no text, no author); the stored body is kept for moderation.
 
 ## History
 

@@ -5,9 +5,9 @@ import { refresh } from "next/cache";
 import { facultyAction } from "@/actions/admin/action";
 import { AdminError } from "@/lib/admin/action-result";
 import { can } from "@/lib/permissions";
-import { banCommenterSchema, commentDetailSchema, keepCommentSchema, removeCommentSchema } from "@/lib/validations/admin/comments";
+import { banCommenterSchema, commentDetailSchema, keepCommentSchema, pinCommentSchema, removeCommentSchema } from "@/lib/validations/admin/comments";
 import type { SessionUser } from "@/server/auth";
-import { banCommenter, deleteCommentByStaff, getCommentDetail, hideComment, keepComment } from "@/server/comments-moderation";
+import { banCommenter, deleteCommentByStaff, getCommentDetail, hideComment, keepComment, pinComment, unpinComment } from "@/server/comments-moderation";
 import { NOT_IN_FACULTY } from "@/server/admin/scope";
 
 // Comments inbox of the URL's faculty (comments part 2), and the staff menu of the player.
@@ -38,6 +38,13 @@ export const deleteCommentByStaffAction = facultyAction("comments.moderateOwn", 
   const result = await deleteCommentByStaff(user, faculty.id, input.commentId, input.reason);
   refresh();
   return result;
+});
+
+/** Épingler / Désépingler from the player (R3); nothing else on the page changes, so no refresh. */
+export const pinCommentAction = facultyAction("comments.moderateOwn", pinCommentSchema, async (input, user, faculty) => {
+  if (input.pinned) return pinComment(user, faculty.id, input.commentId);
+  await unpinComment(user, faculty.id, input.commentId);
+  return { commentId: input.commentId, replacedId: null };
 });
 
 export const banCommenterAction = facultyAction("comments.moderate", banCommenterSchema, async (input, user, faculty) => {

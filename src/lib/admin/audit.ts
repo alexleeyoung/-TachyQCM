@@ -639,6 +639,10 @@ const summarizeComment: Summarizer = (_row, _names, n, b, a) => {
       return `a banni ${who} des commentaires ${str(a.bannedUntil) ? banSpan(str(a.bannedUntil)!) : ""}`.trimEnd();
     case "unbanned":
       return `a levé le bannissement des commentaires de ${who}`;
+    case "pinned":
+      return `a épinglé le commentaire${quoted} de ${who}`;
+    case "unpinned":
+      return `a désépinglé le commentaire${quoted} de ${who}`;
     default:
       return `a modéré un commentaire de ${who}`;
   }
@@ -739,7 +743,7 @@ export function auditEntityLink(row: AuditRow, names: AuditNames): AuditEntityLi
       return inFaculty("/team?tab=requests", "Voir les demandes");
     case "comment": {
       // A decided comment is in "Traités"; a ban alone leaves it where it was ("Tous")
-      const banOnly = ["banned", "unbanned"].includes(String(asObj(row.after).moderation));
+      const banOnly = ["banned", "unbanned", "pinned", "unpinned"].includes(String(asObj(row.after).moderation));
       return inFaculty(`/comments?tab=${banOnly ? "all" : "handled"}&id=${encodeURIComponent(id)}`, "Ouvrir le commentaire");
     }
   }
