@@ -163,9 +163,34 @@ const RELAX_LABELS: Record<RelaxKey, string> = {
   source: "Tous les types d'examen",
 };
 
-/** Exam years inside the Depuis / Jusqu'à range (a missing bound is open), for the histogram. */
+/** Exam years inside the Depuis / Jusqu'à range (a missing bound is open). */
 export function yearsInRange(years: number[], from: number | null, to: number | null): number[] {
   return years.filter((y) => (from === null || y >= from) && (to === null || y <= to));
+}
+
+export interface YearRangeSummary {
+  /** "Toutes les années", "2024" or "2010 → 2024 · 15 ans". */
+  label: string;
+  /** Questions of the range's years under the other filters. */
+  questions: number;
+  /** Years of the range, newest first (rows of "Voir par année"). */
+  years: number[];
+}
+
+/** One-line summary of the "Années" filter (replaces the histogram). */
+export function yearRangeSummary(
+  examYears: number[],
+  counts: Map<number, number>,
+  from: number | null,
+  to: number | null,
+): YearRangeSummary {
+  const years = yearsInRange(examYears, from, to).sort((a, b) => b - a);
+  const questions = years.reduce((sum, y) => sum + (counts.get(y) ?? 0), 0);
+  if (from === null && to === null) return { label: "Toutes les années", questions, years };
+  if (years.length === 0) return { label: "Aucune année", questions, years };
+  if (years.length === 1) return { label: String(years[0]), questions, years };
+  const n = years.length;
+  return { label: `${years[n - 1]} → ${years[0]} · ${n} ans`, questions, years };
 }
 
 export function relaxFilter(f: QuestionFilters, key: RelaxKey): QuestionFilters {

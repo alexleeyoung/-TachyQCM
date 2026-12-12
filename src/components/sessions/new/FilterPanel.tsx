@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { BuilderSection } from "@/components/sessions/new/BuilderSection";
-import { YearHistogram } from "@/components/sessions/new/YearHistogram";
+import { YearSummary } from "@/components/sessions/new/YearSummary";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import type { QuestionKind } from "@/lib/question-types";
 import {
@@ -15,7 +15,7 @@ import {
   QUESTION_POOLS,
   SOURCE_KINDS,
   SOURCE_KIND_LABELS,
-  yearsInRange,
+  yearRangeSummary,
   type Facets,
   type QuestionFilters,
   type QuestionPool,
@@ -42,12 +42,13 @@ interface FilterPanelProps {
   onYearFrom: (year: number | null) => void;
   onYearTo: (year: number | null) => void;
   onPickYear: (year: number) => void;
+  onClearYears: () => void;
   onSources: (kinds: SourceKind[]) => void;
 }
 
 export function FilterPanel(props: FilterPanelProps) {
   const { filters, facets, examYears } = props;
-  const rangeYears = yearsInRange(examYears, filters.yearFrom, filters.yearTo);
+  const yearSummary = yearRangeSummary(examYears, facets.byYear, filters.yearFrom, filters.yearTo);
   return (
     <BuilderSection step={3} title="Filtres" description="Sans choix, tout est inclus. Plusieurs choix s'additionnent.">
       <div className="grid gap-5">
@@ -99,16 +100,14 @@ export function FilterPanel(props: FilterPanelProps) {
               <YearSelect label="De" placeholder="Depuis" years={examYears} value={filters.yearFrom} onChange={props.onYearFrom} disabledWhen={(y) => filters.yearTo !== null && y > filters.yearTo} />
               <YearSelect label="À" placeholder="Jusqu'à" years={examYears} value={filters.yearTo} onChange={props.onYearTo} disabledWhen={(y) => filters.yearFrom !== null && y < filters.yearFrom} />
             </div>
-            {/* Only the chosen range: a bar per year between Depuis and Jusqu'à */}
-            {rangeYears.length > 1 && (
-              <YearHistogram
-                years={rangeYears}
-                counts={facets.byYear}
-                from={filters.yearFrom}
-                to={filters.yearTo}
-                onPick={props.onPickYear}
-              />
-            )}
+            <YearSummary
+              summary={yearSummary}
+              counts={facets.byYear}
+              from={filters.yearFrom}
+              to={filters.yearTo}
+              onPick={props.onPickYear}
+              onClear={props.onClearYears}
+            />
           </div>
         </FilterRow>
 

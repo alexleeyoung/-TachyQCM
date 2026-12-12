@@ -1,18 +1,21 @@
 # Current Feature
 
-<!-- Feature name and a short description -->
+Session par QCM: year summary instead of the histogram. In the "Années" row of `/sessions/new/qcm`, the histogram is removed and replaced by one summary line and a "Voir par année" list, so a long range (15+ years) never takes space.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Delete `YearHistogram` (desktop and phone).
+- Under the "De / À" selects, always one line: "2010 → 2024 · 15 ans · 842 questions" ("Toutes les années · 842 questions" without a bound, "2024 · 120 questions" for one year). The count follows the other filters (same facet counts as before).
+- "Voir par année" link: popover from 768px, bottom sheet below. One row per exam year of the range, newest first, "120 questions", years with 0 dimmed; tapping a row keeps only that year and closes the list; "Toutes les années" in the footer clears the range when one is set.
+- Client only: no server, URL or session change.
 
 ## Notes
 
-<!-- any extra notes-->
+- Pure `yearRangeSummary` in `src/lib/sessions/filters.ts`, with tests.
 
 ## History
 
