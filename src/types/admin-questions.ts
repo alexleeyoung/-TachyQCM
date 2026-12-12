@@ -1,5 +1,6 @@
 import type { EditorStatus, QuestionFormValues } from "@/lib/admin/question-form";
 import type { EditorCase } from "@/types/admin-cases";
+import type { StaffCommentsSummary } from "@/types/comments";
 
 /** The exam a question is typed into. */
 export interface EditorExam {
@@ -46,6 +47,8 @@ export interface EditorQuestion {
   sentBack: { note: string; byName: string | null; at: string | null } | null;
   /** A draft waiting in the admin review queue ("En relecture"). */
   ready: boolean;
+  /** Comments part 5: the "Commentaires (n)" panel. */
+  comments: StaffCommentsSummary;
 }
 
 export interface QuestionEditorData {

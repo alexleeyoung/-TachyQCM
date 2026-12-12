@@ -50,6 +50,26 @@ export interface CommentView {
   beforeCorrection: string | null;
 }
 
+/** Part 5: one of a question's most useful comments, read-only in the editor and the reports inbox. */
+export interface StaffTopComment {
+  id: string;
+  body: string;
+  upCount: number;
+  replyCount: number;
+  /** ISO */
+  createdAt: string;
+  authorName: string;
+  pinned: boolean;
+}
+
+/** Part 5: what the content team sees of a question's comments. */
+export interface StaffCommentsSummary {
+  /** Comments and replies everyone sees. */
+  total: number;
+  /** Top 5 by ▲ (the pinned one first). */
+  top: StaffTopComment[];
+}
+
 export interface ReplyPage {
   replies: CommentView[];
   nextCursor: string | null;
