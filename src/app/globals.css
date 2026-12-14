@@ -312,6 +312,11 @@
   body {
     @apply bg-background text-foreground antialiased;
     }
+  /* Edge draws its own reveal / clear buttons in password fields: PasswordField has its own eye */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
   html {
     @apply font-sans;
     }
