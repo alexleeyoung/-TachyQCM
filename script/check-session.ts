@@ -101,7 +101,7 @@ async function checkPasswordReset() {
   await prisma.passwordResetToken.create({
     data: { userId: id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 10 * 60 * 1000) },
   });
-  const status = await resetPassword(token, "nouveau-mdp-1");
+  const { status } = await resetPassword(token, "nouveau-mdp-1");
   expect("reset succeeds", status === "valid", status);
   expect("reset logs the holding device out", !(await isActiveSession(a)));
   const b = await login(id, "Windows – Chrome");

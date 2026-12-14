@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { PASSWORD_SETTINGS_PATH } from "@/lib/auth/password";
 import { NOTIFICATION_SETTINGS_PATH } from "@/lib/notifications/rules";
 import { PROFILE_SETTINGS_PATH } from "@/lib/profile/rules";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
   { href: PROFILE_SETTINGS_PATH, label: "Mon profil" },
+  { href: PASSWORD_SETTINGS_PATH, label: "Mot de passe" },
   { href: NOTIFICATION_SETTINGS_PATH, label: "Notifications" },
 ];
 

@@ -50,6 +50,25 @@ export const resetPasswordSchema = z
     error: "Les mots de passe ne correspondent pas.",
   });
 
+/** /settings/password: the current password is checked on the server. */
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z
+      .string({ error: "Ton mot de passe actuel est requis." })
+      .min(1, { error: "Ton mot de passe actuel est requis." })
+      .max(128),
+    password: newPassword,
+    confirmPassword: z.string({ error: "Confirme le mot de passe." }),
+  })
+  .refine((d) => d.password === d.confirmPassword, {
+    path: ["confirmPassword"],
+    error: "Les mots de passe ne correspondent pas.",
+  })
+  .refine((d) => d.password !== d.currentPassword, {
+    path: ["password"],
+    error: "Choisis un mot de passe différent de l'actuel.",
+  });
+
 export type FieldErrors = Partial<Record<string, string[]>>;
 
 /** First error message per field, from a failed safeParse. */

@@ -1,18 +1,35 @@
-# Current Feature
+# Current Feature: Forgot password link and functionality
 
-<!-- Feature name and a short description -->
+Finish and harden the password reset flow. Most of it already exists from the Auth feature (2026-12-02); this feature fills the gaps and checks the whole path end to end.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress (owner ran `start` without choosing: P1–P4 as recommended)
 
 ## Goals
 
-<!-- Goals and requirements -->
+- "Mot de passe oublié ?" is visible and works from every place a password is asked: login form (exists), and the login error after a wrong password (link in the error message).
+- `/forgot-password` prefills the email typed on the login page (`?email=`), always answers the same message (no account enumeration), keeps the existing rate limit, and shows a short "Vérifie aussi tes spams · lien valable 1 heure" line after sending.
+- Only the latest link works: requesting a new link invalidates the earlier unused ones; a successful reset invalidates every other unused link of the account.
+- `/reset-password`: valid / expired / used / invalid states (exist), show-password toggle and the password rules shown before typing, wording fixed ("Tu seras déconnecté de ton autre appareil", not "Tous tes appareils": one device at a time now), `Referrer-Policy: no-referrer` so the token never leaks in a Referer.
+- After a successful reset → `/login?reset=1` with the email prefilled (exists without the email).
+- Logged-in users: a "Mot de passe" section in `/settings` (current password + new password + confirm) for email + password accounts; Google-only accounts see "Tu te connectes avec Google" and a "Créer un mot de passe" link through the reset email instead.
+- Email: reset email text checked (French, button, 1 h validity, "si ce n'est pas toi, ignore cet email").
+- Tests for the pure rules, a `npm run password-reset:check` script on the dev branch (request, only latest link valid, expired, used twice refused, other links dropped after reset, session freed, settings change with wrong current password refused), browser check at 375px and desktop.
 
 ## Notes
 
-<!-- any extra notes-->
+- Existing code: `src/components/auth/LoginForm.tsx` (link), `src/app/(auth)/forgot-password/page.tsx` + `ForgotPasswordForm`, `src/app/(auth)/reset-password/page.tsx` + `ResetPasswordForm`, `forgotPasswordAction` / `resetPasswordAction` in `src/actions/auth.ts`, `requestPasswordReset` / `getResetTokenStatus` / `resetPassword` in `src/server/account.ts` (SHA-256 token hash, atomic claim, frees `activeSessionId`), `RESET_TOKEN_TTL_MS` (1 h) in `src/lib/auth/tokens.ts`, `sendPasswordResetEmail` / `sendGoogleOnlyEmail` in `src/server/email.ts`, rate-limit bucket `forgot-password`; admin "send reset link" already reuses `requestPasswordReset`.
+- No migration expected (`PasswordResetToken` already has `usedAt` / `expiresAt`).
+- Resend only delivers to the account owner's address until a domain is verified (seen in the email-verification feature); dev prints the link without a key.
+- Owner decisions to confirm at `start`:
+  - **P1** Settings "Mot de passe" section for logged-in users (recommended: yes).
+  - **P2** After changing the password in settings, stay logged in on this device (recommended) or log out.
+  - **P3** Sign the student in automatically after a reset instead of going to `/login` (recommended: no, keep `/login?reset=1`).
+  - **P4** Send a "Ton mot de passe a été modifié" notice email after a reset or change (recommended: yes).
+- Built (2026-12-14): pure `src/lib/auth/password.ts` (`forgotPasswordHref`, `afterResetLoginPath`, `prefillEmail`, `WRONG_CREDENTIALS_MESSAGE`, paths), `changePasswordSchema`; `src/server/account.ts`: `issueResetToken` (earlier unused links deleted in the same transaction), `resetPassword` returns `{ status, email }` and drops the other unused links, `requestPasswordSetup` (Google-only accounts, "Crée ton mot de passe" email), `getPasswordStatus`, `changePassword` (bcrypt check, compare-and-set on the old hash, active session kept, pending links dropped); `sendPasswordChangedEmail` after a reset or change (never blocks it); reset email text rewritten (1 h, only the latest link, "Tu n'as rien demandé ? Ignore cet email"). Actions `changePasswordAction` (bucket `change-password`) and `requestPasswordSetupAction`. UI: `PasswordField` (show / hide, rules kept visible under an error) on login, reset and settings; login "Le réinitialiser" link under a wrong-password error and both links carry the typed email; `/forgot-password?email=` prefill, spam / 1 h hint and "Renvoyer le lien"; reset page `referrer: no-referrer`, "déjà servi" state with "Se connecter"; `/login?reset=1&email=`; `/settings/password` + "Mot de passe" tab. Tests: `tests/auth/password.test.ts`, 661 pass; `npm run password-reset:check` 24/24 on the dev branch; `session:check` passes. Lint (old `sLate` warning), type-check and build pass. Browser (owner's dev server): 375px login → link with the email → forgot page → sent hint, no overflow; desktop reset → login prefilled → used link → sign in → settings wrong / right current password → still signed in; no console errors; the temporary account and `demo@`'s unused link deleted.
+- Seen, not fixed (already on main): a JWT of a deleted account makes the student layout crash (`getShellData` `findUniqueOrThrow`) instead of signing out.
+
 ## History
 
 <!--keep this updated earliest to latest -->
