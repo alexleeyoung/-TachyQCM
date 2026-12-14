@@ -53,11 +53,16 @@ describe("pending expiry", () => {
   });
 
   it("token check without the database", () => {
-    expect(isTokenUsable({ id: "u", sid: "s", status: "active" }, NOW)).toBe(true);
+    expect(isTokenUsable({ id: "u", sid: "s", status: "active", verified: true }, NOW)).toBe(true);
+    expect(isTokenUsable({ id: "u", sid: "s", status: "active", verified: false }, NOW)).toBe(true);
     // Tokens from before single sessions have no sid: everyone logs in once
-    expect(isTokenUsable({ id: "u", status: "active" }, NOW)).toBe(false);
-    expect(isTokenUsable({ id: "u", sid: "s", status: "pending", pendingSince: NOW - 60_000 }, NOW)).toBe(true);
-    expect(isTokenUsable({ id: "u", sid: "s", status: "pending", pendingSince: NOW - PENDING_TTL_MS - 1 }, NOW)).toBe(false);
+    expect(isTokenUsable({ id: "u", status: "active", verified: true }, NOW)).toBe(false);
+    // Tokens from before the verification gate have no `verified`: everyone logs in once
+    expect(isTokenUsable({ id: "u", sid: "s", status: "active" }, NOW)).toBe(false);
+    expect(isTokenUsable({ id: "u", sid: "s", status: "pending", pendingSince: NOW - 60_000, verified: true }, NOW)).toBe(true);
+    expect(
+      isTokenUsable({ id: "u", sid: "s", status: "pending", pendingSince: NOW - PENDING_TTL_MS - 1, verified: true }, NOW),
+    ).toBe(false);
   });
 });
 

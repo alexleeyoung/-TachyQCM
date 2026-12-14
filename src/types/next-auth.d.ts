@@ -18,6 +18,8 @@ declare module "next-auth" {
       /** "pending" while a student must confirm taking the account from another device. */
       status: SessionStatus;
       pendingSince?: number;
+      /** Email confirmed (read at sign-in, refreshed once the link is clicked). */
+      verified: boolean;
     } & DefaultSession["user"];
   }
 }
@@ -31,5 +33,7 @@ declare module "@auth/core/jwt" {
     status?: SessionStatus;
     /** When the pending login started (ms); it expires after 10 minutes. */
     pendingSince?: number;
+    /** Email confirmed: an unverified student only reaches the waiting screen. */
+    verified?: boolean;
   }
 }

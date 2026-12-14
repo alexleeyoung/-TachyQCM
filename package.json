@@ -45,7 +45,8 @@
     "comments-4:check": "tsx --conditions=react-server script/check-comments-4.ts",
     "comments-5:check": "tsx --conditions=react-server script/check-comments-5.ts",
     "comments-6:check": "tsx --conditions=react-server script/check-comments-6.ts",
-    "favorites:check": "tsx --conditions=react-server script/check-favorites.ts"
+    "favorites:check": "tsx --conditions=react-server script/check-favorites.ts",
+    "verification:check": "tsx --conditions=react-server script/check-email-verification.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",

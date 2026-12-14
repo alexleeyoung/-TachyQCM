@@ -8,6 +8,7 @@ import { auth, signOut } from "@/lib/auth";
 import { hasRole, type Role } from "@/lib/auth/roles";
 import { homeFor } from "@/lib/auth/routes";
 import { REPLACED_LOGIN_PATH } from "@/lib/auth/session";
+import { VERIFY_WAIT_PATH, needsEmailVerification } from "@/lib/auth/verification";
 import { isActiveSession } from "@/server/active-session";
 import { CONTINUE_PATH } from "@/lib/faculty/paths";
 import { isValidFacultySlug } from "@/lib/faculty/slug";
@@ -21,6 +22,8 @@ export interface SessionUser {
   role: Role;
   /** This login's id; a student's must still be the account's `active_session_id` (checked in writing actions). */
   sessionId: string;
+  /** Email confirmed (from the token). An unverified student only reaches the waiting screen. */
+  verified: boolean;
 }
 
 export interface PendingSession {
@@ -42,7 +45,12 @@ const readSession = cache(async () => {
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const session = await readSession();
   if (!session?.user?.id || session.user.status !== "active") return null;
-  return { id: session.user.id, role: session.user.role, sessionId: session.user.sessionId };
+  return {
+    id: session.user.id,
+    role: session.user.role,
+    sessionId: session.user.sessionId,
+    verified: session.user.verified,
+  };
 });
 
 /** A login waiting to take the account from another device (/login/confirm), or null. */
@@ -52,10 +60,20 @@ export async function getPendingSession(): Promise<PendingSession | null> {
   return { id: session.user.id, pendingSince: session.user.pendingSince };
 }
 
-/** The signed-in user; redirects to /login otherwise. */
-export async function requireUser(): Promise<SessionUser> {
+/** The signed-in user, verified or not; redirects to /login otherwise. Only for the verification screens. */
+export async function requireSignedIn(): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  return user;
+}
+
+/**
+ * The signed-in user; redirects to /login otherwise. A student whose email isn't confirmed goes
+ * to the waiting screen (the proxy does it first for pages; this also covers Server Actions).
+ */
+export async function requireUser(): Promise<SessionUser> {
+  const user = await requireSignedIn();
+  if (needsEmailVerification(user.role, user.verified)) redirect(VERIFY_WAIT_PATH);
   return user;
 }
 

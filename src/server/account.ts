@@ -46,8 +46,8 @@ export async function createUserWithPassword(input: { name: string; email: strin
 // Email verification (VerificationToken stores the token's SHA-256 hash)
 // ------------------------------------------------------------
 
-/** Replaces any previous token and emails the new link. */
-export async function startEmailVerification(email: string): Promise<void> {
+/** Replaces any previous token and emails the new link. False when the email couldn't be sent. */
+export async function startEmailVerification(email: string, next?: string): Promise<boolean> {
   const token = generateToken();
   await prisma.$transaction([
     prisma.verificationToken.deleteMany({ where: { identifier: email } }),
@@ -55,13 +55,13 @@ export async function startEmailVerification(email: string): Promise<void> {
       data: { identifier: email, token: hashToken(token), expires: new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS) },
     }),
   ]);
-  await sendVerificationEmail(email, token);
+  return sendVerificationEmail(email, token, next);
 }
 
-export type ResendResult = "sent" | "already_verified" | "too_soon";
+export type ResendResult = "sent" | "already_verified" | "too_soon" | "failed";
 
-/** "Renvoyer l'email" on the dashboard banner: at most once per minute. */
-export async function resendEmailVerification(userId: string): Promise<ResendResult> {
+/** "Renvoyer l'email" (waiting screen, banner, admin): at most once per minute. */
+export async function resendEmailVerification(userId: string, next?: string): Promise<ResendResult> {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, emailVerified: true } });
   if (user.emailVerified) return "already_verified";
   const latest = await prisma.verificationToken.findFirst({
@@ -70,8 +70,47 @@ export async function resendEmailVerification(userId: string): Promise<ResendRes
     select: { expires: true },
   });
   if (!canResendVerification(latest?.expires ?? null)) return "too_soon";
-  await startEmailVerification(user.email);
-  return "sent";
+  return (await startEmailVerification(user.email, next)) ? "sent" : "failed";
+}
+
+export interface VerificationStatus {
+  email: string;
+  verified: boolean;
+  /** "none" when no link is waiting (expired or never sent): the screen asks to send a new one. */
+  link: "valid" | "none";
+}
+
+/** The waiting screen: the address the link went to, and whether that link can still be used. */
+export async function getVerificationStatus(userId: string): Promise<VerificationStatus | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } });
+  if (!user) return null;
+  const valid = await prisma.verificationToken.count({
+    where: { identifier: user.email, expires: { gt: new Date() } },
+  });
+  return { email: user.email, verified: user.emailVerified != null, link: valid > 0 ? "valid" : "none" };
+}
+
+export type ChangeEmailResult = "sent" | "failed" | "taken" | "same" | "already_verified";
+
+/**
+ * "Changer d'email" (typo at registration): only while the address isn't confirmed. The old
+ * address's links stop working; a new link goes to the new one.
+ */
+export async function changeUnverifiedEmail(userId: string, newEmail: string, next?: string): Promise<ChangeEmailResult> {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, emailVerified: true } });
+  if (user.emailVerified) return "already_verified";
+  if (user.email === newEmail) return "same";
+  try {
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: userId, emailVerified: null }, data: { email: newEmail } }),
+      prisma.verificationToken.deleteMany({ where: { identifier: user.email } }),
+    ]);
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return "taken";
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") return "already_verified";
+    throw error;
+  }
+  return (await startEmailVerification(newEmail, next)) ? "sent" : "failed";
 }
 
 export type VerifyEmailResult = "verified" | "invalid" | "expired";

@@ -4,6 +4,7 @@ import Google from "next-auth/providers/google";
 
 import { isProtectedRoute, staffAreaRedirect } from "@/lib/auth/routes";
 import { isTokenUsable, pendingRedirect } from "@/lib/auth/session";
+import { needsEmailVerification, verificationRedirect } from "@/lib/auth/verification";
 import { FACULTY_COOKIE, legacyStudentRedirect } from "@/lib/faculty/paths";
 
 /**
@@ -51,6 +52,11 @@ export const authConfig = {
       // /admin is admin only (sub admins go to their workspace), /redaction is staff only
       const redirectTo = staffAreaRedirect(pathname, auth.user.role, lastFaculty);
       if (redirectTo) return Response.redirect(new URL(redirectTo, nextUrl));
+      // Email not confirmed yet: student and account pages wait on "Vérifie ta boîte mail"
+      if (needsEmailVerification(auth.user.role, auth.user.verified)) {
+        const wait = verificationRedirect(pathname, nextUrl.search);
+        if (wait) return Response.redirect(new URL(wait, nextUrl));
+      }
       return true;
     },
     // Light version (proxy): reads the token only. Sign-in and takeover are in auth.ts.
@@ -63,6 +69,7 @@ export const authConfig = {
       session.user.sessionId = token.sid ?? "";
       session.user.status = token.status ?? "active";
       session.user.pendingSince = token.pendingSince;
+      session.user.verified = token.verified === true;
       return session;
     },
   },

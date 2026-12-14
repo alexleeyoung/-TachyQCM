@@ -4,11 +4,14 @@ import { Suspense } from "react";
 
 import { AuthCard, AuthFormSkeleton } from "@/components/auth/AuthCard";
 import { FormAlert } from "@/components/auth/FormAlert";
+import { VerifiedContinue } from "@/components/auth/VerifiedContinue";
 import { buttonVariants } from "@/components/ui/button";
-import { CONTINUE_PATH } from "@/lib/faculty/paths";
+import { LOGIN_PATH, safeCallbackUrl } from "@/lib/auth/routes";
+import { verifyWaitPath } from "@/lib/auth/verification";
 import { verifyEmailToken } from "@/server/account";
+import { getSessionUser } from "@/server/auth";
 
-export const metadata: Metadata = { title: "Confirmation de l'email · TachyQCM" };
+export const metadata: Metadata = { title: "Confirmation de l'email · TachyQCM", robots: { index: false } };
 
 export default function VerifyEmailPage({ searchParams }: PageProps<"/verify-email">) {
   return (
@@ -20,32 +23,51 @@ export default function VerifyEmailPage({ searchParams }: PageProps<"/verify-ema
   );
 }
 
+function loginHref(next: string): string {
+  return `${LOGIN_PATH}?callbackUrl=${encodeURIComponent(next)}`;
+}
+
 async function VerifyContent({ searchParams }: { searchParams: PageProps<"/verify-email">["searchParams"] }) {
-  const { token } = await searchParams;
-  const result = typeof token === "string" && token.length > 0 ? await verifyEmailToken(token) : "invalid";
+  const { token, next: rawNext } = await searchParams;
+  // Where the student was headed at registration (e.g. their faculty's subscription page)
+  const next = safeCallbackUrl(rawNext);
+  const [result, user] = await Promise.all([
+    typeof token === "string" && token.length > 0 ? verifyEmailToken(token) : Promise.resolve("invalid" as const),
+    getSessionUser(),
+  ]);
 
   if (result === "verified") {
     return (
       <>
-        <FormAlert message="Ton email est confirmé. Tu peux maintenant activer ton abonnement." />
-        <Link href={CONTINUE_PATH} className={buttonVariants({ className: "h-10 w-full" })}>
-          Aller au tableau de bord
-        </Link>
+        <FormAlert message="Ton email est confirmé. Bienvenue sur TachyQCM !" />
+        {user ? (
+          <VerifiedContinue next={next} />
+        ) : (
+          <Link href={loginHref(next)} className={buttonVariants({ className: "h-10 w-full" })}>
+            Se connecter
+          </Link>
+        )}
       </>
     );
   }
+
+  const error =
+    result === "expired"
+      ? "Ce lien a expiré (il est valable 24 heures). Demande un nouvel email."
+      : "Ce lien n'est plus valable : il a peut-être déjà été utilisé, ou un email plus récent t'a été envoyé.";
   return (
     <>
-      <FormAlert
-        error={
-          result === "expired"
-            ? "Ce lien a expiré (il est valable 24 heures). Renvoie l'email depuis ton tableau de bord."
-            : "Ce lien n'est plus valable. Il a peut-être déjà été utilisé."
-        }
-      />
-      <Link href={CONTINUE_PATH} className={buttonVariants({ variant: "outline", className: "h-10 w-full" })}>
-        Aller au tableau de bord
-      </Link>
+      <FormAlert error={error} />
+      {user ? (
+        // Already confirmed: the waiting screen sends them straight on; else it offers a new email
+        <Link href={verifyWaitPath(next)} className={buttonVariants({ className: "h-10 w-full" })}>
+          {result === "expired" ? "Recevoir un nouveau lien" : "Continuer"}
+        </Link>
+      ) : (
+        <Link href={loginHref(next)} className={buttonVariants({ variant: "outline", className: "h-10 w-full" })}>
+          Se connecter
+        </Link>
+      )}
     </>
   );
 }

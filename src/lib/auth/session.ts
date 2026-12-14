@@ -47,13 +47,14 @@ export function isPendingExpired(pendingSince: number | null | undefined, now: n
 
 /**
  * Token check without the database (every request). Tokens from before single sessions have
- * no sid: they end, so everyone logs in once after the deploy. A pending login ends after 10 minutes.
+ * no sid, and tokens from before the email verification gate have no `verified`: they end, so
+ * everyone logs in once after each deploy. A pending login ends after 10 minutes.
  */
 export function isTokenUsable(
-  token: { id?: string; sid?: string; status?: SessionStatus; pendingSince?: number },
+  token: { id?: string; sid?: string; status?: SessionStatus; pendingSince?: number; verified?: boolean },
   now: number,
 ): boolean {
-  if (!token.id || !token.sid) return false;
+  if (!token.id || !token.sid || typeof token.verified !== "boolean") return false;
   return token.status !== "pending" || !isPendingExpired(token.pendingSince, now);
 }
 

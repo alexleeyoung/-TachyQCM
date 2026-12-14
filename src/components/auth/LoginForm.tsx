@@ -9,7 +9,16 @@ import { FormField } from "@/components/auth/FormField";
 import { SubmitButton } from "@/components/shared/SubmitButton";
 
 export function LoginForm({ callbackUrl, notice }: { callbackUrl?: string; notice?: FormState }) {
-  const [state, action] = useActionState(loginAction, {});
+  const [state, action] = useActionState(async (prev: FormState, formData: FormData) => {
+    const next = await loginAction(prev, formData);
+    if (next.redirectTo) {
+      // Full navigation: the browser follows /continue and the proxy's redirects for real
+      window.location.assign(next.redirectTo);
+      // Keeps the button busy until the next page replaces this one
+      await new Promise(() => {});
+    }
+    return next;
+  }, {});
   const shown = state.error || state.message ? state : notice;
 
   return (
