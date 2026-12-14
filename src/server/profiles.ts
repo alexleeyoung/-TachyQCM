@@ -274,6 +274,12 @@ export async function getMyProfile(userId: string, now = new Date()): Promise<My
   return toMine(await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: MINE_SELECT }), now);
 }
 
+/** /settings/profile: null when the account was deleted (the page signs the token out). */
+export async function findMyProfile(userId: string, now = new Date()): Promise<MyProfile | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: MINE_SELECT });
+  return user ? toMine(user, now) : null;
+}
+
 export type ProfileOutcome = { ok: true; profile: MyProfile } | { ok: false; error: string };
 
 export interface ProfileInput {

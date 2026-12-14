@@ -11,8 +11,26 @@ import {
   isTakeoverRequest,
   isTokenUsable,
   pendingRedirect,
+  sessionStateOf,
+  signedOutPath,
   statusAfterClaim,
 } from "@/lib/auth/session";
+
+describe("deleted account", () => {
+  it("a missing row is gone, whatever the role", () => {
+    expect(sessionStateOf("USER", "sid-a", null)).toBe("gone");
+    expect(sessionStateOf("ADMIN", "sid-a", null)).toBe("gone");
+  });
+  it("an existing row is active or replaced", () => {
+    expect(sessionStateOf("USER", "sid-a", { activeSessionId: "sid-a" })).toBe("active");
+    expect(sessionStateOf("USER", "sid-a", { activeSessionId: "sid-b" })).toBe("replaced");
+    expect(sessionStateOf("SUB_ADMIN", "sid-a", { activeSessionId: null })).toBe("active");
+  });
+  it("each ending has its own login message", () => {
+    expect(signedOutPath("gone")).toBe("/login?reason=deleted");
+    expect(signedOutPath("replaced")).toBe("/login?reason=replaced");
+  });
+});
 
 const NOW = 1_800_000_000_000;
 

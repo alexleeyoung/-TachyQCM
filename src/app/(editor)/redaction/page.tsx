@@ -12,8 +12,8 @@ import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
 import { editorFacultyPath } from "@/lib/faculty/paths";
 import { editorHomeTarget } from "@/lib/faculty/staff";
 import { cn } from "@/lib/utils";
-import { getStaffFacultyIds, requirePermission } from "@/server/auth";
-import { getEditorFacultyCards, getStaffUser, type EditorFacultyCard } from "@/server/staff";
+import { getStaffFacultyIds, requirePermission, requireStaffUser } from "@/server/auth";
+import { getEditorFacultyCards, type EditorFacultyCard } from "@/server/staff";
 
 export const metadata: Metadata = { title: "Mes facultés" };
 
@@ -29,7 +29,7 @@ export default function EditorHomePage() {
 async function EditorFaculties() {
   const session = await requirePermission("editor.access");
   const ids = await getStaffFacultyIds(session.id, session.role);
-  const [user, cards] = await Promise.all([getStaffUser(session.id), getEditorFacultyCards(session.id, ids)]);
+  const [user, cards] = await Promise.all([requireStaffUser(session.id), getEditorFacultyCards(session.id, ids)]);
   const target = editorHomeTarget(cards);
   if (target.kind === "faculty") redirect(editorFacultyPath(target.slug));
 

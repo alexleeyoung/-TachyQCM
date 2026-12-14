@@ -144,9 +144,10 @@ export async function markRead(userId: string, ids: string[] | "all", now = new 
   return unreadCount(userId);
 }
 
-/** Settings: the kinds turned on. */
-export async function getNotificationSettings(userId: string): Promise<Record<NotificationKind, boolean>> {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { notificationsOff: true } });
+/** Settings: the kinds turned on; null when the account was deleted (the page signs the token out). */
+export async function getNotificationSettings(userId: string): Promise<Record<NotificationKind, boolean> | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { notificationsOff: true } });
+  if (!user) return null;
   const off = user.notificationsOff as string[];
   return Object.fromEntries(NOTIFICATION_KINDS.map((k) => [k, isKindOn(off, k)])) as Record<NotificationKind, boolean>;
 }

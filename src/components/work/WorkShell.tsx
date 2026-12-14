@@ -7,9 +7,9 @@ import { ViewAccent } from "@/components/work/ViewAccent";
 import { WorkSidebar } from "@/components/work/WorkSidebar";
 import { WorkTopBar } from "@/components/work/WorkTopBar";
 import { LAST_PATH_COOKIE, VIEW_HOME, decodeLastPath, lastPathFor, workAreaFor, type ViewSwitch, type WorkView } from "@/lib/view";
-import { getStaffFacultyIds, requirePermission } from "@/server/auth";
+import { getStaffFacultyIds, requirePermission, requireStaffUser } from "@/server/auth";
 import { getAllFaculties } from "@/server/faculties";
-import { getStaffCounts, getStaffUser, staffBadge } from "@/server/staff";
+import { getStaffCounts, staffBadge } from "@/server/staff";
 
 const SIDEBAR_COOKIE = "work_sidebar_state";
 
@@ -23,7 +23,7 @@ export async function WorkShell({ area, children }: { area: WorkView; children: 
     requirePermission(area === "admin" ? "admin.access" : "editor.access"),
   ]);
   const [user, counts, allFaculties, staffFacultyIds] = await Promise.all([
-    getStaffUser(session.id),
+    requireStaffUser(session.id),
     getStaffCounts(session.id, session.role),
     // The sidebar shows the faculty of the URL (cached list, hidden faculties included)
     getAllFaculties(),

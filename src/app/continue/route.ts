@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { LOGIN_PATH } from "@/lib/auth/routes";
+import { ACCOUNT_GONE_PATH } from "@/lib/auth/session";
+import { accountExists } from "@/server/active-session";
 import { CONTINUE_PATH, FACULTY_COOKIE, PICKER_PATH, facultyPath } from "@/lib/faculty/paths";
 import { isValidFacultySlug } from "@/lib/faculty/slug";
 import { canEnterFaculty } from "@/server/access";
@@ -20,6 +22,8 @@ export async function GET(request: NextRequest) {
     login.searchParams.set("callbackUrl", CONTINUE_PATH);
     return NextResponse.redirect(login);
   }
+  // A deleted account's token (also reached from /register): signed out, not sent into the app
+  if (!(await accountExists(user.id))) return NextResponse.redirect(new URL(ACCOUNT_GONE_PATH, request.url));
 
   const cookieSlug = (await cookies()).get(FACULTY_COOKIE)?.value;
   let slug: string | null = null;

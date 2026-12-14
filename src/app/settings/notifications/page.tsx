@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { NotificationSettings } from "@/components/notifications/NotificationSettings";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requireUser } from "@/server/auth";
+import { accountGone, requireUser } from "@/server/auth";
 import { getNotificationSettings } from "@/server/notifications";
 
 export const metadata: Metadata = { title: "Notifications · TachyQCM" };
@@ -26,5 +26,5 @@ export default function NotificationSettingsPage() {
 
 async function SettingsContent() {
   const user = await requireUser();
-  return <NotificationSettings initial={await getNotificationSettings(user.id)} />;
+  return <NotificationSettings initial={(await getNotificationSettings(user.id)) ?? accountGone()} />;
 }

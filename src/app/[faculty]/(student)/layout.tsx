@@ -11,7 +11,7 @@ import { PendingContent, PendingProvider } from "@/components/shared/PendingProv
 import { RememberFaculty } from "@/components/faculty/FacultyColor";
 import { TopBar } from "@/components/layout/TopBar";
 import { ADMIN_FACULTY_COOKIE, adminSwitchTarget, facultyPath } from "@/lib/faculty/paths";
-import { requireUser } from "@/server/auth";
+import { accountGone, requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
 import { getActiveFaculties, getUserFacultyIds, resolveFaculty } from "@/server/faculties";
 import { LAST_PATH_COOKIE, decodeLastPath, lastPathFor, workAreaFor, type ViewSwitch } from "@/lib/view";
@@ -52,7 +52,9 @@ async function StudentShell({ children, params }: { children: ReactNode; params:
     cookies(),
     userPromise,
     facultyPromise,
-    Promise.all([userPromise, facultyPromise]).then(([u, f]) => getShellData(u.id, f.id)),
+    Promise.all([userPromise, facultyPromise]).then(([u, f]) => getShellData(u.id, f.id))
+      // A deleted account still holding a token: signed out instead of crashing
+      .then((s) => s ?? accountGone()),
     userPromise.then((u) => switcherFaculties(u.id, u.role)),
   ]);
   const defaultOpen = cookieStore.get(SIDEBAR_COOKIE)?.value !== "false";

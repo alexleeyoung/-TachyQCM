@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { PasswordSettings } from "@/components/profile/PasswordSettings";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requireUser } from "@/server/auth";
+import { accountGone, requireUser } from "@/server/auth";
 import { getPasswordStatus } from "@/server/account";
 
 export const metadata: Metadata = { title: "Mot de passe · TachyQCM" };
@@ -26,7 +26,6 @@ export default function PasswordSettingsPage() {
 
 async function PasswordContent() {
   const user = await requireUser();
-  const status = await getPasswordStatus(user.id);
-  if (!status) return null;
+  const status = (await getPasswordStatus(user.id)) ?? accountGone();
   return <PasswordSettings {...status} />;
 }

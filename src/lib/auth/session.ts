@@ -8,6 +8,12 @@ export type SessionStatus = "active" | "pending";
 export const CONFIRM_PATH = "/login/confirm";
 export const SESSION_STATUS_PATH = "/api/session/status";
 export const REPLACED_LOGIN_PATH = "/login?reason=replaced";
+/**
+ * Route handler signing out a token whose account no longer exists (deleted by an admin):
+ * pages can't clear cookies, so they redirect here. It refuses to sign out an existing account.
+ */
+export const ACCOUNT_GONE_PATH = "/account-gone";
+export const DELETED_LOGIN_PATH = "/login?reason=deleted";
 
 /** A pending login (account in use elsewhere) must be confirmed within 10 minutes. */
 export const PENDING_TTL_MS = 10 * 60 * 1000;
@@ -16,8 +22,10 @@ export const SESSION_POLL_MS = 60 * 1000;
 
 /** GET /api/session/status */
 export interface SessionStatusResponse {
-  /** false: the account was taken by a login on another device. */
+  /** false: the account was taken by a login on another device, or deleted (`gone`). */
   ok: boolean;
+  /** true: the account no longer exists. */
+  gone?: boolean;
   /** false: nothing to watch (signed out or staff, decision S2), the client stops checking. */
   watch: boolean;
   /** Unread notifications (comments part 4), for the bell. */
@@ -30,6 +38,10 @@ export const UNREAD_EVENT = "tq:unread";
 export const REPLACED_TITLE = "Tu as été déconnecté";
 export const REPLACED_MESSAGE =
   "Ton compte vient d'être connecté sur un autre appareil. Un compte ne peut être utilisé que sur un seul appareil à la fois.";
+
+export const DELETED_TITLE = "Ce compte n'existe plus";
+export const DELETED_MESSAGE =
+  "Ce compte a été supprimé. Connecte-toi avec un autre compte ou crée-en un nouveau.";
 
 /** Only students are limited to one device (decision S2): staff never claim, wait or get logged out. */
 export function claimsSession(role: Role | null | undefined): boolean {
@@ -72,6 +84,23 @@ export function isTakeoverRequest(data: unknown): boolean {
 export function isSessionCurrent(role: Role, sessionId: string | null | undefined, activeSessionId: string | null): boolean {
   if (!claimsSession(role)) return true;
   return Boolean(sessionId) && sessionId === activeSessionId;
+}
+
+export type SessionState = "active" | "replaced" | "gone";
+
+/** A token against its account row (`null` = the account was deleted). */
+export function sessionStateOf(
+  role: Role,
+  sessionId: string | null | undefined,
+  row: { activeSessionId: string | null } | null,
+): SessionState {
+  if (!row) return "gone";
+  return isSessionCurrent(role, sessionId, row.activeSessionId) ? "active" : "replaced";
+}
+
+/** Where a signed-out session goes, with the message the login page shows. */
+export function signedOutPath(state: Exclude<SessionState, "active">): string {
+  return state === "gone" ? DELETED_LOGIN_PATH : REPLACED_LOGIN_PATH;
 }
 
 /**

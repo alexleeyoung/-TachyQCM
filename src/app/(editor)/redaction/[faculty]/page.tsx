@@ -15,9 +15,9 @@ import { plural } from "@/lib/format";
 import { kindLabel } from "@/lib/sessions/filters";
 import { listAssignedExams } from "@/server/admin/exams";
 import { listMyRequests } from "@/server/admin/team";
-import { requireFacultyAccess } from "@/server/auth";
+import { requireFacultyAccess, requireStaffUser } from "@/server/auth";
 import { getFacultyBySlug } from "@/server/faculties";
-import { getEditorHomeData, getStaffUser, type EditorLastExam } from "@/server/staff";
+import { getEditorHomeData, type EditorLastExam } from "@/server/staff";
 
 // The layout's title template only reaches child segments, not this page: the faculty is added here
 export async function generateMetadata({ params }: PageProps<"/redaction/[faculty]">): Promise<Metadata> {
@@ -40,7 +40,7 @@ export default function EditorFacultyHomePage({ params }: PageProps<"/redaction/
 async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) {
   const { user: session, faculty } = await requireFacultyAccess("editor.access", (await params).faculty);
   const [user, data, assigned, requests] = await Promise.all([
-    getStaffUser(session.id),
+    requireStaffUser(session.id),
     getEditorHomeData(session.id, faculty.id),
     listAssignedExams(faculty.id, session.id),
     listMyRequests(session.id, faculty.id),

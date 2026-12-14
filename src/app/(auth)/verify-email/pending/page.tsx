@@ -7,7 +7,7 @@ import { VerifyEmailWaiting } from "@/components/auth/VerifyEmailWaiting";
 import { safeCallbackUrl } from "@/lib/auth/routes";
 import { needsEmailVerification } from "@/lib/auth/verification";
 import { getVerificationStatus } from "@/server/account";
-import { requireSignedIn } from "@/server/auth";
+import { accountGone, requireSignedIn } from "@/server/auth";
 
 export const metadata: Metadata = { title: "Vérifie ta boîte mail · TachyQCM", robots: { index: false } };
 
@@ -28,8 +28,8 @@ async function PendingContent({ searchParams }: { searchParams: PageProps<"/veri
   // Staff, Google accounts and confirmed students have nothing to wait for
   if (!needsEmailVerification(user.role, user.verified)) redirect(callbackUrl);
 
-  const status = await getVerificationStatus(user.id);
-  if (!status) redirect("/login");
+  // A deleted account: signed out (a plain /login redirect sent the still-valid token back here)
+  const status = (await getVerificationStatus(user.id)) ?? accountGone();
 
   return (
     <VerifyEmailWaiting

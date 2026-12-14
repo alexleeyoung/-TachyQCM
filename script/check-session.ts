@@ -6,7 +6,8 @@
 // logout of a replaced session frees nothing, of the current one frees the account; password
 // reset frees it; two simultaneous logins on a free account → exactly one claims it; two
 // simultaneous takeovers → exactly one session is valid at the end; a staff account logged
-// in twice is never pending nor replaced.
+// in twice is never pending nor replaced; a deleted account's token reads as "gone" and every
+// row read of the page shells answers null instead of throwing.
 // Runs tsx with `--conditions=react-server` (see check-dashboard.ts).
 
 import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL on import
@@ -16,14 +17,22 @@ import { randomUUID } from "node:crypto";
 import { generateToken, hashToken } from "@/lib/auth/tokens";
 import { statusAfterClaim } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { resetPassword } from "@/server/account";
+import { getPasswordStatus, getVerificationStatus, resetPassword } from "@/server/account";
 import {
+  accountExists,
   claimSessionAtSignIn,
   getActiveSessionInfo,
+  getSessionState,
   isActiveSession,
   releaseSession,
   takeOverSession,
 } from "@/server/active-session";
+import { getShellData } from "@/server/dashboard";
+import { getNotificationSettings } from "@/server/notifications";
+import { findMyProfile } from "@/server/profiles";
+import { getStaffUser } from "@/server/staff";
+import { loadStaffAccess } from "@/server/staff-faculties";
+import { loadYearModules } from "@/server/structure";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -132,12 +141,37 @@ async function checkStaff() {
   expect("a takeover is never written for staff", !(await takeOverSession(id, a.sessionId, "PC 1")));
 }
 
+/**
+ * A token whose account was deleted: every read a page makes of the user row answers "gone"
+ * (null) instead of throwing, so the page signs the token out (accountGone).
+ */
+async function checkDeletedAccount() {
+  console.log("Deleted account");
+  const faculty = await prisma.faculty.findFirstOrThrow({ select: { id: true } });
+  const studentId = await tempUser("USER", "deleted-student");
+  const staffId = await tempUser("SUB_ADMIN", "deleted-staff");
+  const a = await login(studentId, "Android – Chrome");
+  expect("before: the student's session is active", (await getSessionState(a)) === "active");
+  expect("before: the account exists", await accountExists(studentId));
+  expect("before: shell data loads", (await getShellData(studentId, faculty.id, loadYearModules)) !== null);
+
+  await prisma.user.deleteMany({ where: { id: { in: [studentId, staffId] } } });
+  expect("after: the student's session is gone (not replaced)", (await getSessionState(a)) === "gone");
+  expect("after: accountExists is false", !(await accountExists(studentId)));
+  expect("after: shell data is null", (await getShellData(studentId, faculty.id, loadYearModules)) === null);
+  expect("after: settings reads are null", (await findMyProfile(studentId)) === null && (await getNotificationSettings(studentId)) === null && (await getPasswordStatus(studentId)) === null);
+  expect("after: the waiting screen read is null", (await getVerificationStatus(studentId)) === null);
+  expect("after: staff access is null", (await loadStaffAccess(staffId)) === null);
+  expect("after: staff menu data is null", (await getStaffUser(staffId)) === null);
+}
+
 async function main() {
   try {
     await checkStudentFlow();
     await checkPasswordReset();
     await checkRaces();
     await checkStaff();
+    await checkDeletedAccount();
   } finally {
     // Reset tokens cascade with the users
     await prisma.user.deleteMany({ where: { id: { in: created } } });

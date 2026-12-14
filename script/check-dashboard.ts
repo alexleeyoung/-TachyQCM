@@ -77,6 +77,7 @@ async function load(email: string, slug?: string, facultySlug = "alger") {
     getShellData(user.id, faculty.id, loadYearModules),
     getAccessibleFacultyYearIds(user.id, faculty.id),
   ]);
+  if (!shell) throw new Error(`${email}: shell data null for an existing account`);
   const year = resolveYear(shell.years, slug) ?? null;
   const sessions = await getContinueSessions(user.id, faculty.id, year?.id ?? null, accessible);
   const stats = year ? await getDashboardStats(user.id, year.id) : null;

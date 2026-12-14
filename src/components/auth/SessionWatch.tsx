@@ -12,7 +12,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import {
+  ACCOUNT_GONE_PATH,
+  DELETED_MESSAGE,
+  DELETED_TITLE,
   REPLACED_MESSAGE,
   REPLACED_TITLE,
   SESSION_POLL_MS,
@@ -28,7 +32,8 @@ import {
  * never query this (decision S1).
  */
 export function SessionWatch() {
-  const [replaced, setReplaced] = useState(false);
+  // "replaced": another device took the account; "gone": the account was deleted
+  const [ended, setEnded] = useState<"replaced" | "gone" | null>(null);
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -48,7 +53,7 @@ export function SessionWatch() {
         if (!status.watch) stop();
         else if (!status.ok) {
           stop();
-          setReplaced(true);
+          setEnded(status.gone ? "gone" : "replaced");
         } else if (typeof status.unread === "number") {
           window.dispatchEvent(new CustomEvent(UNREAD_EVENT, { detail: status.unread }));
         }
@@ -75,16 +80,23 @@ export function SessionWatch() {
   }, []);
 
   return (
-    <AlertDialog open={replaced}>
+    <AlertDialog open={ended !== null}>
       <AlertDialogContent onEscapeKeyDown={(e) => e.preventDefault()}>
         <AlertDialogHeader>
-          <AlertDialogTitle>{REPLACED_TITLE}</AlertDialogTitle>
-          <AlertDialogDescription>{REPLACED_MESSAGE}</AlertDialogDescription>
+          <AlertDialogTitle>{ended === "gone" ? DELETED_TITLE : REPLACED_TITLE}</AlertDialogTitle>
+          <AlertDialogDescription>{ended === "gone" ? DELETED_MESSAGE : REPLACED_MESSAGE}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <form action={endReplacedSessionAction} className="w-full sm:w-auto">
-            <SubmitButton className="w-full">Se reconnecter</SubmitButton>
-          </form>
+          {ended === "gone" ? (
+            // The route handler clears the cookie (it only does so when the account is really gone)
+            <Button asChild className="w-full sm:w-auto">
+              <a href={ACCOUNT_GONE_PATH}>Retour à la connexion</a>
+            </Button>
+          ) : (
+            <form action={endReplacedSessionAction} className="w-full sm:w-auto">
+              <SubmitButton className="w-full">Se reconnecter</SubmitButton>
+            </form>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
