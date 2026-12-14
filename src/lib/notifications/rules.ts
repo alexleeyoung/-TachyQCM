@@ -8,7 +8,7 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** Settings page: one switch per kind. */
 export const KIND_SETTINGS: Record<NotificationKind, { title: string; description: string }> = {
-  COMMENT_UPVOTE: { title: "Votes « Utile »", description: "Quelqu'un a trouvé ton commentaire utile." },
+  COMMENT_UPVOTE: { title: "Votes « Up »", description: "Quelqu'un a mis un up à ton commentaire." },
   COMMENT_REPLY: { title: "Réponses à tes commentaires", description: "Un étudiant a répondu à ton commentaire." },
   TEAM_REPLY: { title: "Réponses de l'équipe", description: "L'équipe TachyQCM a répondu à ton commentaire." },
   THREAD_REPLY: { title: "Discussions suivies", description: "Une nouvelle réponse dans une discussion où tu as répondu." },
@@ -117,7 +117,7 @@ export function notificationText(n: NotificationTextInput): string {
   const many = n.actorCount > 1;
   switch (n.kind) {
     case "COMMENT_UPVOTE":
-      return `${who} ${many ? "ont" : "a"} trouvé ${yours} utile`;
+      return `${who} ${many ? "ont" : "a"} mis un up à ${yours}`;
     case "COMMENT_REPLY":
       return `${who} ${many ? "ont" : "a"} répondu à ${yours}`;
     case "TEAM_REPLY":

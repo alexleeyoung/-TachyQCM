@@ -55,7 +55,7 @@ function CommentCard({ c, now }: { c: ProfileComment; now: number }) {
       )}
       {c.body !== null && (
         <p className="flex items-center gap-3 text-sm text-muted-foreground">
-          <span className="flex items-center gap-1 tabular-nums" aria-label={plural(c.upCount, "vote Utile")}>
+          <span className="flex items-center gap-1 tabular-nums" aria-label={plural(c.upCount, "up")}>
             <ChevronUp className="size-4" aria-hidden="true" /> {c.upCount}
           </span>
           {!c.isReply && (

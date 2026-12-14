@@ -66,7 +66,7 @@ export function MyCommentsList({ data, now }: { data: MyCommentsData; now: numbe
             <p className="line-clamp-4 text-[15px] leading-relaxed break-words whitespace-pre-line">{c.body}</p>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex items-center gap-3 text-sm text-muted-foreground">
-                <span className="flex items-center gap-1 tabular-nums" aria-label={plural(c.upCount, "vote Utile")}>
+                <span className="flex items-center gap-1 tabular-nums" aria-label={plural(c.upCount, "up")}>
                   <ChevronUp className="size-4" aria-hidden="true" /> {c.upCount}
                 </span>
                 {!c.isReply && (

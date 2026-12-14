@@ -22,7 +22,7 @@ export function ReputationCard({ ups, total, facultyName }: ReputationCardProps)
           </span>
           <span className="grid">
             <span className="text-xl font-semibold tabular-nums">{ups}</span>
-            <span className="text-xs text-muted-foreground">▲ Utile reçus à {facultyName}</span>
+            <span className="text-xs text-muted-foreground">{ups > 1 ? "ups reçus" : "up reçu"} à {facultyName}</span>
           </span>
         </p>
         <p className="flex items-center gap-2">
