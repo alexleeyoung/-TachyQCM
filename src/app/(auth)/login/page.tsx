@@ -9,7 +9,8 @@ import { GoogleButton, OrDivider } from "@/components/auth/GoogleButton";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { WRONG_CREDENTIALS_MESSAGE, prefillEmail } from "@/lib/auth/password";
 import { safeCallbackUrl } from "@/lib/auth/routes";
-import { REPLACED_MESSAGE } from "@/lib/auth/session";
+import { ACCOUNT_GONE_PATH, DELETED_MESSAGE, REPLACED_MESSAGE } from "@/lib/auth/session";
+import { accountExists } from "@/server/active-session";
 import { getSessionUser } from "@/server/auth";
 
 export const metadata: Metadata = { title: "Connexion · TachyQCM" };
@@ -24,6 +25,7 @@ function noticeFor(params: Record<string, string | string[] | undefined>): FormS
   if (error === "CredentialsSignin") return { error: WRONG_CREDENTIALS_MESSAGE };
   if (error) return { error: "La connexion a échoué. Réessaie." };
   if (params.reason === "replaced") return { error: REPLACED_MESSAGE };
+  if (params.reason === "deleted") return { error: DELETED_MESSAGE };
   if (params.reset === "1") return { message: "Mot de passe modifié. Connecte-toi avec ton nouveau mot de passe." };
   return undefined;
 }
@@ -47,8 +49,10 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
 async function LoginContent({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
   const params = await searchParams;
   const callbackUrl = safeCallbackUrl(params.callbackUrl);
-  // Already signed in: straight to the app
-  if (await getSessionUser()) redirect(callbackUrl);
+  // Already signed in: straight to the app; a deleted account's token is signed out instead
+  // (sending it on looped back here). One primary-key read, only when a token is present.
+  const user = await getSessionUser();
+  if (user) redirect((await accountExists(user.id)) ? callbackUrl : ACCOUNT_GONE_PATH);
 
   return (
     <>

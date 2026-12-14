@@ -167,12 +167,13 @@ export interface StaffUser {
   role: Role;
 }
 
-/** The menu and greeting data of a staff shell. */
-export const getStaffUser = cache(async (userId: string): Promise<StaffUser> => {
-  const user = await prisma.user.findUniqueOrThrow({
+/** The menu and greeting data of a staff shell; null when the account was deleted (`accountGone()`). */
+export const getStaffUser = cache(async (userId: string): Promise<StaffUser | null> => {
+  const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { name: true, email: true, image: true, role: true },
   });
+  if (!user) return null;
   const name = user.name ?? user.email.split("@")[0];
   return { id: userId, name, firstName: name.split(" ")[0], email: user.email, image: user.image, role: user.role };
 });

@@ -20,8 +20,7 @@ import { can } from "@/lib/permissions";
 import { getFacultyCards } from "@/server/admin/faculties";
 import { getBusinessStats, getFacultyBreakdown } from "@/server/admin/stats";
 import type { StatRange } from "@/types/admin-stats";
-import { requirePermission } from "@/server/auth";
-import { getStaffUser } from "@/server/staff";
+import { requirePermission, requireStaffUser } from "@/server/auth";
 
 export const metadata: Metadata = { title: "Facultés" };
 
@@ -37,7 +36,7 @@ export default function AdminHomePage({ searchParams }: PageProps<"/admin">) {
 async function AdminFaculties({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
   const [session, cookieStore, query] = await Promise.all([requirePermission("admin.access"), cookies(), searchParams]);
   const range = statRangeFromParams(query.range);
-  const [user, data] = await Promise.all([getStaffUser(session.id), getFacultyCards()]);
+  const [user, data] = await Promise.all([requireStaffUser(session.id), getFacultyCards()]);
   const lastSlug = cookieStore.get(ADMIN_FACULTY_COOKIE)?.value;
   const last = data.cards.find((c) => c.slug === lastSlug);
   const manage = can(session.role, "faculties.manage");

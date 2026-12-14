@@ -3,8 +3,8 @@ import { Suspense } from "react";
 
 import { ProfileForm } from "@/components/profile/ProfileForm";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requireUser } from "@/server/auth";
-import { getMyProfile } from "@/server/profiles";
+import { accountGone, requireUser } from "@/server/auth";
+import { findMyProfile } from "@/server/profiles";
 
 export const metadata: Metadata = { title: "Mon profil · TachyQCM" };
 
@@ -26,5 +26,5 @@ export default function ProfileSettingsPage() {
 
 async function SettingsContent() {
   const user = await requireUser();
-  return <ProfileForm initial={await getMyProfile(user.id)} />;
+  return <ProfileForm initial={(await findMyProfile(user.id)) ?? accountGone()} />;
 }

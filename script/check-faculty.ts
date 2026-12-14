@@ -115,6 +115,7 @@ async function checkOranOnlySeesNoAlger(faculties: Record<string, string>, years
   const alger = faculties.alger;
   const accessible = await getAccessibleFacultyYearIds(user.id, alger);
   const shell = await getShellData(user.id, alger, loadYearModules);
+  if (!shell) throw new Error("shell data null for an existing account");
   expect("shell: no year, no module, no subscription", shell.years.length === 0 && shell.modules.length === 0 && shell.subscriptions.length === 0);
   const sessions = await getContinueSessions(user.id, alger, null, accessible);
   const algerYearIds = new Set(Object.values(years.alger));

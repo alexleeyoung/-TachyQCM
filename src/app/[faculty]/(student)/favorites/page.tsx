@@ -5,7 +5,7 @@ import { FavoritesView } from "@/components/favorites/FavoritesView";
 import { FavoritesSkeleton } from "@/components/favorites/FavoritesSkeleton";
 import { favoritesStateFromParams } from "@/lib/favorites";
 import { resolveYear } from "@/lib/years";
-import { requireUser } from "@/server/auth";
+import { accountGone, requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
 import { resolveFaculty } from "@/server/faculties";
 import { facultyMetadata } from "@/server/faculty-metadata";
@@ -33,7 +33,7 @@ export default function FavoritesPage({ params, searchParams }: Props) {
 // cached per request, shared with the layout). The current time is read per request here.
 async function loadPage({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
   const [faculty, query, user] = await Promise.all([params.then((p) => resolveFaculty(p.faculty)), searchParams, requireUser()]);
-  const shell = await getShellData(user.id, faculty.id);
+  const shell = (await getShellData(user.id, faculty.id)) ?? accountGone();
   const year = resolveYear(shell.years, typeof query.year === "string" ? query.year : undefined) ?? null;
   const data = year ? await listFavorites(user.id, year.id) : null;
   return { query, year, data, now: Date.now() };

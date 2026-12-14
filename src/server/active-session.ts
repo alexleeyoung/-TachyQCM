@@ -2,7 +2,7 @@ import "server-only";
 
 import type { CredentialsUserRow } from "@/lib/auth/credentials";
 import type { Role } from "@/lib/auth/roles";
-import { isSessionCurrent } from "@/lib/auth/session";
+import { sessionStateOf, type SessionState } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 
 // One device at a time (students only, decision S2). The pure rules are in src/lib/auth/session.ts.
@@ -59,11 +59,24 @@ export async function getActiveSessionInfo(userId: string): Promise<{ label: str
   return row ? { label: row.activeSessionLabel, since: row.activeSessionAt } : null;
 }
 
-/** One primary-key read: whether this token still holds the account (staff: always). */
-export async function isActiveSession(user: { id: string; role: Role; sessionId: string }): Promise<boolean> {
-  if (user.role !== "USER") return true;
+/**
+ * One primary-key read (students only): "active", "replaced" by a login on another device, or
+ * "gone" (account deleted). Staff are always active here (decision S2): their pages re-read the role.
+ */
+export async function getSessionState(user: { id: string; role: Role; sessionId: string }): Promise<SessionState> {
+  if (user.role !== "USER") return "active";
   const row = await prisma.user.findUnique({ where: { id: user.id }, select: { activeSessionId: true } });
-  return row !== null && isSessionCurrent(user.role, user.sessionId, row.activeSessionId);
+  return sessionStateOf(user.role, user.sessionId, row);
+}
+
+/** Whether this token still holds the account (staff: always). */
+export async function isActiveSession(user: { id: string; role: Role; sessionId: string }): Promise<boolean> {
+  return (await getSessionState(user)) === "active";
+}
+
+/** One primary-key read: whether the account behind a token still exists (login / register / continue). */
+export async function accountExists(userId: string): Promise<boolean> {
+  return (await prisma.user.count({ where: { id: userId } })) === 1;
 }
 
 /** Logout: frees the account only if this session still holds it (a replaced device frees nothing). */

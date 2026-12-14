@@ -1,18 +1,29 @@
-# Current Feature
+# Current Feature: Fix deleted account crash on dashboard
 
-<!-- Feature name and a short description -->
+A browser still holding the login (JWT) of an account that was deleted (by an admin, or a temporary check account) crashes the student layout with `PrismaClientKnownRequestError` "No record was found" instead of signing out. Found during the forgot-password browser check (2026-12-14).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- A deleted account's token never crashes a page: the browser is signed out (cookie cleared) and lands on `/login?reason=deleted` with "Ce compte n'existe plus. Connecte-toi avec un autre compte ou crée-en un."
+- One shared path: a small "account gone" helper (sign out + redirect), used wherever a page reads the user row and finds nothing; no extra database query on page loads (the existing reads detect it).
+- Covered entry points: student shell (`getShellData` in `src/server/dashboard.ts`, used by the `(student)` layout, dashboard, favorites, both session builders), `/continue`, staff shells and homes (`getStaffUser` in `src/server/staff.ts`, `requirePermission` → `loadStaffAccess` null, which today redirects to `/login` where the page sends the still-valid token back: a redirect loop), `/settings/*` pages (profile, password, notifications).
+- No redirect loop: `/login` and `/register` don't bounce a deleted account's token back to the app.
+- The client check (`GET /api/session/status`, `SessionWatch`) treats a deleted account as signed out with the same message, not "Tu as été déconnecté (autre appareil)".
+- Writing actions keep their current behavior (`assertActiveSession` already signs a missing account out); actions that only read the user with `findUniqueOrThrow` return their usual generic error instead of a 500.
+- Tests for the pure parts; a check script (temporary account, token-level helpers) or unit tests showing the shell / staff / settings reads return "gone" for a deleted id; browser check: sign in with a temporary account, delete it, reload the dashboard → `/login?reason=deleted`, at 375px and desktop.
 
 ## Notes
 
-<!-- any extra notes-->
+- Root cause: decision S1 (single session): pages read the JWT only, so a deleted account's token stays valid until it expires; the first database read of the user row then throws.
+- Known throwing reads: `src/server/dashboard.ts:79` (`getShellData`), `src/server/staff.ts:172` (`getStaffUser`), `src/server/profiles.ts:274/293`, `src/server/notifications.ts:149/155`, `src/server/account.ts:70/105` (verification screens), `src/server/subscriptions.ts:83`, `src/server/comments.ts:410/663`, `src/server/handles.ts:20`.
+- A Server Component can't clear cookies: the sign-out likely goes through a route handler (e.g. `/logout?reason=deleted`, calling Auth.js `signOut`) that pages redirect to.
+- No migration.
+- Progress (2026-12-14): `/account-gone` route handler (signs out only when the account really is gone, else `/continue`), `accountGone()` / `requireStaffUser` in `src/server/auth.ts`, nullable `getShellData` / `getStaffUser` / settings reads, `/login` and `/continue` check `accountExists`, status route + `SessionWatch` "gone" dialog. 664 tests, `session:check` (10 new deleted-account checks), lint and build pass. Browser: student 375px (dialog → `/login?reason=deleted`, cookie cleared) and desktop reload, staff `/redaction/alger` reload → `/login?reason=deleted` without a loop, message shown.
+
 ## History
 
 <!--keep this updated earliest to latest -->

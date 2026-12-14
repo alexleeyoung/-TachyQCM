@@ -13,7 +13,7 @@ import { NoActiveYearCard } from "@/components/dashboard/NoActiveYearCard";
 import { shouldTouchVisit } from "@/lib/faculty/new-exams";
 import { resolveYear } from "@/lib/years";
 import { getAccessibleFacultyYearIds } from "@/server/access";
-import { requireUser } from "@/server/auth";
+import { accountGone, requireUser } from "@/server/auth";
 import {
   getContinueSessions,
   getDashboardStats,
@@ -60,7 +60,7 @@ async function loadContext({ params, searchParams }: Input) {
   ]);
   const userId = user.id;
   const [shell, accessibleYearIds] = await Promise.all([
-    getShellData(userId, faculty.id),
+    getShellData(userId, faculty.id).then((s) => s ?? accountGone()),
     getAccessibleFacultyYearIds(userId, faculty.id),
   ]);
   // The URL is only a request: validated against the accessible years

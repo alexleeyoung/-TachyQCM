@@ -5,7 +5,7 @@ import { BuilderBodySkeleton, BuilderFrame, BuilderHeader } from "@/components/s
 import { QcmSessionBuilder } from "@/components/sessions/new/QcmSessionBuilder";
 import { filtersFromParams } from "@/lib/sessions/url";
 import { resolveYear } from "@/lib/years";
-import { requireUser } from "@/server/auth";
+import { accountGone, requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
 import { resolveFaculty } from "@/server/faculties";
 import { facultyMetadata } from "@/server/faculty-metadata";
@@ -38,7 +38,7 @@ async function loadYear(input: Input) {
     input.searchParams,
     requireUser(),
   ]);
-  const shell = await getShellData(user.id, faculty.id);
+  const shell = (await getShellData(user.id, faculty.id)) ?? accountGone();
   const slug = typeof params.year === "string" ? params.year : undefined;
   return { params, userId: user.id, year: resolveYear(shell.years, slug) ?? null };
 }

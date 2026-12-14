@@ -18,9 +18,9 @@ import { statRangeFromParams } from "@/lib/admin/stats";
 import { teamPath } from "@/lib/admin/team";
 import { ADMIN_ROOT, adminFacultyPath } from "@/lib/faculty/paths";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
-import { requirePermission } from "@/server/auth";
+import { requirePermission, requireStaffUser } from "@/server/auth";
 import { getBusinessStats, getContentHealth } from "@/server/admin/stats";
-import { getAdminHomeData, getStaffUser } from "@/server/staff";
+import { getAdminHomeData } from "@/server/staff";
 import type { StatRange } from "@/types/admin-stats";
 
 // The layout's title template only reaches child segments, not this page: the faculty is added here
@@ -45,7 +45,7 @@ async function AdminFacultyHome({ params, searchParams }: PageProps<"/admin/[fac
     searchParams,
   ]);
   const range = statRangeFromParams(query.range);
-  const [user, data] = await Promise.all([getStaffUser(session.id), getAdminHomeData(faculty.id)]);
+  const [user, data] = await Promise.all([requireStaffUser(session.id), getAdminHomeData(faculty.id)]);
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-8">

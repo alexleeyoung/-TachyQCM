@@ -7,14 +7,15 @@ import { cache } from "react";
 import { auth, signOut } from "@/lib/auth";
 import { hasRole, type Role } from "@/lib/auth/roles";
 import { homeFor } from "@/lib/auth/routes";
-import { REPLACED_LOGIN_PATH } from "@/lib/auth/session";
+import { ACCOUNT_GONE_PATH, signedOutPath } from "@/lib/auth/session";
 import { VERIFY_WAIT_PATH, needsEmailVerification } from "@/lib/auth/verification";
-import { isActiveSession } from "@/server/active-session";
+import { getSessionState } from "@/server/active-session";
 import { CONTINUE_PATH } from "@/lib/faculty/paths";
 import { isValidFacultySlug } from "@/lib/faculty/slug";
 import { facultyAccessRedirect } from "@/lib/faculty/staff";
 import { can, type Permission } from "@/lib/permissions";
 import { getFacultyBySlug, type FacultySummary } from "@/server/faculties";
+import { getStaffUser, type StaffUser } from "@/server/staff";
 import { loadStaffAccess } from "@/server/staff-faculties";
 
 export interface SessionUser {
@@ -84,9 +85,24 @@ export async function requireUser(): Promise<SessionUser> {
  * clicks, never on page loads; none for staff (decision S2).
  */
 export async function assertActiveSession(user: SessionUser): Promise<void> {
-  if (await isActiveSession(user)) return;
-  await signOut({ redirectTo: REPLACED_LOGIN_PATH });
-  redirect(REPLACED_LOGIN_PATH);
+  const state = await getSessionState(user);
+  if (state === "active") return;
+  const target = signedOutPath(state);
+  await signOut({ redirectTo: target });
+  redirect(target);
+}
+
+/**
+ * The token's account was deleted (a page read its row and found nothing): sign it out through
+ * the route handler (pages can't clear cookies), which lands on /login?reason=deleted.
+ */
+export function accountGone(): never {
+  redirect(ACCOUNT_GONE_PATH);
+}
+
+/** The staff shell's menu data; a deleted account is signed out. */
+export async function requireStaffUser(userId: string): Promise<StaffUser> {
+  return (await getStaffUser(userId)) ?? accountGone();
 }
 
 /** `requireUser` + `assertActiveSession`, for a writing action that has nothing to run alongside the check. */
@@ -112,7 +128,8 @@ export async function requirePermission(permission: Permission): Promise<Session
   let role = user.role;
   if (role !== "USER") {
     const access = await getStaffAccess(user.id);
-    if (!access) redirect("/login");
+    // No row: the account was deleted (a plain /login redirect looped: the token is still valid)
+    if (!access) accountGone();
     role = access.role;
   }
   if (!can(role, permission)) redirect(homeFor(role));
@@ -141,6 +158,7 @@ export async function requireFacultyAccess(
   const faculty = isValidFacultySlug(facultySlug) ? await getFacultyBySlug(facultySlug) : null;
   if (!faculty) notFound();
   const access = session.role === "USER" ? null : await getStaffAccess(session.id);
+  if (session.role !== "USER" && !access) accountGone();
   const user = { ...session, role: access?.role ?? session.role };
   const target = facultyAccessRedirect(user.role, permission, faculty.id, access?.facultyIds ?? []);
   if (target) redirect(target);

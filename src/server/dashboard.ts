@@ -71,12 +71,13 @@ async function getModules(yearIds: string[], loadModules: LoadYearModules): Prom
  * Everything the sidebar, top bar and user menu need for one faculty (cached per request).
  * Years are that faculty's years (`id` = FacultyYear id). The year structure comes from
  * the shared `use cache` entry; scripts running outside Next pass `loadYearModules` instead.
+ * Null when the account no longer exists (a deleted account's token: pages call `accountGone()`).
  */
 export const getShellData = cache(
-  async (userId: string, facultyId: string, loadModules: LoadYearModules = getYearModules): Promise<ShellData> => {
+  async (userId: string, facultyId: string, loadModules: LoadYearModules = getYearModules): Promise<ShellData | null> => {
   const now = new Date();
   // Started together; only the year rows, modules and staff counts wait for what they need
-  const userPromise = prisma.user.findUniqueOrThrow({
+  const userPromise = prisma.user.findUnique({
     where: { id: userId },
     select: { name: true, email: true, image: true, avatarKey: true, showGooglePhoto: true, role: true, emailVerified: true },
   });
@@ -93,10 +94,11 @@ export const getShellData = cache(
     ),
     getActiveSubscriptions(userId, facultyId, now),
     yearIdsPromise.then((yearIds) => getModules(yearIds, loadModules)),
-    userPromise.then((u) => getStaffCounts(userId, u.role)),
+    userPromise.then((u) => (u ? getStaffCounts(userId, u.role) : null)),
     commentsPromise,
     commentsPromise.then((on) => (on ? unreadCount(userId) : 0)),
   ]);
+  if (!user || !staffCounts) return null;
 
   const name = user.name ?? user.email.split("@")[0];
   return {
