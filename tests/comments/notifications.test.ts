@@ -28,7 +28,7 @@ describe("mergeUnread", () => {
     for (let i = 1; i < 100; i++) row = mergeUnread(row, `u${i}`);
     expect(row.actorCount).toBe(100);
     expect(notificationText({ kind: "COMMENT_UPVOTE", actorName: "Amine B.", actorCount: row.actorCount, onReply: false, reason: null })).toBe(
-      "Amine B. et 99 autres ont trouvé ton commentaire utile",
+      "Amine B. et 99 autres ont mis un up à ton commentaire",
     );
   });
 });

@@ -65,7 +65,7 @@ function DeletedComment({ compact, children }: { compact: boolean; children?: Re
 
 /**
  * One comment or reply: picture and name like on social media, team / author badges, text,
- * "▲ Utile" and "Répondre", Modifier / Supprimer on one's own, Signaler on the others' (and
+ * "Up" (right of the header) and "Répondre", Modifier / Supprimer on one's own, Signaler on the others' (and
  * Masquer / Supprimer / Épingler for staff). Its author alone sees a hidden comment, with its state.
  */
 export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDelete, onReport, onModerate, onReply, onPin, compact = false, children }: CommentItemProps) {
@@ -94,7 +94,7 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
   return (
     <AuthorProfile author={c.author} size={compact ? "xs" : "sm"}>
       {({ avatar, name }) => (
-    <div className={cn("flex gap-3", compact ? "py-2.5" : "py-3", c.status !== "visible" && "opacity-80")}>
+    <div className={cn("flex items-start gap-3", compact ? "py-2.5" : "py-3", c.status !== "visible" && "opacity-80")}>
       {avatar}
       <div className="grid min-w-0 flex-1 gap-1.5">
         {c.pinned && <PinnedTag />}
@@ -120,6 +120,11 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
               </Badge>
             )}
           </p>
+          {c.status === "visible" && !editing && (
+            <div className="-mt-1">
+              <UpvoteButton count={c.upCount} voted={c.votedByMe} own={c.mine} onToggle={onVote} />
+            </div>
+          )}
           {hasMenu && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -209,15 +214,12 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
                 {unfolded ? "Réduire" : "Lire la suite"}
               </button>
             )}
-            {c.status === "visible" && (
+            {c.status === "visible" && onReply && (
               <div className="flex flex-wrap items-center gap-1">
-                <UpvoteButton count={c.upCount} voted={c.votedByMe} own={c.mine} onToggle={onVote} />
-                {onReply && (
-                  <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={onReply}>
-                    <MessageSquareReply className="size-4" aria-hidden="true" />
-                    Répondre
-                  </Button>
-                )}
+                <Button variant="ghost" size="sm" className="-ml-2 h-8 gap-1.5 px-2 text-muted-foreground" onClick={onReply}>
+                  <MessageSquareReply className="size-4" aria-hidden="true" />
+                  Répondre
+                </Button>
               </div>
             )}
           </>

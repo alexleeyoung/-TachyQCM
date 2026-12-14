@@ -46,7 +46,7 @@ export function StaffCommentsCard({ summary }: { summary: StaffCommentsSummary }
               <Link href={inbox(c.id)} className="grid gap-1 px-4 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                   <span className="font-medium text-foreground">{c.authorName}</span>
-                  <span className="flex items-center gap-0.5 tabular-nums" aria-label={plural(c.upCount, "vote utile")}>
+                  <span className="flex items-center gap-0.5 tabular-nums" aria-label={plural(c.upCount, "up")}>
                     <ArrowUp className="size-3" aria-hidden="true" /> {c.upCount}
                   </span>
                   {c.replyCount > 0 && <span>{plural(c.replyCount, "réponse")}</span>}
