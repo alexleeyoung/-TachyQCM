@@ -613,6 +613,7 @@ function roleLabel(value: unknown): string {
 }
 
 const summarizeUser: Summarizer = (row, _names, n, b, a) => {
+  if (row.action === "DELETE" && b.self === true) return `a supprimé son compte ${str(b.email) ?? ""}`.trimEnd();
   if (row.action === "DELETE") return `a supprimé le compte ${str(b.email) ?? "d'un utilisateur"}`;
   const who = n.user(row.entityId);
   if (a.profileModeration === "photo") return `a retiré la photo de profil de ${who}`;

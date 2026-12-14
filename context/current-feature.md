@@ -1,18 +1,37 @@
-# Current Feature
+# Current Feature: Delete my account (settings)
 
-<!-- Feature name and a short description -->
+A student can delete their own account from the settings, after confirming with their password. Built with shadcn/ui components.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- New "Supprimer mon compte" danger zone in the settings (`/settings/…`, reachable from `SettingsNav`; suggested: a red card at the bottom of `/settings/password`, renamed tab "Compte", or a new `/settings/account` tab)
+- Clicking "Supprimer mon compte" opens a shadcn `AlertDialog` (vaul `Drawer` below 768px, like the rest of the app) that:
+  - lists what is deleted (sessions, answers, statistics, favorites, notes, comments, notifications, subscriptions) and what stays (payments and receipts as financial records, codes stay used)
+  - warns when the student still has running subscriptions ("Tu perdras N jours d'accès à 3A · Alger…"), with no refund
+  - asks for the current password (`PasswordField`, show / hide) and keeps "Supprimer définitivement" disabled until it is typed
+- Server: password checked with bcrypt on the server (never trust the client), wrong password → "Mot de passe incorrect.", rate-limited (new bucket, e.g. `delete-account` 5 / 15 min per user + IP)
+- Deletion reuses the admin rules of `deleteUser` (`src/server/admin/users.ts`): verification and reset tokens removed, user row deleted (Cascade / SetNull as in the schema), audit row `DELETE user` with email, role and counts only (actor = the user themself)
+- Uploaded profile photo (`avatarKey`) removed from the public R2 bucket after the commit
+- After deletion: signed out (Auth.js `signOut`), cookies `tq_faculty` cleared, lands on `/login?reason=deleted` or a "Compte supprimé" message on `/`
+- Action guarded like the other student writes (`requireActiveUser`: replaced device refused), Zod input, `{ success, data, error }` result, toast on error
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner decisions (2026-12-14):
+  - **D1 Google-only accounts** (no password): type the word **SUPPRIMER** to confirm.
+  - **D2 Staff**: admins and sub admins can't delete themselves here ("Demande à un administrateur").
+  - **D3**: no confirmation email.
+  - **D4**: new "Compte" tab `/settings/account`.
+- Existing pieces to reuse: `deleteUser` / `lockAdmins` / `deletionProblem` (admin side), `changePassword` bcrypt check in `src/server/account.ts`, `PasswordField`, `SettingsNav`, `accountGone()` / `/account-gone` / `/login?reason=deleted` (deleted-account fix of 2026-12-14), `requireActiveUser`, rate limiter in `src/server/rate-limit.ts`, shadcn `alert-dialog` and `drawer` (already installed).
+- No migration expected (the schema's delete rules already cover a user delete).
+- Check script `npm run delete-account:check` with temporary accounts: wrong password refused, right password deletes, payments / receipts / codes kept, audit row written, staff refused, Google-only path.
+- Browser: 375px and desktop, one path each.
+- Progress (2026-12-14): built and checked by script (`npm run delete-account:check` 22/22 on the dev branch), 669 tests, lint, build pass. Browser (owner's dev server, two temporary students, deleted with their audit rows): desktop dialog → wrong password refused → right password → `/login?reason=account-deleted`; 375px tabs without overflow, bottom sheet with the button disabled until typed → deleted; no console errors. Not checked in the browser: the Google-only SUPPRIMER path and the staff message (covered by the check script), light mode.
+
 ## History
 
 <!--keep this updated earliest to latest -->
