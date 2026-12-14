@@ -169,6 +169,7 @@ From the dashboard the student sees two entry points.
 ### F. Security & anti-sharing
 
 - **One device at a time** (students only): an account is used on one device at a time, whichever device it is. A login while the account is in use elsewhere asks "Continuer ici" / "Annuler"; continuing logs the other device out (within 60 s, or at once when it writes). Staff can be logged in on any number of devices.
+- **Email confirmed before studying** (students with email + password): registering sends a link (Resend, 24 h); until it is clicked the student only sees "Vérifie ta boîte mail" (`/verify-email/pending`: resend, change the address, log out; moves on by itself once the link is clicked, even on another device). The JWT carries `verified` (read at sign-in, refreshed after the click), so the proxy blocks student and account pages without a database read. Google accounts and staff are never blocked.
 - **Answers are never sent before answering**: the API serves questions without `isCorrect` / `explanation`. The server grades the answer, then returns the correction.
 - **Approval codes are race-condition safe**: two people typing the same code at the same instant → only one succeeds.
 - **Never store card data**: payments go through Chargily Pay. We only store the checkout ID and status.

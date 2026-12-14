@@ -11,7 +11,9 @@ import { headers } from "next/headers";
 import { authConfig, googleProvider } from "@/lib/auth.config";
 import { verifyCredentials } from "@/lib/auth/credentials";
 import { describeSession, isTakeoverRequest, isTokenUsable, statusAfterClaim } from "@/lib/auth/session";
+import { isVerificationRefresh } from "@/lib/auth/verification";
 import { prisma } from "@/lib/prisma";
+import { isEmailVerified } from "@/server/account";
 import { claimSessionAtSignIn, findCredentialsUser, takeOverSession } from "@/server/active-session";
 import { clientIp, rateLimit } from "@/server/rate-limit";
 
@@ -51,7 +53,7 @@ export const { auth, handlers, signIn, signOut, unstable_update } = NextAuth({
       return profile?.email_verified === true && typeof profile.email === "string";
     },
 
-    async jwt({ token, user, trigger, session }) {
+    async jwt({ token, user, account, trigger, session }) {
       const now = Date.now();
 
       // Sign-in (password or Google): a new session id; a student takes the account only if
@@ -61,10 +63,25 @@ export const { auth, handlers, signIn, signOut, unstable_update } = NextAuth({
         const claim = await claimSessionAtSignIn(user.id, sid, await sessionLabel());
         if (!claim) return null;
         const status = statusAfterClaim(claim.role, claim.claimed);
-        return { ...token, id: user.id, role: claim.role, sid, status, pendingSince: status === "pending" ? now : undefined };
+        // Google verified the address (the signIn event stores emailVerified right after this callback)
+        const verified = claim.verified || account?.provider === "google";
+        return {
+          ...token,
+          id: user.id,
+          role: claim.role,
+          sid,
+          status,
+          pendingSince: status === "pending" ? now : undefined,
+          verified,
+        };
       }
 
       if (!isTokenUsable(token, now)) return null;
+
+      // The verification link was clicked (refreshVerificationAction): trust the database, not the request
+      if (trigger === "update" && isVerificationRefresh(session) && token.verified !== true) {
+        return { ...token, verified: await isEmailVerified(token.id!) };
+      }
 
       // "Continuer ici" (takeOverSessionAction → unstable_update): this session takes the account
       if (trigger === "update" && isTakeoverRequest(session) && token.status === "pending") {

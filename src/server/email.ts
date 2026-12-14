@@ -27,25 +27,35 @@ function layout(title: string, body: string, cta?: { label: string; url: string 
   </div>`;
 }
 
-async function send(to: string, subject: string, html: string, devLink?: string): Promise<void> {
+/** False when Resend refused the email (logged); true when sent, or printed in development without a key. */
+async function send(to: string, subject: string, html: string, devLink?: string): Promise<boolean> {
   if (!resend) {
     // No key yet: development prints the link so the flow can still be tested (never in production logs)
     const link = devLink && process.env.NODE_ENV !== "production" ? ` Link: ${devLink}` : "";
     console.warn(`[email] RESEND_API_KEY not set. "${subject}" to ${to} not sent.${link}`);
-    return;
+    return process.env.NODE_ENV !== "production";
   }
-  const { error } = await resend.emails.send({ from, to, subject, html });
-  if (error) console.error(`[email] "${subject}" to ${to} failed:`, error.message);
+  try {
+    const { error } = await resend.emails.send({ from, to, subject, html });
+    if (!error) return true;
+    console.error(`[email] "${subject}" to ${to} failed:`, error.message);
+  } catch (error) {
+    console.error(`[email] "${subject}" to ${to} failed:`, error);
+  }
+  return false;
 }
 
-export async function sendVerificationEmail(to: string, token: string): Promise<void> {
-  const url = appUrl(`/verify-email?token=${encodeURIComponent(token)}`);
-  await send(
+/** `next`: where the student goes once confirmed (a same-origin path, checked again on the page). */
+export async function sendVerificationEmail(to: string, token: string, next?: string): Promise<boolean> {
+  const query = new URLSearchParams({ token });
+  if (next) query.set("next", next);
+  const url = appUrl(`/verify-email?${query.toString()}`);
+  return send(
     to,
     "Confirme ton adresse email",
     layout(
       "Confirme ton adresse email",
-      "<p>Bienvenue sur TachyQCM ! Confirme ton adresse pour pouvoir activer ton abonnement. Le lien est valable 24 heures.</p>",
+      "<p>Bienvenue sur TachyQCM ! Clique sur le bouton ci-dessous pour confirmer ton adresse et accéder à ton espace. Le lien est valable 24 heures.</p>",
       { label: "Confirmer mon email", url },
     ),
     url,

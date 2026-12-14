@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { signIn, signOut, unstable_update } from "@/lib/auth";
 import { LOGIN_PATH, afterRegisterPath, safeCallbackUrl } from "@/lib/auth/routes";
 import { REPLACED_LOGIN_PATH } from "@/lib/auth/session";
+import { verifyWaitPath } from "@/lib/auth/verification";
 import { isValidFacultySlug } from "@/lib/faculty/slug";
 import {
   fieldErrorsOf,
@@ -17,6 +18,7 @@ import {
   type FieldErrors,
 } from "@/lib/auth/validation";
 import {
+  changeUnverifiedEmail,
   createUserWithPassword,
   requestPasswordReset,
   resendEmailVerification,
@@ -24,7 +26,7 @@ import {
   startEmailVerification,
 } from "@/server/account";
 import { releaseSession } from "@/server/active-session";
-import { getPendingSession, getSessionUser, requireUser } from "@/server/auth";
+import { getPendingSession, getSessionUser, requireSignedIn } from "@/server/auth";
 import { getFacultyBySlug } from "@/server/faculties";
 import { clientIp, rateLimit } from "@/server/rate-limit";
 
@@ -36,6 +38,8 @@ export interface FormState {
   values?: Record<string, string>;
   /** A faculty the success concerns, e.g. a code redeemed for another faculty ("Aller à Oran"). */
   faculty?: { slug: string; name: string };
+  /** Signed in: where the client navigates (a full page load). */
+  redirectTo?: string;
 }
 
 const GENERIC_LOGIN_ERROR = "Email ou mot de passe incorrect.";
@@ -67,15 +71,16 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   });
   if (!parsed.success) return { fieldErrors: fieldErrorsOf(parsed.error), values };
 
+  const redirectTo = safeCallbackUrl(text(formData, "callbackUrl"));
   try {
-    await signIn("credentials", {
-      ...parsed.data,
-      redirectTo: safeCallbackUrl(text(formData, "callbackUrl")),
-    });
+    await signIn("credentials", { ...parsed.data, redirect: false, redirectTo });
   } catch (error) {
     return { error: loginErrorMessage(error), values };
   }
-  return {};
+  // The client does a full navigation: a router redirect to /continue (a route handler) left
+  // "/continue" in the address bar under the page the proxy chose (waiting screen, confirm
+  // screen), and that page's Server Actions then posted to /continue (405)
+  return { redirectTo };
 }
 
 export async function googleSignInAction(formData: FormData): Promise<void> {
@@ -108,19 +113,22 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
     return { error: "La création du compte a échoué. Réessaie.", values };
   }
 
-  // The account exists from here: a failed email must not block it (the banner can resend)
+  // From a faculty landing page: that faculty's subscription page (unknown slugs → the picker),
+  // reached once the email is confirmed
+  const slug = text(formData, "faculty");
+  const faculty = isValidFacultySlug(slug) ? await getFacultyBySlug(slug) : null;
+  const target = afterRegisterPath(faculty?.isActive ? faculty.slug : null);
+
+  // The account exists from here: a failed email must not block it (the waiting screen can resend)
+  let sent = false;
   try {
-    await startEmailVerification(email);
+    sent = await startEmailVerification(email, target);
   } catch (error) {
     console.error("[register] verification email failed", error);
   }
 
   try {
-    // From a faculty landing page: that faculty's subscription page (unknown slugs → the picker)
-    const slug = text(formData, "faculty");
-    const faculty = isValidFacultySlug(slug) ? await getFacultyBySlug(slug) : null;
-    const redirectTo = afterRegisterPath(faculty?.isActive ? faculty.slug : null);
-    await signIn("credentials", { email, password, redirectTo });
+    await signIn("credentials", { email, password, redirectTo: verifyWaitPath(target, { failed: !sent }) });
   } catch (error) {
     return { error: loginErrorMessage(error), values };
   }
@@ -163,18 +171,63 @@ export async function resetPasswordAction(_prev: FormState, formData: FormData):
   redirect("/login?reset=1");
 }
 
-export async function resendVerificationAction(): Promise<FormState> {
-  const user = await requireUser();
+const SEND_FAILED = "L'envoi de l'email a échoué. Réessaie dans un instant.";
+
+/** Where the link should lead once clicked (the waiting screen's callbackUrl), or nothing. */
+function nextTarget(formData: FormData | undefined): string | undefined {
+  return safeCallbackUrl(formData ? text(formData, "callbackUrl") : "", "") || undefined;
+}
+
+/** "Renvoyer l'email" (waiting screen and dashboard banner): unverified students reach it too. */
+export async function resendVerificationAction(_prev: FormState, formData?: FormData): Promise<FormState> {
+  const user = await requireSignedIn();
   if (!(await rateLimit("resend-verification", user.id))) return { error: RATE_LIMITED };
   try {
-    const result = await resendEmailVerification(user.id);
+    const result = await resendEmailVerification(user.id, nextTarget(formData));
     if (result === "too_soon") return { error: "Attends une minute avant de renvoyer l'email." };
     if (result === "already_verified") return { message: "Ton email est déjà confirmé." };
-    return { message: "Email envoyé. Vérifie ta boîte de réception." };
+    if (result === "failed") return { error: SEND_FAILED };
+    return { message: "Email envoyé. Vérifie ta boîte de réception (et les spams)." };
   } catch (error) {
     console.error("[resend-verification] failed", error);
-    return { error: "L'envoi a échoué. Réessaie." };
+    return { error: SEND_FAILED };
   }
+}
+
+/** "Changer d'email" on the waiting screen: fixes a typo before the address is confirmed. */
+export async function changeEmailAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireSignedIn();
+  // Staff addresses are changed by an admin, never here
+  if (user.role !== "USER") return { error: "Action réservée aux étudiants." };
+  const values = { email: text(formData, "email") };
+  const parsed = forgotPasswordSchema.safeParse(values);
+  if (!parsed.success) return { fieldErrors: fieldErrorsOf(parsed.error), values };
+  if (!(await rateLimit("change-email", user.id))) return { error: "Trop de changements. Réessaie dans une heure.", values };
+  try {
+    const result = await changeUnverifiedEmail(user.id, parsed.data.email, nextTarget(formData));
+    if (result === "taken") return { error: "Un compte existe déjà avec cet email.", values };
+    if (result === "same") return { error: "C'est déjà ton adresse actuelle.", values };
+    if (result === "already_verified") return { error: "Ton email est déjà confirmé." };
+    if (result === "failed") return { error: "Adresse changée, mais l'envoi de l'email a échoué. Renvoie-le dans un instant." };
+    return { message: `Email envoyé à ${parsed.data.email}.` };
+  } catch (error) {
+    console.error("[change-email] failed", error);
+    return { error: "Le changement a échoué. Réessaie.", values };
+  }
+}
+
+/**
+ * After the link was clicked (here or on another device): the token learns it (the jwt callback
+ * re-reads the database). Returns where to go, or null while the email isn't confirmed. A full
+ * navigation follows on the client once this response's cookie is stored (like the takeover).
+ */
+export async function refreshVerificationAction(callbackUrl: string): Promise<{ to: string | null }> {
+  const user = await getSessionUser();
+  if (!user) return { to: LOGIN_PATH };
+  const to = safeCallbackUrl(callbackUrl);
+  if (user.verified) return { to };
+  const session = await unstable_update({ user: { verified: true } });
+  return { to: session?.user?.verified ? to : null };
 }
 
 export async function signOutAction(): Promise<void> {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { safeCallbackUrl, isAdminRoute, isProtectedRoute } from "@/lib/auth/routes";
 
 // requireRole reads the session through @/lib/auth and redirects with next/navigation: both mocked
-const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; sessionId: string; status: string } } }));
+const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; sessionId: string; status: string; verified?: boolean } } }));
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current), signOut: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
@@ -15,10 +15,10 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-const { requireRole, requireUser } = await import("@/server/auth");
+const { requireRole, requireSignedIn, requireUser } = await import("@/server/auth");
 
 function signInAs(role: "ADMIN" | "SUB_ADMIN" | "USER" | null) {
-  session.current = role ? { user: { id: "u1", role, sessionId: "s1", status: "active" } } : null;
+  session.current = role ? { user: { id: "u1", role, sessionId: "s1", status: "active", verified: true } } : null;
 }
 
 describe("requireRole", () => {
@@ -40,12 +40,20 @@ describe("requireRole", () => {
 
   it("returns the user when the role is allowed", async () => {
     signInAs("SUB_ADMIN");
-    await expect(requireRole("ADMIN", "SUB_ADMIN")).resolves.toEqual({ id: "u1", role: "SUB_ADMIN", sessionId: "s1" });
+    await expect(requireRole("ADMIN", "SUB_ADMIN")).resolves.toEqual({ id: "u1", role: "SUB_ADMIN", sessionId: "s1", verified: true });
   });
 
   it("requireUser returns any signed-in user", async () => {
     signInAs("USER");
     await expect(requireUser()).resolves.toMatchObject({ id: "u1", role: "USER" });
+  });
+
+  it("requireUser sends an unverified student to the waiting screen, never staff", async () => {
+    session.current = { user: { id: "u1", role: "USER", sessionId: "s1", status: "active", verified: false } };
+    await expect(requireUser()).rejects.toThrow("REDIRECT:/verify-email/pending");
+    await expect(requireSignedIn()).resolves.toMatchObject({ id: "u1", verified: false });
+    session.current = { user: { id: "u1", role: "SUB_ADMIN", sessionId: "s1", status: "active", verified: false } };
+    await expect(requireUser()).resolves.toMatchObject({ role: "SUB_ADMIN" });
   });
 });
 

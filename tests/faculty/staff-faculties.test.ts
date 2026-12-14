@@ -5,7 +5,7 @@ import { editorHomeTarget, facultyAccessRedirect, shapeStaffFacultyIds } from "@
 import { levelNotOpenMessage, planTransfer } from "@/lib/subscriptions/transfer";
 import { lastPathFor } from "@/lib/view";
 
-const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; sessionId: string; status: string } } }));
+const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; sessionId: string; status: string; verified?: boolean } } }));
 const assigned = vi.hoisted(() => ({ ids: [] as string[] }));
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current), signOut: vi.fn() }));
@@ -79,7 +79,7 @@ describe("requireFacultyAccess", () => {
   });
 
   const signInAs = (role: "ADMIN" | "SUB_ADMIN" | "USER") => {
-    session.current = { user: { id: `u-${role}`, role, sessionId: "s1", status: "active" } };
+    session.current = { user: { id: `u-${role}`, role, sessionId: "s1", status: "active", verified: true } };
   };
 
   it("admin: any faculty", async () => {

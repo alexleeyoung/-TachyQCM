@@ -86,5 +86,6 @@ export const resendVerificationAction = adminAction("users.manage", userIdSchema
   const result = await resendVerification(input.userId);
   if (result === "already_verified") throw new AdminError("Cet email est déjà vérifié.");
   if (result === "too_soon") throw new AdminError("Un email vient d'être envoyé. Attends une minute.");
+  if (result === "failed") throw new AdminError("L'envoi de l'email a échoué. Réessaie plus tard.");
   return result;
 });

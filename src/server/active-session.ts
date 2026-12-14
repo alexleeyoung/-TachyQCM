@@ -26,18 +26,19 @@ export async function claimSessionAtSignIn(
   userId: string,
   sessionId: string,
   label: string,
-): Promise<{ role: Role; claimed: boolean } | null> {
-  const rows = await prisma.$queryRaw<{ role: Role; claimed: number }[]>`
+): Promise<{ role: Role; claimed: boolean; verified: boolean } | null> {
+  const rows = await prisma.$queryRaw<{ role: Role; claimed: number; verified: boolean }[]>`
     WITH u AS (
-      SELECT id, role FROM users WHERE id = ${userId}
+      SELECT id, role, email_verified FROM users WHERE id = ${userId}
     ), claim AS (
       UPDATE users SET active_session_id = ${sessionId}, active_session_at = now(), active_session_label = ${label}
       WHERE id = ${userId} AND role::text = 'USER' AND active_session_id IS NULL
       RETURNING id
     )
-    SELECT u.role::text AS "role", (SELECT count(*) FROM claim)::int AS "claimed" FROM u`;
+    SELECT u.role::text AS "role", (SELECT count(*) FROM claim)::int AS "claimed",
+      (u.email_verified IS NOT NULL) AS "verified" FROM u`;
   const row = rows[0];
-  return row ? { role: row.role, claimed: row.claimed > 0 } : null;
+  return row ? { role: row.role, claimed: row.claimed > 0, verified: row.verified } : null;
 }
 
 /** "Continuer ici": this session becomes the account's one; any other session is now replaced. */

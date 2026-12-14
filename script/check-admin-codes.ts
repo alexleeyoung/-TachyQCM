@@ -147,7 +147,7 @@ async function main() {
   const [oranYear, algerYear] = await Promise.all(
     [oran.id, alger.id].map((facultyId) => prisma.facultyYear.findFirstOrThrow({ where: { facultyId, studyYear: { slug: "3a" } }, select: { id: true } })),
   );
-  const ctx: Ctx = { admin: { id: admin.id, role: "ADMIN", sessionId: "check" }, oran: oran.id, alger: alger.id, oranYear: oranYear.id, algerYear: algerYear.id };
+  const ctx: Ctx = { admin: { id: admin.id, role: "ADMIN", sessionId: "check", verified: true }, oran: oran.id, alger: alger.id, oranYear: oranYear.id, algerYear: algerYear.id };
 
   await cleanup(); // leftovers of a crashed run
   try {

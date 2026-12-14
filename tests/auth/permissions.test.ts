@@ -5,7 +5,7 @@ import { PERMISSIONS, can, type Permission } from "@/lib/permissions";
 import { decodeLastPath, lastPathCookie, lastPathFor, viewOfPath, workAreaFor } from "@/lib/view";
 import { isWorkNavActive, workNavFor } from "@/lib/work-navigation";
 
-const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; sessionId: string; status: string } } }));
+const session = vi.hoisted(() => ({ current: null as null | { user: { id: string; role: string; sessionId: string; status: string; verified?: boolean } } }));
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => session.current), signOut: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
@@ -80,7 +80,7 @@ describe("requirePermission", () => {
   });
 
   function signInAs(role: "ADMIN" | "SUB_ADMIN" | "USER") {
-    session.current = { user: { id: "u1", role, sessionId: "s1", status: "active" } };
+    session.current = { user: { id: "u1", role, sessionId: "s1", status: "active", verified: true } };
   }
 
   it("redirects to /login without a session", async () => {

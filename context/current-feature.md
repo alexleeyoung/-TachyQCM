@@ -1,18 +1,35 @@
-# Current Feature
+# Current Feature: Email verification on registration
 
-<!-- Feature name and a short description -->
+A new email + password account must confirm its address by clicking the link sent by email (Resend) before it can use the student app. Today the email is already sent, but the student is logged in at once and can use everything except redeeming a code and uploading a receipt.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Registration with email + password sends the verification email through Resend (`RESEND_API_KEY` in `.env`), with a link to `/verify-email?token=…` valid 24 hours.
+- After registering, the student lands on a "Vérifie ta boîte mail" screen (their email shown, "Renvoyer l'email" with the existing 1-minute wait and rate limit, "Changer d'email" / "Se déconnecter") instead of the dashboard or subscription page.
+- An unverified email + password student cannot open the student pages (dashboard, sessions, player, favorites, subscription, comments, …): they are sent to that screen. Account pages needed to fix the situation stay reachable (logout, the screen itself, `/verify-email`).
+- Clicking the link verifies the account, and the student continues to their space (`/continue`, or the faculty they registered from) without logging in again; an expired or used link says so and offers a new one.
+- Logging in later with an unverified account also lands on the screen (no new email sent automatically unless the last one expired).
+- Google accounts stay verified at sign-in (unchanged); staff are never blocked.
+- Existing unverified accounts are handled by the same rule (they see the screen at their next visit).
+- Delivery failures are logged and visible to the student ("L'envoi a échoué, réessaie") instead of being silent.
 
 ## Notes
 
-<!-- any extra notes-->
+- Already built (Auth.js part, 2026-12-02): `startEmailVerification` / `resendEmailVerification` in `src/server/account.ts`, hashed tokens, `sendVerificationEmail` in `src/server/email.ts`, `/verify-email` page, `EmailVerificationBanner` on the dashboard, `resendVerificationAction`, admin "Renvoyer l'email de vérification". This feature mostly adds the gate and the waiting screen, and checks real delivery.
+- `registerAction` currently signs the user in and redirects to `afterRegisterPath`; the gate must not rely on page loads hitting the database on every request (Business Rule 6: pages read the token only). Likely approach: put `emailVerified` in the JWT at sign-in and refresh it when the link is clicked (`unstable_update`, as for the device takeover), and redirect in the proxy.
+- **Resend sender**: `.env` uses `onboarding@resend.dev`, which only delivers to the Resend account owner's own address. Real students need a domain verified in Resend and `EMAIL_FROM` on it. Testing with the owner's own email works without that.
+- Decisions for the owner before `start` (recommended in brackets):
+  - V1 Gate level: [block the whole student app until verified] vs. keep the current soft rule (only codes / receipts blocked).
+  - V2 Free-sample exams for unverified accounts: [blocked too].
+  - V3 "Changer d'email" on the waiting screen (fix a typo without a new account): [yes, rate-limited, sends a new link].
+  - V4 Unverified accounts never confirmed: [kept, no automatic deletion].
+- Keep the browser check short (one path at 375px, one on desktop); send real emails only to the owner's address.
+- Browser check (2026-12-14, dev branch, temporary `verif-navigateur@tachyqcm.test`, deleted): 375px register → waiting screen (Resend refused the test address → failure shown), dashboard blocked, "J'ai confirmé" before the click refused, account verified in the DB → screen moved on by itself; desktop login → waiting screen, resend failure shown, real link → "Ton email est confirmé" → `/alger/subscription`. Bug found and fixed: after a password login the address bar kept `/continue` (a GET route handler) under the page the proxy chose, so that page's Server Actions posted to `/continue` (405); also on main for the "Compte déjà connecté" screen. `loginAction` now signs in with `redirect: false` and `LoginForm` does a full navigation.
+
 ## History
 
 <!--keep this updated earliest to latest -->
