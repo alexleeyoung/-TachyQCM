@@ -16,8 +16,8 @@ import type { DiscussionOutcome, MyCommentsData, MyCommentView } from "@/types/d
 // the player: the page opens only when the student was already corrected on the question in one
 // of their own sessions of an open year of this faculty (practice: answered; exam: finished).
 
-/** Sessions where the question may be corrected for this student. */
-function correctedWhere(userId: string, questionId: string, yearIds: string[]): Prisma.SessionQuestionWhereInput {
+/** Sessions where the question may be corrected for this student (also the favorites page). */
+export function correctedWhere(userId: string, questionId: string, yearIds: string[]): Prisma.SessionQuestionWhereInput {
   return {
     questionId,
     question: { deletedAt: null },
