@@ -7,6 +7,7 @@ import type { FormState } from "@/actions/auth";
 import { AuthCard, AuthFormSkeleton } from "@/components/auth/AuthCard";
 import { GoogleButton, OrDivider } from "@/components/auth/GoogleButton";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { SELF_DELETED_MESSAGE } from "@/lib/auth/delete-account";
 import { WRONG_CREDENTIALS_MESSAGE, prefillEmail } from "@/lib/auth/password";
 import { safeCallbackUrl } from "@/lib/auth/routes";
 import { ACCOUNT_GONE_PATH, DELETED_MESSAGE, REPLACED_MESSAGE } from "@/lib/auth/session";
@@ -26,6 +27,7 @@ function noticeFor(params: Record<string, string | string[] | undefined>): FormS
   if (error) return { error: "La connexion a échoué. Réessaie." };
   if (params.reason === "replaced") return { error: REPLACED_MESSAGE };
   if (params.reason === "deleted") return { error: DELETED_MESSAGE };
+  if (params.reason === "account-deleted") return { message: SELF_DELETED_MESSAGE };
   if (params.reset === "1") return { message: "Mot de passe modifié. Connecte-toi avec ton nouveau mot de passe." };
   return undefined;
 }

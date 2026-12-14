@@ -151,6 +151,7 @@ From the dashboard the student sees two entry points.
 - 📊 Statistics: success rate per course and per module, weakest courses first
 - 🕐 Recent sessions on the dashboard
 - 🌙 Dark mode
+- 🗑️ Delete my account (`/settings/account`, students only): confirmed with the password (Google-only accounts type "SUPPRIMER"), same deletion rules as the admin delete (payments and receipts kept), audit row "a supprimé son compte", signed out to `/login?reason=account-deleted`; no email; staff ask an admin
 
 ### E. Admin panel
 
