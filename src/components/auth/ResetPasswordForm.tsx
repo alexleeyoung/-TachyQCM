@@ -4,7 +4,7 @@ import { useActionState } from "react";
 
 import { resetPasswordAction } from "@/actions/auth";
 import { FormAlert } from "@/components/auth/FormAlert";
-import { FormField } from "@/components/auth/FormField";
+import { PASSWORD_RULES, PasswordField } from "@/components/auth/PasswordField";
 import { SubmitButton } from "@/components/shared/SubmitButton";
 
 export function ResetPasswordForm({ token }: { token: string }) {
@@ -14,19 +14,17 @@ export function ResetPasswordForm({ token }: { token: string }) {
     <form action={action} className="grid gap-4" noValidate>
       <FormAlert error={state.error ?? state.fieldErrors?.token?.[0]} />
       <input type="hidden" name="token" value={token} />
-      <FormField
+      <PasswordField
         name="password"
         label="Nouveau mot de passe"
-        type="password"
         autoComplete="new-password"
         required
-        hint="Au moins 8 caractères, avec une lettre et un chiffre."
+        hint={PASSWORD_RULES}
         errors={state.fieldErrors?.password}
       />
-      <FormField
+      <PasswordField
         name="confirmPassword"
         label="Confirmer le mot de passe"
-        type="password"
         autoComplete="new-password"
         required
         errors={state.fieldErrors?.confirmPassword}

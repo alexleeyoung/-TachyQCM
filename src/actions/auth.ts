@@ -9,7 +9,9 @@ import { LOGIN_PATH, afterRegisterPath, safeCallbackUrl } from "@/lib/auth/route
 import { REPLACED_LOGIN_PATH } from "@/lib/auth/session";
 import { verifyWaitPath } from "@/lib/auth/verification";
 import { isValidFacultySlug } from "@/lib/faculty/slug";
+import { WRONG_CREDENTIALS_MESSAGE, afterResetLoginPath } from "@/lib/auth/password";
 import {
+  changePasswordSchema,
   fieldErrorsOf,
   forgotPasswordSchema,
   loginSchema,
@@ -18,15 +20,17 @@ import {
   type FieldErrors,
 } from "@/lib/auth/validation";
 import {
+  changePassword,
   changeUnverifiedEmail,
   createUserWithPassword,
   requestPasswordReset,
+  requestPasswordSetup,
   resendEmailVerification,
   resetPassword,
   startEmailVerification,
 } from "@/server/account";
 import { releaseSession } from "@/server/active-session";
-import { getPendingSession, getSessionUser, requireSignedIn } from "@/server/auth";
+import { getPendingSession, getSessionUser, requireActiveUser, requireSignedIn } from "@/server/auth";
 import { getFacultyBySlug } from "@/server/faculties";
 import { clientIp, rateLimit } from "@/server/rate-limit";
 
@@ -42,7 +46,7 @@ export interface FormState {
   redirectTo?: string;
 }
 
-const GENERIC_LOGIN_ERROR = "Email ou mot de passe incorrect.";
+const GENERIC_LOGIN_ERROR = WRONG_CREDENTIALS_MESSAGE;
 const RATE_LIMITED = "Trop de tentatives. Réessaie dans 15 minutes.";
 
 function text(formData: FormData, key: string): string {
@@ -148,7 +152,7 @@ export async function forgotPasswordAction(_prev: FormState, formData: FormData)
     // Same answer either way: no account enumeration
     console.error("[forgot-password] failed", error);
   }
-  return { message: "Si un compte existe avec cet email, tu vas recevoir un lien." };
+  return { message: "Si un compte existe avec cet email, tu vas recevoir un lien.", values };
 }
 
 export async function resetPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -159,16 +163,54 @@ export async function resetPasswordAction(_prev: FormState, formData: FormData):
   });
   if (!parsed.success) return { fieldErrors: fieldErrorsOf(parsed.error) };
 
-  let status;
+  let result;
   try {
-    status = await resetPassword(parsed.data.token, parsed.data.password);
+    result = await resetPassword(parsed.data.token, parsed.data.password);
   } catch (error) {
     console.error("[reset-password] failed", error);
     return { error: "La réinitialisation a échoué. Réessaie." };
   }
-  if (status === "expired") return { error: "Ce lien a expiré. Demande un nouveau lien." };
-  if (status !== "valid") return { error: "Ce lien n'est plus valable. Demande un nouveau lien." };
-  redirect("/login?reset=1");
+  if (result.status === "expired") return { error: "Ce lien a expiré. Demande un nouveau lien." };
+  if (result.status !== "valid") return { error: "Ce lien n'est plus valable. Demande un nouveau lien." };
+  redirect(afterResetLoginPath(result.email));
+}
+
+/** /settings/password (decision P1): the student stays signed in here (P2). */
+export async function changePasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireActiveUser();
+  if (!(await rateLimit("change-password", `user:${user.id}`))) return { error: RATE_LIMITED };
+
+  const parsed = changePasswordSchema.safeParse({
+    currentPassword: text(formData, "currentPassword"),
+    password: text(formData, "password"),
+    confirmPassword: text(formData, "confirmPassword"),
+  });
+  if (!parsed.success) return { fieldErrors: fieldErrorsOf(parsed.error) };
+
+  let outcome;
+  try {
+    outcome = await changePassword(user.id, parsed.data.currentPassword, parsed.data.password);
+  } catch (error) {
+    console.error("[change-password] failed", error);
+    return { error: "Le changement a échoué. Réessaie." };
+  }
+  if (outcome === "wrong-current") return { fieldErrors: { currentPassword: ["Mot de passe actuel incorrect."] } };
+  if (outcome !== "ok") return { error: "Ton compte n'a pas encore de mot de passe." };
+  return { message: "Mot de passe modifié. Un email de confirmation t'a été envoyé." };
+}
+
+/** Google-only account: emails a link to create a first password. */
+export async function requestPasswordSetupAction(): Promise<FormState> {
+  const user = await requireActiveUser();
+  if (!(await rateLimit("forgot-password", `user:${user.id}`))) return { error: RATE_LIMITED };
+  try {
+    const outcome = await requestPasswordSetup(user.id);
+    if (outcome === "has-password") return { error: "Ton compte a déjà un mot de passe." };
+  } catch (error) {
+    console.error("[password-setup] failed", error);
+    return { error: SEND_FAILED };
+  }
+  return { message: "Lien envoyé ! Ouvre l'email pour créer ton mot de passe (valable 1 heure)." };
 }
 
 const SEND_FAILED = "L'envoi de l'email a échoué. Réessaie dans un instant.";

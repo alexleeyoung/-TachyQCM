@@ -7,6 +7,7 @@ export type RateLimitBucket =
   | "login"
   | "register"
   | "forgot-password"
+  | "change-password"
   | "resend-verification"
   | "change-email"
   | "redeem-code"

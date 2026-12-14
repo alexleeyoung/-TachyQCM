@@ -7,6 +7,7 @@ import type { FormState } from "@/actions/auth";
 import { AuthCard, AuthFormSkeleton } from "@/components/auth/AuthCard";
 import { GoogleButton, OrDivider } from "@/components/auth/GoogleButton";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { WRONG_CREDENTIALS_MESSAGE, prefillEmail } from "@/lib/auth/password";
 import { safeCallbackUrl } from "@/lib/auth/routes";
 import { REPLACED_MESSAGE } from "@/lib/auth/session";
 import { getSessionUser } from "@/server/auth";
@@ -20,7 +21,7 @@ function noticeFor(params: Record<string, string | string[] | undefined>): FormS
     return { error: "Cet email est déjà utilisé par un autre mode de connexion. Connecte-toi avec ton mot de passe." };
   }
   if (error === "AccessDenied") return { error: "Connexion refusée : ton email Google n'est pas vérifié." };
-  if (error === "CredentialsSignin") return { error: "Email ou mot de passe incorrect." };
+  if (error === "CredentialsSignin") return { error: WRONG_CREDENTIALS_MESSAGE };
   if (error) return { error: "La connexion a échoué. Réessaie." };
   if (params.reason === "replaced") return { error: REPLACED_MESSAGE };
   if (params.reset === "1") return { message: "Mot de passe modifié. Connecte-toi avec ton nouveau mot de passe." };
@@ -53,7 +54,7 @@ async function LoginContent({ searchParams }: { searchParams: PageProps<"/login"
     <>
       <GoogleButton callbackUrl={callbackUrl} />
       <OrDivider />
-      <LoginForm callbackUrl={callbackUrl} notice={noticeFor(params)} />
+      <LoginForm callbackUrl={callbackUrl} notice={noticeFor(params)} defaultEmail={prefillEmail(params.email)} />
     </>
   );
 }

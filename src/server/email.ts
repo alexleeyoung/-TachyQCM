@@ -62,17 +62,35 @@ export async function sendVerificationEmail(to: string, token: string, next?: st
   );
 }
 
-export async function sendPasswordResetEmail(to: string, token: string): Promise<void> {
+/** `setup`: a Google account creating its first password from /settings/password. */
+export async function sendPasswordResetEmail(to: string, token: string, kind: "reset" | "setup" = "reset"): Promise<void> {
   const url = appUrl(`/reset-password?token=${encodeURIComponent(token)}`);
+  const setup = kind === "setup";
+  const title = setup ? "Crée ton mot de passe" : "Réinitialise ton mot de passe";
   await send(
     to,
-    "Réinitialise ton mot de passe",
+    title,
     layout(
-      "Réinitialise ton mot de passe",
-      "<p>Tu as demandé un nouveau mot de passe. Le lien est valable 1 heure et ne peut servir qu'une fois. Tous tes appareils seront déconnectés.</p>",
-      { label: "Choisir un nouveau mot de passe", url },
+      title,
+      `<p>${setup ? "Tu as demandé à ajouter un mot de passe à ton compte, en plus de Google." : "Tu as demandé un nouveau mot de passe."} Le lien est valable <strong>1 heure</strong> et ne sert qu'une fois ; seul le dernier lien demandé fonctionne.</p><p>Après le changement, tu devras te reconnecter.</p><p style="font-size:13px;color:#6b7280">Tu n'as rien demandé ? Ignore cet email : ton mot de passe ne change pas.</p>`,
+      { label: setup ? "Créer mon mot de passe" : "Choisir un nouveau mot de passe", url },
     ),
     url,
+  );
+}
+
+/** P4: after a reset or a change in the settings. */
+export async function sendPasswordChangedEmail(to: string, when: Date): Promise<void> {
+  const url = appUrl("/forgot-password");
+  const at = new Intl.DateTimeFormat("fr-DZ", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Algiers" }).format(when);
+  await send(
+    to,
+    "Ton mot de passe a été modifié",
+    layout(
+      "Ton mot de passe a été modifié",
+      `<p>Le mot de passe de ton compte TachyQCM a été modifié le <strong>${at}</strong>.</p><p>Si c'est toi, tu n'as rien à faire. Sinon, choisis tout de suite un nouveau mot de passe avec le bouton ci-dessous.</p>`,
+      { label: "Ce n'était pas moi", url },
+    ),
   );
 }
 
