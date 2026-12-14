@@ -120,19 +120,28 @@ export async function changeUnverifiedEmail(userId: string, newEmail: string, ne
 
 export type VerifyEmailResult = "verified" | "invalid" | "expired";
 
+/**
+ * Idempotent: the page is often loaded more than once with the same link (the action that
+ * refreshes the login cookie re-renders it, mail apps open links to scan them), so the clicked
+ * link is kept and opening it again once the address is confirmed still says "verified". The
+ * account's other links are deleted; a confirmed account never uses its links again.
+ */
 export async function verifyEmailToken(token: string): Promise<VerifyEmailResult> {
   const row = await prisma.verificationToken.findUnique({
     where: { token: hashToken(token) },
     select: { identifier: true, token: true, expires: true },
   });
   if (!row) return "invalid";
+  const user = await prisma.user.findUnique({ where: { email: row.identifier }, select: { emailVerified: true } });
+  if (!user) return "invalid";
+  if (user.emailVerified) return "verified";
   if (row.expires.getTime() <= Date.now()) {
     await prisma.verificationToken.delete({ where: { token: row.token } });
     return "expired";
   }
   await prisma.$transaction([
     prisma.user.updateMany({ where: { email: row.identifier, emailVerified: null }, data: { emailVerified: new Date() } }),
-    prisma.verificationToken.deleteMany({ where: { identifier: row.identifier } }),
+    prisma.verificationToken.deleteMany({ where: { identifier: row.identifier, token: { not: row.token } } }),
   ]);
   return "verified";
 }

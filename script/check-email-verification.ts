@@ -86,7 +86,7 @@ async function main() {
   expect("expired link refused", (await account.verifyEmailToken(expired)) === "expired");
   const valid = await link(emailOf("student2"), 60_000);
   expect("valid link verifies", (await account.verifyEmailToken(valid)) === "verified");
-  expect("link used twice: invalid", (await account.verifyEmailToken(valid)) === "invalid");
+  expect("same link opened again: still verified", (await account.verifyEmailToken(valid)) === "verified");
   expect("isEmailVerified (read by the jwt refresh)", await account.isEmailVerified(student));
   const again = await claimSessionAtSignIn(student, randomUUID(), "check");
   expect("next sign-in claim: verified", again?.verified === true);
