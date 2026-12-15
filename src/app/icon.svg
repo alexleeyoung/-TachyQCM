@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .head { fill: #1f7a5c; }
+    .ink { stroke: #f5f3ee; }
+    @media (prefers-color-scheme: dark) {
+      .head { fill: #5ee0b0; }
+      .ink { stroke: #0e1a17; }
+    }
+  </style>
+  <path class="head" d="M2 14L4.6 2.6Q5.1 1 6.4 2.1L13 8H19L25.6 2.1Q26.9 1 27.4 2.6L30 14V24Q30 30 24 30H8Q2 30 2 24Z" />
+  <g class="ink" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5.5 13H13.5M9.5 13V24.5" />
+    <path d="M19 13.6A4.7 4.7 0 1 0 19 23A4.7 4.7 0 1 0 19 13.6Z" />
+    <path d="M22.3 22L23.6 23.7H24.4L25.3 20.9L26.5 26.4L27.5 23.7H28.6" stroke-width="1.7" />
+  </g>
+</svg>

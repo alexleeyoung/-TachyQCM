@@ -51,6 +51,7 @@
     --color-foreground: var(--foreground);
     --color-background: var(--background);
     --color-brand: var(--brand);
+    --color-brand-foreground: var(--brand-foreground);
     --color-qcm: var(--qcm);
     --color-qcs: var(--qcs);
     --color-qroc: var(--qroc);
@@ -180,6 +181,7 @@
 
     /* Brand (logo) and question-type colors. The brand never changes with the view. */
     --brand: #1f7a5c;
+    --brand-foreground: #f5f3ee;
     --qcm: #2563eb;
     --qcs: #7c3aed;
     --qroc: #c2410c;
@@ -253,6 +255,7 @@
 
     /* Lighter shades so text on the dark background passes WCAG AA. */
     --brand: #5ee0b0;
+    --brand-foreground: #0e1a17;
     --qcm: #60a5fa;
     --qcs: #a78bfa;
     --qroc: #fb923c;
@@ -285,6 +288,7 @@
     --muted-foreground: #5c6964;
     --border: #e2ddd2;
     --brand: #1f7a5c;
+    --brand-foreground: #f5f3ee;
     --faculty-red: #b91c1c;
     --faculty-teal: #0f766e;
     --faculty-violet: #6d28d9;
