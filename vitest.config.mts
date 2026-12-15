@@ -2,6 +2,8 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";
 
+// Unit tests cover utilities (src/lib) and Server Actions (src/actions) only, never React
+// components: tests are .ts files in a Node environment (no DOM, no .tsx).
 export default defineConfig({
   resolve: {
     alias: {
@@ -12,6 +14,9 @@ export default defineConfig({
   },
   test: {
     include: ["tests/**/*.test.ts"],
+    exclude: ["node_modules/**", "src/components/**", "**/*.test.tsx"],
     environment: "node",
+    // Call counts of vi.fn() start at zero in every test (implementations are kept)
+    clearMocks: true,
   },
 });
