@@ -9,6 +9,7 @@ import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL
 
 import { prisma } from "@/lib/prisma";
 import { isHandle } from "@/lib/profile/rules";
+import { getAccessibleFacultyYearIds } from "@/server/access";
 import { listComments, postComment, postReply } from "@/server/comments";
 import { hideComment } from "@/server/comments-moderation";
 import {
@@ -170,7 +171,15 @@ async function main() {
   expect("numbers count this faculty only", page?.stats.comments === 3, String(page?.stats.comments));
   const own = await getProfilePage(v(author), alger.id, handle!, "recent");
   expect("the owner reads every text", own?.firstPage.items.every((i) => i.body !== null) === true && own.mine);
-  expect("an Oran-only student can't open an Alger profile", (await getProfilePage(v(oranOnly), alger.id, handle!, "top")) === null);
+  // Cross-faculty part 1: an Oran subscription opens the same level in Alger, so its holder may open
+  // Alger profiles; a student without any running subscription still can't
+  const oranVisits = (await getAccessibleFacultyYearIds(oranOnly.id, alger.id)).length > 0;
+  expect(
+    "an Oran student opens an Alger profile only through a visit",
+    ((await getProfilePage(v(oranOnly), alger.id, handle!, "top")) !== null) === oranVisits,
+  );
+  const nobody = await tempUser("no-access");
+  expect("a student without subscription can't open an Alger profile", (await getProfilePage(v(nobody), alger.id, handle!, "top")) === null);
   expect("unknown handle → null", (await getProfilePage(v(visitor), alger.id, "personne-zzzzzz", "top")) === null);
 
   await hideComment({ id: admin.id, role: "ADMIN" }, alger.id, c1.comment.id, "SPAM");

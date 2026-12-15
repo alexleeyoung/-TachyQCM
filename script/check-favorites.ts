@@ -65,8 +65,13 @@ async function main() {
     where: { status: "PUBLISHED", deletedAt: null, clinicalCaseId: { not: null }, exam: { module: { facultyYearId: year.id } } },
     select: { id: true, clinicalCaseId: true },
   });
+  // Another level of Oran: Oran's 3A is open to an Alger 3A student by visit (cross-faculty part 1)
   const oranQuestion = await prisma.question.findFirst({
-    where: { status: "PUBLISHED", deletedAt: null, exam: { module: { facultyYear: { faculty: { slug: "oran" } } } } },
+    where: {
+      status: "PUBLISHED",
+      deletedAt: null,
+      exam: { module: { facultyYear: { faculty: { slug: "oran" }, studyYear: { slug: { not: "3a" } } } } },
+    },
     select: { id: true, exam: { select: { module: { select: { facultyYearId: true } } } } },
   });
   if (published.length < 2) throw new Error("Seed: two published Alger 3A questions needed");
