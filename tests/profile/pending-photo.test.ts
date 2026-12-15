@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { shownAvatarUrl, type PendingPhoto } from "@/lib/profile/pending-photo";
+import { fullSizePhotoUrl, shownAvatarUrl, type PendingPhoto } from "@/lib/profile/pending-photo";
 
 const GOOGLE = "https://lh3.googleusercontent.com/a/photo";
 const UPLOADED = "https://pub.example.r2.dev/avatars/u1/abc.webp";
@@ -16,5 +16,18 @@ describe("shownAvatarUrl", () => {
     expect(shownAvatarUrl(profile, upload)).toBe("blob:preview");
     expect(shownAvatarUrl(profile, { kind: "google" })).toBe(GOOGLE);
     expect(shownAvatarUrl(profile, { kind: "none" })).toBeNull();
+  });
+});
+
+describe("fullSizePhotoUrl", () => {
+  it("asks Google for a larger photo", () => {
+    expect(fullSizePhotoUrl(`${GOOGLE}=s96-c`)).toBe(`${GOOGLE}=s512-c`);
+    expect(fullSizePhotoUrl(`${GOOGLE}=s96`)).toBe(`${GOOGLE}=s512-c`);
+    expect(fullSizePhotoUrl(GOOGLE)).toBe(`${GOOGLE}=s512-c`);
+  });
+
+  it("keeps uploads and local previews as they are", () => {
+    expect(fullSizePhotoUrl(UPLOADED)).toBe(UPLOADED);
+    expect(fullSizePhotoUrl("blob:preview")).toBe("blob:preview");
   });
 });
