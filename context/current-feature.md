@@ -1,18 +1,23 @@
 # Current Feature
 
-<!-- Feature name and a short description -->
+Fix: Profile photo saved with "Enregistrer" — on `/settings/profile`, choosing, replacing or removing the photo only changes the preview; nothing is saved until the student presses the "Enregistrer" button at the bottom.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- "Choisir / Changer la photo", "Utiliser ma photo Google" and "Supprimer la photo" set a pending photo: the avatar and the comment preview show it at once, nothing is sent to the server.
+- The page design doesn't change while a photo waits (owner request): only the picture changes; the buttons, their labels and the help text stay those of the saved photo. No "not saved yet" line.
+- The pending photo makes the form dirty, so "Enregistrer" is enabled even when no text changed.
+- "Enregistrer" saves the pending photo first (existing `uploadAvatarAction` / `removeAvatarAction`), then the text fields if they changed; one "Profil enregistré." toast. If the photo fails, the text isn't saved and the error is shown.
+- Leaving with unsaved changes (photo or text): a link click that leaves the page is stopped and a centered shadcn `AlertDialog` (page blurred behind) "Modifications non enregistrées" offers "Rester", "Quitter sans enregistrer" or "Enregistrer" (save, then go there). Reload / closing the tab gets the browser's own warning. Reusable `LeaveGuardDialog` (`src/components/shared/`) on the `useLeaveGuard` hook (`src/hooks/use-leave-guard.ts`), pure click rule `leavingTo` in `src/lib/leave-guard.ts`; `AlertDialogContent` gets an `overlayClassName` prop (stronger blur for this alert only).
+- Client only: no server, action, schema or migration change.
 
 ## Notes
 
-<!-- any extra notes-->
+Owner request (2026-12-15), after R2 public storage was connected and the upload checked on production.
 ## History
 
 <!--keep this updated earliest to latest -->

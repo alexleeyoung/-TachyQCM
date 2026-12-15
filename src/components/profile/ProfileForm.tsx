@@ -1,12 +1,13 @@
 "use client";
 
 import { ChevronUp } from "lucide-react";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { updateProfileAction } from "@/actions/profile";
+import { removeAvatarAction, updateProfileAction, uploadAvatarAction, type ProfileResult } from "@/actions/profile";
 import { AvatarUpload } from "@/components/profile/AvatarUpload";
 import { UserAvatar } from "@/components/profile/UserAvatar";
+import { LeaveGuardDialog } from "@/components/shared/LeaveGuardDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ANONYMOUS_NAME, displayName as fallbackName, nameInitials } from "@/lib/comments/rules";
 import { formatShortDate } from "@/lib/format";
 import { shortName } from "@/lib/profile/identity";
+import { shownAvatarUrl, type PendingPhoto } from "@/lib/profile/pending-photo";
 import { BIO_MAX, checkBio, checkDisplayName, cleanLine, DISPLAY_NAME_MAX, RENAME_DAYS } from "@/lib/profile/rules";
 import type { MyProfile } from "@/types/profile";
 
@@ -24,13 +26,28 @@ function previewName(typed: string, accountName: string | null, full: boolean): 
   return !full && base !== ANONYMOUS_NAME ? shortName(base) : base;
 }
 
+/** Sends the waiting photo through the existing actions. */
+function savePhoto(pending: NonNullable<PendingPhoto>): Promise<ProfileResult<MyProfile>> {
+  if (pending.kind !== "upload") return removeAvatarAction({ mode: pending.kind });
+  const form = new FormData();
+  form.set("photo", pending.file);
+  return uploadAvatarAction(form);
+}
+
 /** /settings/profile: photo, display name (once every 30 days), bio, full-name switch, live preview. */
 export function ProfileForm({ initial }: { initial: MyProfile }) {
   const [profile, setProfile] = useState(initial);
   const [name, setName] = useState(initial.displayName ?? initial.accountName ?? "");
   const [bio, setBio] = useState(initial.bio ?? "");
   const [full, setFull] = useState(initial.showFullName);
+  const [photo, setPhoto] = useState<PendingPhoto>(null);
   const [pending, startTransition] = useTransition();
+
+  // Frees the browser copy of a chosen photo once it is replaced, saved or the page is left.
+  useEffect(() => {
+    if (photo?.kind !== "upload") return;
+    return () => URL.revokeObjectURL(photo.previewUrl);
+  }, [photo]);
   const ids = { name: useId(), bio: useId(), full: useId(), nameHelp: useId(), bioHelp: useId() };
 
   const savedName = profile.displayName ?? profile.accountName ?? "";
@@ -40,31 +57,53 @@ export function ProfileForm({ initial }: { initial: MyProfile }) {
   const nameError = nameCheck && !nameCheck.ok ? nameCheck.error : null;
   const bioCheck = checkBio(bio);
   const bioError = bioCheck.ok ? null : bioCheck.error;
-  const dirty = nameChanged || cleanLine(bio) !== cleanLine(profile.bio ?? "") || full !== profile.showFullName;
+  const textDirty = nameChanged || cleanLine(bio) !== cleanLine(profile.bio ?? "") || full !== profile.showFullName;
+  const dirty = textDirty || photo !== null;
 
   const shown = previewName(name, profile.accountName, full);
   const initials = shown === ANONYMOUS_NAME ? nameInitials(null) : nameInitials(shown);
+  const avatarUrl = shownAvatarUrl(profile, photo);
 
-  const save = () =>
-    startTransition(async () => {
+  // Photo first: when it fails, nothing else is saved and the choice stays to retry.
+  const persist = async (): Promise<boolean> => {
+    if (nameError || bioError) {
+      toast.error(nameError ?? bioError);
+      return false;
+    }
+    if (photo) {
+      const saved = await savePhoto(photo);
+      if (!saved.success) {
+        toast.error(saved.error);
+        return false;
+      }
+      setProfile(saved.data);
+      setPhoto(null);
+    }
+    if (textDirty) {
       const result = await updateProfileAction({ displayName: name, bio, showFullName: full });
-      if (!result.success) return void toast.error(result.error);
+      if (!result.success) {
+        toast.error(result.error);
+        return false;
+      }
       setProfile(result.data);
       setName(result.data.displayName ?? result.data.accountName ?? "");
       setBio(result.data.bio ?? "");
-      toast.success("Profil enregistré.");
-    });
+    }
+    toast.success("Profil enregistré.");
+    return true;
+  };
+  const save = () => new Promise<boolean>((resolve) => startTransition(async () => resolve(await persist())));
 
   return (
     <form
       className="grid gap-6"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!nameError && !bioError && dirty) save();
+        if (!nameError && !bioError && dirty) void save();
       }}
     >
       <section className="grid gap-5 rounded-2xl border bg-card p-4 shadow-card sm:p-5">
-        <AvatarUpload profile={profile} name={shown} initials={initials} onChange={setProfile} />
+        <AvatarUpload profile={profile} pending={photo} name={shown} initials={initials} onPick={setPhoto} />
 
         <div className="grid gap-2">
           <Label htmlFor={ids.name}>Nom affiché</Label>
@@ -107,7 +146,7 @@ export function ProfileForm({ initial }: { initial: MyProfile }) {
           Aperçu d&apos;un commentaire
         </h2>
         <div className="flex gap-3 rounded-2xl border bg-card p-4 shadow-card">
-          <UserAvatar person={{ name: shown, initials, avatarUrl: profile.avatarUrl, avatarClass: profile.avatarClass }} />
+          <UserAvatar person={{ name: shown, initials, avatarUrl, avatarClass: profile.avatarClass }} />
           <div className="grid min-w-0 gap-1">
             <p className="text-sm">
               <span className="font-semibold">{shown}</span> <span className="text-xs text-muted-foreground">· à l&apos;instant</span>
@@ -123,6 +162,7 @@ export function ProfileForm({ initial }: { initial: MyProfile }) {
       <Button type="submit" className="justify-self-end" disabled={!dirty || nameError !== null || bioError !== null} loading={pending}>
         Enregistrer
       </Button>
+      <LeaveGuardDialog dirty={dirty} save={save} />
     </form>
   );
 }
