@@ -4,6 +4,8 @@
 
 import { normalizeSearch } from "@/lib/sessions/exam-filters";
 import { RESERVED_SLUGS, isValidFacultySlug } from "@/lib/faculty/slug";
+import { formatPrice } from "@/lib/format";
+import type { LevelPrice } from "@/types/admin-faculties";
 
 // ------------------------------------------------------------
 // Colors
@@ -249,4 +251,42 @@ export function isSlugLocked(u: FacultyUsage): boolean {
 /** Deleting needs every count at 0; otherwise "Masquer" is the way out. */
 export function canDeleteFaculty(u: FacultyUsage): boolean {
   return Object.values(u).every((n) => n === 0);
+}
+
+// ------------------------------------------------------------
+// One price per level in every faculty (cross-faculty part 3, V4)
+// ------------------------------------------------------------
+
+/**
+ * Levels whose current price differs between faculties: level id → its prices (cheapest
+ * first). Levels with one price everywhere, or open in one faculty only, are left out.
+ */
+export function priceGaps(prices: readonly LevelPrice[]): Map<string, LevelPrice[]> {
+  const byLevel = new Map<string, LevelPrice[]>();
+  for (const p of prices) byLevel.set(p.studyYearId, [...(byLevel.get(p.studyYearId) ?? []), p]);
+  const gaps = new Map<string, LevelPrice[]>();
+  for (const [level, list] of byLevel) {
+    if (new Set(list.map((p) => p.price)).size > 1) gaps.set(level, [...list].sort((a, b) => a.price - b.price));
+  }
+  return gaps;
+}
+
+/** "la 3ème année", "le Résidanat". */
+function withArticle(levelName: string): string {
+  return /année$/i.test(levelName) ? `la ${levelName.charAt(0).toLowerCase()}${levelName.slice(1)}` : `le ${levelName}`;
+}
+
+/**
+ * The admin's warning for `facultyId`, from the level's prices in every faculty, or null when
+ * no other faculty has a different price: "Attention : la 3ème année coûte 2 000 DA à Oran et
+ * 2 500 DA ici. Avec les visites, …".
+ */
+export function priceGapNote(levelName: string, facultyId: string, prices: readonly LevelPrice[]): string | null {
+  const here = prices.find((p) => p.facultyId === facultyId);
+  if (!here) return null;
+  const others = prices.filter((p) => p.facultyId !== facultyId && p.price !== here.price).sort((a, b) => a.price - b.price);
+  if (others.length === 0) return null;
+  const parts = [...others.map((p) => `${formatPrice(p.price)} à ${p.facultyName}`), `${formatPrice(here.price)} ici`];
+  const list = `${parts.slice(0, -1).join(", ")} et ${parts[parts.length - 1]}`;
+  return `Attention : ${withArticle(levelName)} coûte ${list}. Avec les visites, les étudiants achèteront là où c'est le moins cher.`;
 }

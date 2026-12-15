@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRightLeft, CircleStop, Gift, Plus, Receipt } from "lucide-react";
+import { ArrowRightLeft, CircleStop, Gift, Globe, Plus, Receipt } from "lucide-react";
 import { useState } from "react";
 
 import { RowMenu } from "@/components/admin/kit/RowControls";
@@ -79,6 +79,12 @@ export function SubscriptionTimeline({ userId, groups, grantFaculties, transfer 
                     )}
                   </div>
                   <Origin origin={period.origin} onReceipt={setProofId} />
+                  {period.opensAlso.length > 0 && (
+                    <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                      <Globe className="size-3.5" aria-hidden="true" />
+                      Ouvre aussi : {period.opensAlso.join(", ")}
+                    </p>
+                  )}
                   {period.ended && (
                     <p className="text-xs text-muted-foreground">
                       Terminée le {formatShortDate(period.ended.at)}

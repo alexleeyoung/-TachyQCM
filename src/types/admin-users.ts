@@ -67,6 +67,8 @@ export interface PeriodRow {
   origin: PeriodOrigin;
   /** Ended or shortened by an admin (reason from the audit row). */
   ended: { reason: string; by: string | null; at: string } | null;
+  /** Running periods only: the same level opened by visit elsewhere ("3A · Oran"). */
+  opensAlso: string[];
 }
 
 export interface SubscriptionGroup {

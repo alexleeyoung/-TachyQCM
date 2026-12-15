@@ -13,15 +13,25 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { entityLogHref } from "@/lib/admin/audit";
+import { priceGapNote } from "@/lib/admin/faculties";
 import { fieldErrorsOf, type FieldErrors } from "@/lib/auth/validation";
 import { promoDayOf } from "@/lib/faculty/price";
 import { facultyYearFieldsSchema } from "@/lib/validations/admin/structure";
-import type { AdminFacultyYear, AdminFacultyYearRow } from "@/types/admin-faculties";
+import type { AdminFacultyYear, AdminFacultyYearRow, LevelPrice } from "@/types/admin-faculties";
 
 /** Open a level in this faculty, or edit an opened one. */
-export type YearSheetTarget =
+export type YearSheetTarget = { otherPrices: LevelPrice[] } & (
   | { mode: "open"; level: AdminFacultyYearRow["level"] }
-  | { mode: "edit"; level: AdminFacultyYearRow["level"]; year: AdminFacultyYear };
+  | { mode: "edit"; level: AdminFacultyYearRow["level"]; year: AdminFacultyYear }
+);
+
+/** The price students would pay with these values: the launch price while it is on and valid. */
+function typedPrice(values: FormValues): number | null {
+  const price = Number(values.priceDzd);
+  const promo = Number(values.promoPriceDzd);
+  if (values.launch && values.promoPriceDzd && values.promoEndDay >= todayInAlgiers() && promo < price) return promo;
+  return values.priceDzd ? price : null;
+}
 
 interface FormValues {
   priceDzd: string;
@@ -54,7 +64,7 @@ function todayInAlgiers(): string {
 
 /** Price, launch price ("Prix de lancement": price + last day) and visibility of a faculty year. */
 export function StudyYearSheet({ target, onClose }: { target: YearSheetTarget; onClose: () => void }) {
-  const { slug: faculty, name: facultyName } = useFaculty();
+  const { id: facultyId, slug: faculty, name: facultyName } = useFaculty();
   const [initial] = useState(() => initialValues(target, Date.now()));
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -64,6 +74,14 @@ export function StudyYearSheet({ target, onClose }: { target: YearSheetTarget; o
 
   const dirty = (Object.keys(initial) as (keyof FormValues)[]).some((k) => values[k] !== initial[k]);
   const priceChanged = editing !== null && values.priceDzd.trim() !== initial.priceDzd;
+  const herePrice = typedPrice(values);
+  const gapNote =
+    herePrice === null
+      ? null
+      : priceGapNote(target.level.name, facultyId, [
+          { facultyId, facultyName, studyYearId: target.level.id, price: herePrice },
+          ...target.otherPrices,
+        ]);
 
   function set<K extends keyof FormValues>(field: K, value: FormValues[K]) {
     setValues((v) => ({ ...v, [field]: value }));
@@ -124,6 +142,12 @@ export function StudyYearSheet({ target, onClose }: { target: YearSheetTarget; o
           <AlertDescription>
             Le nouveau prix s&apos;applique aux prochains achats. Les abonnements en cours et les reçus déjà envoyés gardent leur prix.
           </AlertDescription>
+        </Alert>
+      )}
+      {gapNote && (
+        <Alert className="border-warning/40 bg-warning-soft/60">
+          <TriangleAlert className="text-warning" aria-hidden="true" />
+          <AlertDescription>{gapNote}</AlertDescription>
         </Alert>
       )}
 
