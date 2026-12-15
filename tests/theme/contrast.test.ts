@@ -35,6 +35,7 @@ const PAIRS: [string, string][] = [
   ["sidebar-foreground", "sidebar"],
   ["sidebar-accent-foreground", "sidebar-accent"],
   ["brand", "background"],
+  ["brand-foreground", "brand"],
   ...["qcm", "qcs", "qroc", "cas-clinique"].flatMap((t): [string, string][] => [
     [t, "background"],
     [t, "surface"],
