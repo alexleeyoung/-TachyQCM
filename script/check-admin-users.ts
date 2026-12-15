@@ -9,7 +9,7 @@ import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL
 
 import { usersStateFromParams } from "@/lib/admin/users";
 import { prisma } from "@/lib/prisma";
-import { getAccessibleFacultyYearIds } from "@/server/access";
+import { getAccessibleFacultyYearIds, getFacultyAccess } from "@/server/access";
 import * as users from "@/server/admin/users";
 import { grantYear } from "@/server/subscriptions";
 
@@ -117,8 +117,9 @@ async function main() {
   expect("a stale end is refused", stale?.includes("entre-temps") ?? false, stale ?? "accepted");
   await users.endSubscription(admin.id, { subscriptionId: running.id, endAt: "now", reason: "Remboursé", expectedExpiresAt: running.expiresAt.toISOString() });
   await users.endSubscription(admin.id, { subscriptionId: receiptSub.id, endAt: "now", reason: "Remboursé", expectedExpiresAt: receiptSub.expiresAt.toISOString() });
-  const oranAccess = await getAccessibleFacultyYearIds(student.id, oran3a.facultyId);
-  expect("ending every Oran period removes access to 3A · Oran", !oranAccess.includes(oran3a.id));
+  // The running 3A · Alger grant still opens 3A · Oran by visit (cross-faculty part 1)
+  const oranAccess = (await getFacultyAccess(student.id, oran3a.facultyId)).find((a) => a.id === oran3a.id);
+  expect("ending every Oran period ends the direct access (3A · Oran stays open by visit via Alger)", oranAccess?.via === "visit", oranAccess?.via ?? "closed");
   const receiptRow = await prisma.subscription.findUnique({ where: { id: receiptSub.id }, select: { paymentProofId: true, expiresAt: true, startsAt: true } });
   expect("the receipt period is kept, still linked to its receipt", receiptRow?.paymentProofId === proof.id && receiptRow.expiresAt > receiptRow.startsAt);
   const ended = await prisma.subscription.findUniqueOrThrow({ where: { id: running.id }, select: { expiresAt: true } });
@@ -150,6 +151,9 @@ async function main() {
   expect("future renewal on top", alger?.periods[0].status === "upcoming" && alger.periods[1].status === "active");
   const grant = alger?.periods[1].origin;
   expect("grant reason read from the audit log", grant?.kind === "grant" && grant.reason === "Compensation bug du 03/12");
+  const opensAlso = alger?.periods[1].opensAlso ?? [];
+  expect("the running period lists what it opens elsewhere (« Ouvre aussi »)", opensAlso.includes("3A · Oran"), opensAlso.join(", ") || "nothing");
+  expect("an upcoming period lists nothing", alger?.periods[0].opensAlso.length === 0);
   const oranGroup = detail?.subscriptions.find((g) => g.name === "Oran");
   expect("ended periods show the reason", oranGroup?.periods.every((p) => p.status === "expired" && p.ended?.reason === "Remboursé") ?? false);
   expect("the receipt is listed", detail?.proofs.some((p) => p.id === proof.id) ?? false);

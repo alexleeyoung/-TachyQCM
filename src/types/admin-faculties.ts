@@ -122,6 +122,16 @@ export interface FacultyCardsData {
 export interface AdminFacultyYearRow {
   level: { id: string; name: string; slug: string; sortOrder: number; unlocksAllYears: boolean };
   year: AdminFacultyYear | null;
+  /** Current price of this level in the OTHER visible faculties where it is open (V4 warning). */
+  otherPrices: LevelPrice[];
+}
+
+/** What a level costs now in one faculty (launch price included). */
+export interface LevelPrice {
+  facultyId: string;
+  facultyName: string;
+  studyYearId: string;
+  price: number;
 }
 
 export interface AdminFacultyYear {

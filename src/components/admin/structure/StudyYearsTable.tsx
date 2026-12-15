@@ -1,6 +1,6 @@
 "use client";
 
-import { Crown, Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
+import { Crown, Eye, EyeOff, Pencil, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -12,15 +12,17 @@ import { RowMenu } from "@/components/admin/kit/RowControls";
 import { StatusBadge } from "@/components/admin/kit/StatusBadge";
 import { StudyYearSheet, type YearSheetTarget } from "@/components/admin/structure/StudyYearSheet";
 import { useFaculty } from "@/components/faculty/FacultyProvider";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { describeCounts } from "@/lib/admin/courses";
+import { priceGapNote, priceGaps } from "@/lib/admin/faculties";
 import { deName } from "@/lib/faculty/labels";
 import { currentPrice, launchPriceLabel } from "@/lib/faculty/price";
 import { formatPrice, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { AdminFacultyYear, AdminFacultyYearRow, FacultyYearUsage } from "@/types/admin-faculties";
+import type { AdminFacultyYear, AdminFacultyYearRow, FacultyYearUsage, LevelPrice } from "@/types/admin-faculties";
 
 type OpenRow = AdminFacultyYearRow & { year: AdminFacultyYear };
 
@@ -42,7 +44,7 @@ function usageText(u: FacultyYearUsage): string {
  * subscribers, modules and status, with edit / hide / delete (empty only). Not opened: "Ouvrir".
  */
 export function StudyYearsTable({ rows, now }: { rows: AdminFacultyYearRow[]; now: number }) {
-  const { slug: faculty, name: facultyName } = useFaculty();
+  const { id: facultyId, slug: faculty, name: facultyName } = useFaculty();
   const [sheet, setSheet] = useState<YearSheetTarget | null>(null);
   const [hiding, setHiding] = useState<OpenRow | null>(null);
   const [deleting, setDeleting] = useState<OpenRow | null>(null);
@@ -126,13 +128,25 @@ export function StudyYearsTable({ rows, now }: { rows: AdminFacultyYearRow[]; no
   ];
 
   const openButton = (row: AdminFacultyYearRow) => (
-    <Button size="sm" variant="outline" onClick={() => setSheet({ mode: "open", level: row.level })}>
+    <Button size="sm" variant="outline" onClick={() => setSheet({ mode: "open", level: row.level, otherPrices: row.otherPrices })}>
       <Plus /> Ouvrir
     </Button>
   );
 
+  const priceNotes = priceGapNotes(rows, facultyId, now);
+
   return (
     <>
+      {priceNotes.length > 0 && (
+        <Alert className="border-warning/40 bg-warning-soft/60">
+          <TriangleAlert className="text-warning" aria-hidden="true" />
+          <AlertDescription className="grid gap-1">
+            {priceNotes.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+          </AlertDescription>
+        </Alert>
+      )}
       {blocked && (
         <BlockedDelete
           title={`Impossible de supprimer ${blocked.name}`}
@@ -162,7 +176,7 @@ export function StudyYearsTable({ rows, now }: { rows: AdminFacultyYearRow[]; no
         rowActions={(r) =>
           isOpen(r) ? (
             <RowMenu name={r.level.name}>
-              <DropdownMenuItem onSelect={() => setSheet({ mode: "edit", level: r.level, year: r.year })}>
+              <DropdownMenuItem onSelect={() => setSheet({ mode: "edit", level: r.level, year: r.year, otherPrices: r.otherPrices })}>
                 <Pencil /> Modifier
               </DropdownMenuItem>
               {r.year.isActive ? (
@@ -221,6 +235,21 @@ export function StudyYearsTable({ rows, now }: { rows: AdminFacultyYearRow[]; no
       />
     </>
   );
+}
+
+/** V4: one warning per opened level whose current price differs in another visible faculty. */
+function priceGapNotes(rows: AdminFacultyYearRow[], facultyId: string, now: number): string[] {
+  const here: LevelPrice[] = rows.filter(isOpen).map((r) => ({
+    facultyId,
+    facultyName: "",
+    studyYearId: r.level.id,
+    price: currentPrice({ ...r.year, promoEndsAt: r.year.promoEndsAt ? new Date(r.year.promoEndsAt) : null }, new Date(now)).price,
+  }));
+  const gaps = priceGaps([...here, ...rows.flatMap((r) => r.otherPrices)]);
+  return rows.flatMap((r) => {
+    const note = gaps.has(r.level.id) ? priceGapNote(r.level.name, facultyId, gaps.get(r.level.id)!) : null;
+    return note ? [note] : [];
+  });
 }
 
 function subscribersNote(count: number): string {

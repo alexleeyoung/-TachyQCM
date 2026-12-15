@@ -53,7 +53,7 @@ Each part ends with lint, type-check, build, Vitest and the existing `*:check` s
 - **The faculty always comes from the URL** (`params.faculty`), is resolved on the server (`resolveFaculty(slug)`, cached), and is never trusted from the client body. Every service that reads content takes a `facultyId` or a `facultyYearId` and checks that the ids it receives belong to it.
 - **One helper builds every link**: `facultyPath(slug, "/dashboard")` (`src/lib/faculty/paths.ts`). No hard-coded `/dashboard` or `/sessions/...` links remain after part 2.
 - **Caches are per faculty**: tag `structure:<facultyId>` (plus `faculties` for the faculty list). An admin change in Oran never empties Alger's cache (part 3).
-- **Access**: a student opens a faculty year when they have an active subscription to it, or to that faculty's Résidanat. Admins open everything; sub admins open their assigned faculties (part 5).
+- **Access**: a student opens a faculty year when they have an active subscription to it, or to that faculty's Résidanat, or by a visit (the same level subscribed in another faculty: rules and decisions in @context/features/cross-faculty-roadmap.md). Admins open everything; sub admins open their assigned faculties (part 5).
 - **Never seed production.** The only data written to production is the part 1 migration that attaches existing rows to a default faculty.
 - Audit rows for faculty and faculty-year changes, like the rest of the admin.
 

@@ -19,6 +19,7 @@ import {
 import { parseCardLevels, shapeFacultyCards } from "@/lib/admin/faculty-cards";
 import type { MoveDirection } from "@/lib/admin/reorder";
 import { levelsSummary } from "@/lib/faculty/labels";
+import { currentPrice } from "@/lib/faculty/price";
 import { prisma } from "@/lib/prisma";
 import { deletePublicObject, isPublicStorageConfigured, putPublicObject } from "@/lib/r2";
 import type { FacultyEdit, FacultyFields } from "@/lib/validations/admin/faculties";
@@ -36,6 +37,7 @@ import type {
   FacultyInterests,
   FacultyStaffMember,
   FacultyYearUsage,
+  LevelPrice,
   NotifyResult,
 } from "@/types/admin-faculties";
 import type { FacultyRef } from "@/types/faculty";
@@ -539,9 +541,12 @@ export async function notifyFacultyInterests(actorId: string, facultyId: string,
 // "Années" tab: the levels of one faculty
 // ------------------------------------------------------------
 
-/** Every global level in order, with this faculty's year when it is opened. */
+/**
+ * Every global level in order, with this faculty's year when it is opened, and the level's
+ * current price in the other visible faculties where it is open (V4 price warning).
+ */
 export async function listFacultyYearsAdmin(facultyId: string, now: Date = new Date()): Promise<AdminFacultyYearRow[]> {
-  const [levels, subscribers] = await Promise.all([
+  const [levels, subscribers, others] = await Promise.all([
     prisma.studyYear.findMany({
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: {
@@ -569,11 +574,29 @@ export async function listFacultyYearsAdmin(facultyId: string, now: Date = new D
       JOIN faculty_years fy ON fy.id = s.faculty_year_id
       WHERE fy.faculty_id = ${facultyId} AND s.starts_at <= ${now} AND s.expires_at > ${now}
       GROUP BY s.faculty_year_id`,
+    prisma.facultyYear.findMany({
+      where: { facultyId: { not: facultyId }, isActive: true, faculty: { isActive: true } },
+      orderBy: { faculty: { sortOrder: "asc" } },
+      select: {
+        studyYearId: true,
+        priceDzd: true,
+        promoPriceDzd: true,
+        promoEndsAt: true,
+        faculty: { select: { id: true, name: true } },
+      },
+    }),
   ]);
   const byYear = new Map(subscribers.map((s) => [s.facultyYearId, s.count]));
+  const otherPrices: LevelPrice[] = others.map((y) => ({
+    facultyId: y.faculty.id,
+    facultyName: y.faculty.name,
+    studyYearId: y.studyYearId,
+    price: currentPrice(y, now).price,
+  }));
   return levels.map(({ facultyYears, ...level }) => {
     const fy = facultyYears[0];
     return {
+      otherPrices: otherPrices.filter((p) => p.studyYearId === level.id),
       level,
       year: fy
         ? {

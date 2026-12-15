@@ -20,6 +20,7 @@ import {
 } from "@/lib/admin/users";
 import type { Role } from "@/lib/auth/roles";
 import { levelShort } from "@/lib/faculty/labels";
+import { visitsOpenedBy } from "@/lib/faculty/visits";
 import { formatShortDate } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { computeStreakFromDays } from "@/lib/streak";
@@ -268,7 +269,7 @@ export async function getUserDetail(actorId: string, userId: string, now: Date =
         paymentProofId: true,
         approvalCode: { select: { code: true, batchLabel: true } },
         grantedBy: { select: { name: true, email: true } },
-        facultyYear: { select: { faculty: FACULTY, studyYear: LEVEL } },
+        facultyYear: { select: { isActive: true, studyYearId: true, faculty: FACULTY, studyYear: LEVEL } },
       },
     }),
     prisma.$queryRaw<(SubscriptionAuditRow & { actorName: string | null })[]>`
@@ -311,7 +312,7 @@ export async function getUserDetail(actorId: string, userId: string, now: Date =
         id: true,
         name: true,
         isActive: true,
-        years: { orderBy: { studyYear: { sortOrder: "asc" } }, select: { id: true, isActive: true, studyYear: LEVEL } },
+        years: { orderBy: { studyYear: { sortOrder: "asc" } }, select: { id: true, isActive: true, studyYearId: true, studyYear: LEVEL } },
       },
     }),
     countAdmins(prisma),
@@ -349,15 +350,40 @@ export async function getUserDetail(actorId: string, userId: string, now: Date =
     }
   };
 
+  // Same-level visits (cross-faculty part 3): every faculty with its years, for `visitsOpenedBy`
+  const visitFaculties = faculties.map((f) => ({
+    id: f.id,
+    name: f.name,
+    isActive: f.isActive,
+    years: f.years.map((y) => ({
+      id: y.id,
+      facultyId: f.id,
+      studyYearId: y.studyYearId,
+      isActive: y.isActive,
+      unlocksAllYears: y.studyYear.unlocksAllYears,
+      slug: y.studyYear.slug,
+      name: y.studyYear.name,
+    })),
+  }));
+
   const groups = new Map<string, SubscriptionGroup>();
   for (const s of subs) {
     const f = s.facultyYear.faculty;
     const group = groups.get(f.id) ?? { facultyId: f.id, name: f.name, color: f.color, hidden: !f.isActive, periods: [] };
     const ended = notes.ended.get(s.id);
+    const status = periodStatus(s, now);
+    const subscribed = {
+      id: s.facultyYearId,
+      facultyId: f.id,
+      studyYearId: s.facultyYear.studyYearId,
+      isActive: s.facultyYear.isActive,
+      unlocksAllYears: s.facultyYear.studyYear.unlocksAllYears,
+    };
     group.periods.push({
+      opensAlso: status === "active" ? visitsOpenedBy(subscribed, visitFaculties) : [],
       id: s.id,
       label: yearLabel(s.facultyYear),
-      status: periodStatus(s, now),
+      status,
       startsAt: s.startsAt.toISOString(),
       expiresAt: s.expiresAt.toISOString(),
       origin: origin(s),

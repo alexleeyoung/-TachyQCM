@@ -264,3 +264,26 @@ export function authorTag(
   }
   return { level: null, visitor: null };
 }
+
+/**
+ * What one running subscription opens elsewhere by visit (cross-faculty part 3, admin user
+ * page): ["3A · Oran", "3A · Constantine"], in the given faculty order. Same rule as access
+ * (`facultyAccess`): visible faculties and visible years only, Résidanat opens Résidanat.
+ */
+export function visitsOpenedBy(
+  subscribed: AccessYear,
+  faculties: { id: string; name: string; isActive: boolean; years: VisitYear[] }[],
+): string[] {
+  return faculties.flatMap((f) => {
+    if (f.id === subscribed.facultyId) return [];
+    const access = facultyAccess({
+      role: "USER",
+      facultyId: f.id,
+      facultyActive: f.isActive,
+      staffFacultyIds: [],
+      subscribedYears: [subscribed],
+      facultyYears: f.years,
+    });
+    return f.years.filter((y) => access.some((a) => a.id === y.id && a.via === "visit")).map((y) => `${levelShort(y)} · ${f.name}`);
+  });
+}

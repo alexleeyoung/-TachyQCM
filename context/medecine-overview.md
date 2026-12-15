@@ -1717,11 +1717,13 @@ flowchart LR
 
 | Product                 | Unlocks                             | Duration               | Activation               |
 | ----------------------- | ----------------------------------- | ---------------------- | ------------------------ |
-| 1ère … 6ème année (per faculty) | That year's modules, courses, exams in that faculty | 1 year from activation | Approval code or payment |
-| Résidanat (per faculty) | Résidanat content + all 6 years of that faculty | 1 year from activation | Approval code or payment |
+| 1ère … 6ème année (per faculty) | That year's modules, courses, exams in that faculty, **and the same level in every other visible faculty where it is open** (visit) | 1 year from activation | Approval code or payment |
+| Résidanat (per faculty) | Résidanat content + all 6 years of that faculty, and Résidanat in every other visible faculty (visit; the 6-year bonus stays in its faculty) | 1 year from activation | Approval code or payment |
 | Free sample (suggested) | Exams marked `isFreeSample`         | Unlimited              | Sign up                  |
 
 > **Prices:** stored per faculty year in `faculty_years.price_dzd`, with an optional launch price (`promo_price_dzd` until `promo_ends_at`), editable by the admin. Set real prices before launch.
+>
+> **One price per level in every faculty (V4):** since a level bought anywhere opens it everywhere, students buy where it is cheapest. The admin's "Années" tab and year sheet warn when the same level costs something else (launch price included) in another visible faculty.
 >
 > **Development Note:** during development all users can access all years. Access gating is enabled before launch.
 
