@@ -1,18 +1,22 @@
 # Current Feature
 
-<!-- Feature name and a short description -->
+Vitest for utilities and Server Actions: unit tests cover pure utilities and Server Actions only, never React components.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress (branch `chore/vitest-actions`)
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Tests are `.ts` files in Node; `src/components/**` and `.test.tsx` are excluded.
+- A shared Next.js mock helper (`tests/helpers/next.ts`) and a first Server Action test (`tests/actions/favorites.test.ts`) that sets the pattern.
+- Mock call counts reset before each test (`clearMocks`).
+- Workflow and standards say when and how to write tests (`CLAUDE.md`, `context/ai-interaction.md`, `context/coding-standards.md` → Testing).
 
 ## Notes
 
-<!-- any extra notes-->
+- Vitest 5 was already installed (`npm test`) with tests for pure `src/lib/` code; no Server Action had a test yet.
+
 ## History
 
 <!--keep this updated earliest to latest -->

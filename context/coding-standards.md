@@ -90,6 +90,18 @@ Example v4 configuration:
 - Return `{ success, data, error }` pattern from actions
 - Display user-friendly error messages via toast
 
+## Testing
+
+Vitest (`npm test`), configured in `vitest.config.mts`.
+
+- **What we test**: utilities (pure code in `src/lib/`: rules, validation, formatting, URL state, reducers) and Server Actions (`src/actions/`). **No component tests**: no `.tsx` tests, no DOM, no React Testing Library. UI is checked in the browser.
+- **Where**: `tests/<feature>/<name>.test.ts` for utilities, `tests/actions/<action-file>.test.ts` for Server Actions (e.g. `tests/actions/favorites.test.ts`).
+- **Utilities**: call the function directly, no mocks. Put the logic you want to test in `src/lib/` as pure functions (inject dependencies such as the clock or a sender, like `redeemCodeWith` and `verifyCredentials`).
+- **Server Actions**: mock what the action calls, not the action. `vi.mock` the services (`@/server/...`), `@/server/auth`, `@/server/rate-limit`, and Next with `tests/helpers/next.ts` (`navigationMock()`, `cacheMock()`; `redirect()` throws `redirectError(url)`). Then test the action's own job: invalid input refused before any service call, auth / active session / rate limit checked, each service refusal mapped to its French message, thrown errors turned into the generic message, the redirect target.
+- **No database in unit tests**: `@/lib/prisma` is mocked when a module imports it. Queries, transactions and constraints are covered by the `npm run *:check` scripts on the Neon dev branch.
+- Every bug fix in a utility or an action gets a test that would have caught it.
+- Mock call counts are reset before each test (`clearMocks`); set per-test return values with `mockResolvedValueOnce`.
+
 ## Code Quality
 
 - No commented-out code unless specified

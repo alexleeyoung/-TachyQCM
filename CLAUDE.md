@@ -19,7 +19,9 @@ Read the following to get the full context of the project
 - `npm run lint`: run ESLint (flat config in `eslint.config.mjs`, using Next's core-web-vitals and TypeScript presets)
 - `npx tsc --noEmit`: type-check without building
 
-There is no test framework set up yet.
+- `npm test`: run the Vitest unit tests once (`npm run test:watch` to keep them running)
+
+Unit tests (Vitest, `vitest.config.mts`) cover **utilities and Server Actions only, never React components**. They live in `tests/<feature>/*.test.ts` (Server Actions in `tests/actions/`) and run in Node, with no database. Database behavior is checked by the `npm run *:check` scripts against the Neon dev branch. Rules: `context/coding-standards.md` → Testing.
 
 ## Stack and architecture
 
