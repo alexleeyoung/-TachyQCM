@@ -44,7 +44,7 @@ export function QuestionImage({ src, alt }: { src: string; alt: string }) {
  * Full-screen image with zoom (pinch, wheel, buttons, double tap) and pan.
  * The transform is written on the element directly: it changes on every pointer move.
  */
-export function ImageViewer({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+export function ImageViewer({ src, alt, onClose, noReferrer = false }: { src: string; alt: string; onClose: () => void; noReferrer?: boolean }) {
   const layer = useRef<HTMLDivElement>(null);
   const view = useRef<View>({ scale: 1, x: 0, y: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -108,7 +108,7 @@ export function ImageViewer({ src, alt, onClose }: { src: string; alt: string; o
           onDoubleClick={onDoubleClick}
         >
           <div ref={layer} className="absolute inset-0 origin-center will-change-transform">
-            <Image src={src} alt={alt} fill unoptimized sizes="100vw" className="object-contain" draggable={false} />
+            <Image src={src} alt={alt} fill unoptimized sizes="100vw" className="object-contain" draggable={false} referrerPolicy={noReferrer ? "no-referrer" : undefined} />
           </div>
         </div>
         <div className="flex items-center justify-center gap-2 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">

@@ -14,3 +14,14 @@ export function shownAvatarUrl(profile: PhotoState, pending: PendingPhoto): stri
   if (pending.kind === "upload") return pending.previewUrl;
   return pending.kind === "google" ? profile.googleImage : null;
 }
+
+const GOOGLE_PHOTO = /^https:\/\/lh\d+\.googleusercontent\.com\//;
+
+/**
+ * Picture for the full-screen viewer: Google stores a 96px photo ("…=s96-c"); ask for a
+ * larger one. Other links (uploads, local previews) are already full size.
+ */
+export function fullSizePhotoUrl(url: string, size = 512): string {
+  if (!GOOGLE_PHOTO.test(url)) return url;
+  return /=s\d+(-c)?$/.test(url) ? url.replace(/=s\d+(-c)?$/, `=s${size}-c`) : `${url}=s${size}-c`;
+}

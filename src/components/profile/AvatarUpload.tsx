@@ -5,9 +5,10 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UserAvatar } from "@/components/profile/UserAvatar";
+import { ImageViewer } from "@/components/sessions/player/ImageViewer";
 import { Button } from "@/components/ui/button";
 import { prepareAvatar } from "@/lib/profile/avatar-image";
-import { shownAvatarUrl, type PendingPhoto } from "@/lib/profile/pending-photo";
+import { fullSizePhotoUrl, shownAvatarUrl, type PendingPhoto } from "@/lib/profile/pending-photo";
 import type { MyProfile } from "@/types/profile";
 
 interface AvatarUploadProps {
@@ -23,6 +24,7 @@ interface AvatarUploadProps {
 export function AvatarUpload({ profile, pending, name, initials, onPick }: AvatarUploadProps) {
   const input = useRef<HTMLInputElement>(null);
   const [preparing, setPreparing] = useState(false);
+  const [viewing, setViewing] = useState(false);
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
@@ -35,9 +37,23 @@ export function AvatarUpload({ profile, pending, name, initials, onPick }: Avata
 
   // Only the picture follows the waiting choice: buttons and text stay those of the saved photo.
   const canUseGoogle = profile.googleImage !== null && (profile.hasUploadedPhoto || !profile.showGooglePhoto);
+  const shown = shownAvatarUrl(profile, pending);
+  const avatar = <UserAvatar person={{ name, initials, avatarUrl: shown, avatarClass: profile.avatarClass }} size="lg" />;
   return (
     <div className="flex flex-wrap items-center gap-4">
-      <UserAvatar person={{ name, initials, avatarUrl: shownAvatarUrl(profile, pending), avatarClass: profile.avatarClass }} size="lg" />
+      {shown ? (
+        <button
+          type="button"
+          onClick={() => setViewing(true)}
+          className="cursor-pointer rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          aria-label="Voir la photo en grand"
+        >
+          {avatar}
+        </button>
+      ) : (
+        avatar
+      )}
+      {viewing && shown && <ImageViewer src={fullSizePhotoUrl(shown)} alt={`Photo de ${name}`} noReferrer onClose={() => setViewing(false)} />}
       <div className="grid gap-2">
         <div className="flex flex-wrap gap-2">
           <input
