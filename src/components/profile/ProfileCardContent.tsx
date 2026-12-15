@@ -19,15 +19,30 @@ interface ProfileCardContentProps {
   onRetry: () => void;
   /** Closes the popover / sheet when following a link. */
   onNavigate: () => void;
+  /** Opens the photo full screen (the card closes first). */
+  onOpenPhoto?: (url: string) => void;
 }
 
 /** The small profile card (comments part 6 §2): picture, name, level, numbers, bio, "Voir le profil". */
-export function ProfileCardContent({ person, facultySlug, handle, load, onRetry, onNavigate }: ProfileCardContentProps) {
+export function ProfileCardContent({ person, facultySlug, handle, load, onRetry, onNavigate, onOpenPhoto }: ProfileCardContentProps) {
   const card = load.status === "ready" ? load.card : null;
+  const shown = card ?? person;
+  const photoUrl = shown.avatarUrl;
   return (
     <div className="grid gap-3 p-4" aria-busy={load.status === "loading"}>
       <div className="flex items-center gap-3">
-        <UserAvatar person={card ?? person} size="md" />
+        {photoUrl && onOpenPhoto ? (
+          <button
+            type="button"
+            onClick={() => onOpenPhoto(photoUrl)}
+            aria-label={`Voir la photo de ${shown.name}`}
+            className="shrink-0 cursor-pointer rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <UserAvatar person={shown} size="md" />
+          </button>
+        ) : (
+          <UserAvatar person={shown} size="md" />
+        )}
         <div className="grid min-w-0 gap-1">
           <p className="truncate text-base font-semibold">{card?.name ?? person.name}</p>
           {card ? (
