@@ -6,9 +6,11 @@ import { useFaculty } from "@/components/faculty/FacultyProvider";
 import { ProfileCardContent } from "@/components/profile/ProfileCardContent";
 import { UserAvatar, type AvatarPerson, type AvatarSize } from "@/components/profile/UserAvatar";
 import { useProfileCard } from "@/components/profile/use-profile-card";
+import { ImageViewer } from "@/components/sessions/player/ImageViewer";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { fullSizePhotoUrl } from "@/lib/profile/pending-photo";
 import { cn } from "@/lib/utils";
 
 export interface AuthorPerson extends AvatarPerson {
@@ -30,9 +32,28 @@ interface AuthorProfileProps {
  */
 export function AuthorProfile({ author, size = "sm", children, nameClassName }: AuthorProfileProps) {
   if (!author.handle) {
-    return <>{children({ avatar: <UserAvatar person={author} size={size} />, name: <span className={cn("truncate font-semibold", nameClassName)}>{author.name}</span> })}</>;
+    const avatar = author.avatarUrl ? <PhotoAvatar person={{ ...author, avatarUrl: author.avatarUrl }} size={size} /> : <UserAvatar person={author} size={size} />;
+    return <>{children({ avatar, name: <span className={cn("truncate font-semibold", nameClassName)}>{author.name}</span> })}</>;
   }
   return <LinkedAuthor author={{ ...author, handle: author.handle }} size={size} nameClassName={nameClassName}>{children}</LinkedAuthor>;
+}
+
+/** Avatar with a photo: opens it full screen (Google photos asked at a larger size). */
+function PhotoAvatar({ person, size }: { person: AvatarPerson & { avatarUrl: string }; size?: AvatarSize }) {
+  const [viewing, setViewing] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setViewing(true)}
+        aria-label={`Voir la photo de ${person.name}`}
+        className="shrink-0 cursor-pointer rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <UserAvatar person={person} size={size} />
+      </button>
+      {viewing && <ImageViewer src={fullSizePhotoUrl(person.avatarUrl)} alt={`Photo de ${person.name}`} noReferrer onClose={() => setViewing(false)} />}
+    </>
+  );
 }
 
 function LinkedAuthor({ author, size, children, nameClassName }: AuthorProfileProps & { author: AuthorPerson & { handle: string } }) {
@@ -46,7 +67,10 @@ function LinkedAuthor({ author, size, children, nameClassName }: AuthorProfilePr
     void fetchCard();
   };
   const label = `Voir le profil de ${author.name}`;
-  const avatar = (
+  // A picture opens full screen; initials open the profile card (the name always does).
+  const avatar = author.avatarUrl ? (
+    <PhotoAvatar person={{ ...author, avatarUrl: author.avatarUrl }} size={size} />
+  ) : (
     <button type="button" onClick={show} aria-haspopup="dialog" aria-expanded={open} aria-label={label} className="shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
       <UserAvatar person={author} size={size} />
     </button>
@@ -69,7 +93,14 @@ function LinkedAuthor({ author, size, children, nameClassName }: AuthorProfilePr
   if (desktop) {
     return (
       <Popover open={open} onOpenChange={setOpen}>
-        {children({ avatar: <PopoverAnchor asChild>{avatar}</PopoverAnchor>, name })}
+        {children({
+          avatar: (
+            <PopoverAnchor asChild>
+              <span className="inline-flex shrink-0">{avatar}</span>
+            </PopoverAnchor>
+          ),
+          name,
+        })}
         <PopoverContent align="start" className="w-80 p-0" aria-label={`Profil de ${author.name}`}>
           {content}
         </PopoverContent>
