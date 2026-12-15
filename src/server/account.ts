@@ -11,6 +11,7 @@ import {
   hashToken,
   type ResetTokenStatus,
 } from "@/lib/auth/tokens";
+import { hasUnprovenPassword } from "@/lib/auth/google-link";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
@@ -26,6 +27,30 @@ const BCRYPT_ROUNDS = 12;
 export async function isEmailVerified(userId: string): Promise<boolean> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { emailVerified: true } });
   return user?.emailVerified != null;
+}
+
+/**
+ * Google sign-in with a verified address (called before Auth.js links the account): an
+ * unconfirmed account with that email loses its password, its active session, its reset links
+ * and its confirmation links (see `hasUnprovenPassword`). The password is only cleared while the
+ * email is still unconfirmed. Returns whether a password was dropped.
+ */
+export async function dropUnprovenCredentials(email: string): Promise<boolean> {
+  const address = email.trim().toLowerCase();
+  const user = await prisma.user.findUnique({
+    where: { email: address },
+    select: { id: true, emailVerified: true, passwordHash: true },
+  });
+  if (!user || !hasUnprovenPassword(user)) return false;
+  const [cleared] = await prisma.$transaction([
+    prisma.user.updateMany({
+      where: { id: user.id, emailVerified: null, passwordHash: { not: null } },
+      data: { passwordHash: null, activeSessionId: null, activeSessionAt: null, activeSessionLabel: null },
+    }),
+    prisma.passwordResetToken.deleteMany({ where: { userId: user.id } }),
+    prisma.verificationToken.deleteMany({ where: { identifier: address } }),
+  ]);
+  return cleared.count === 1;
 }
 
 /** The account's email (rate-limit keys of the email-sending actions); null for a deleted account. */
