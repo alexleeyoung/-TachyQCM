@@ -16,6 +16,7 @@ import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { MAIN_NAV, isActivePath } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { SidebarNavSubmenu } from "./SidebarNavSubmenu";
+import { SidebarOtherFaculties } from "./SidebarOtherFaculties";
 
 export function SidebarNav() {
   const pathname = usePathname();
@@ -64,6 +65,7 @@ export function SidebarNav() {
               </SidebarMenuItem>
             );
           })}
+          <SidebarOtherFaculties />
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>

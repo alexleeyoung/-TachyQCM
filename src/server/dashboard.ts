@@ -3,12 +3,14 @@ import "server-only";
 import { cache } from "react";
 
 import { newExamsBanner, type NewExamCandidate, type NewExamsBanner } from "@/lib/faculty/new-exams";
+import { visitOf, visitSubscriptions } from "@/lib/faculty/visits";
 import { prisma } from "@/lib/prisma";
 import { publicObjectUrl } from "@/lib/profile/identity";
 import { countTypes, type TypeGroup } from "@/lib/question-types";
 import { computeStreakFromDays } from "@/lib/streak";
 import { getAccessibleFacultyYearIds } from "@/server/access";
 import { commentsEnabledFor } from "@/server/comments";
+import { getVisitableFaculties } from "@/server/visits";
 import { unreadCount } from "@/server/notifications";
 import { getStaffCounts, staffBadge } from "@/server/staff";
 import { getYearModules } from "@/server/structure";
@@ -56,6 +58,10 @@ async function getActiveSubscriptions(userId: string, facultyId: string, now: Da
       yearName: r.facultyYear.studyYear.name,
       expiresAt: r.expiresAt.toISOString(),
       daysLeft: Math.ceil((r.expiresAt.getTime() - now.getTime()) / DAY_MS),
+      via: "direct" as const,
+      fromLabel: null,
+      fromFacultySlug: null,
+      fromLevelSlug: null,
     }))
     .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt));
 }
@@ -83,7 +89,7 @@ export const getShellData = cache(
   });
   const yearIdsPromise = getAccessibleFacultyYearIds(userId, facultyId);
   const commentsPromise = commentsEnabledFor(userId);
-  const [user, yearRows, subscriptions, modules, staffCounts, commentsEnabled, unread] = await Promise.all([
+  const [user, yearRows, subscriptions, modules, staffCounts, commentsEnabled, unread, visits] = await Promise.all([
     userPromise,
     yearIdsPromise.then((yearIds) =>
       prisma.facultyYear.findMany({
@@ -97,8 +103,12 @@ export const getShellData = cache(
     userPromise.then((u) => (u ? getStaffCounts(userId, u.role) : null)),
     commentsPromise,
     commentsPromise.then((on) => (on ? unreadCount(userId) : 0)),
+    getVisitableFaculties(userId),
   ]);
   if (!user || !staffCounts) return null;
+  // A visited year carries its source; a direct subscription of the same year wins (listed first)
+  const visitYears = visitSubscriptions(visits, facultyId, now);
+  const visitFrom = new Map(visitOf(visits, facultyId)?.levels.filter((l) => l.via === "visit").map((l) => [l.facultyYearId, l.fromFacultyName]) ?? []);
 
   const name = user.name ?? user.email.split("@")[0];
   return {
@@ -115,9 +125,10 @@ export const getShellData = cache(
       commentsEnabled,
       unreadNotifications: unread,
     },
-    years: yearRows.map((y) => ({ id: y.id, slug: y.studyYear.slug, name: y.studyYear.name })),
-    subscriptions,
+    years: yearRows.map((y) => ({ id: y.id, slug: y.studyYear.slug, name: y.studyYear.name, visitFrom: visitFrom.get(y.id) ?? null })),
+    subscriptions: [...subscriptions, ...visitYears],
     modules,
+    visits,
   };
   },
 );

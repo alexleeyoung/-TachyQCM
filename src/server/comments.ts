@@ -17,6 +17,7 @@ import {
 import { reputationLevel } from "@/lib/comments/reputation";
 import { badgeFor, isBeforeCorrection, REPLIES_PAGE, threadOf } from "@/lib/comments/thread";
 import { levelShort } from "@/lib/faculty/labels";
+import { authorTag } from "@/lib/faculty/visits";
 import { canEditQuestion } from "@/lib/permissions";
 import { IDENTITY_SELECT, publicIdentity } from "@/lib/profile/identity";
 import { replyRecipients } from "@/lib/notifications/rules";
@@ -25,6 +26,7 @@ import { ensureHandle } from "@/server/handles";
 import { notify } from "@/server/notifications";
 import { loadOwnedSession } from "@/server/player";
 import { loadStaffFacultyIds } from "@/server/staff-faculties";
+import { getHomeFaculties } from "@/server/visits";
 import type { CommentPage, CommentView, ListCommentsInput, ListRepliesInput, ReplyPage } from "@/types/comments";
 
 // Comments under a question (comments part 1). A student reads and writes the comments of a
@@ -216,6 +218,22 @@ export async function authorLevels(authorIds: string[], facultyId: string, now: 
 }
 
 /**
+ * The tag next to an author (V8 + owner rule of 2026-12-15): their level here, else
+ * "Visiteur · Oran" when their home faculty is another one; nothing for staff (team badge).
+ * Shared by comments and the profile card.
+ */
+export function authorTagOf(
+  userId: string,
+  staff: boolean,
+  levels: Map<string, string>,
+  homes: Map<string, { id: string; name: string }>,
+  facultyId: string,
+): { level: string | null; visitor: string | null } {
+  const home = homes.get(userId);
+  return authorTag({ staff, level: levels.get(userId) ?? null, homeFacultyId: home?.id ?? null, homeFacultyName: home?.name ?? null }, facultyId);
+}
+
+/**
  * ▲ received by each user on their public comments and replies in this faculty (part 4:
  * reputation). One grouped query over their comments (index on user_id).
  */
@@ -250,6 +268,8 @@ interface ViewContext {
   voted: Set<string>;
   reported: Set<string>;
   levels: Map<string, string>;
+  /** Home faculty of each author (cross-faculty part 2: "Visiteur · Oran"). */
+  homes: Map<string, { id: string; name: string }>;
   team: Set<string>;
   ups: Map<string, number>;
 }
@@ -267,7 +287,7 @@ function viewStatus(row: CommentRow, viewerId: string): CommentView["status"] {
   return "deleted";
 }
 
-const PLACEHOLDER_AUTHOR = { handle: null, name: "", initials: "", avatarUrl: null, avatarClass: "", level: null };
+const PLACEHOLDER_AUTHOR = { handle: null, name: "", initials: "", avatarUrl: null, avatarClass: "", level: null, visitor: null };
 const NO_BADGES = { team: false, questionAuthor: false };
 
 function toView(row: CommentRow, ctx: ViewContext): CommentView {
@@ -311,7 +331,7 @@ function toView(row: CommentRow, ctx: ViewContext): CommentView {
     author: {
       ...publicIdentity(row.user),
       handle: row.user.handle,
-      level: staff ? null : (ctx.levels.get(row.userId) ?? null),
+      ...authorTagOf(row.userId, staff, ctx.levels, ctx.homes, guard.facultyId),
     },
     pinned: row.pinnedAt !== null && status === "visible",
     reputation: staff ? null : reputationLevel(ctx.ups.get(row.userId) ?? 0),
@@ -323,12 +343,13 @@ function toView(row: CommentRow, ctx: ViewContext): CommentView {
 async function toViews(rows: CommentRow[], viewerId: string, guard: Corrected): Promise<CommentView[]> {
   const ids = rows.map((r) => r.id);
   const authorIds = [...new Set(rows.map((r) => r.userId))];
-  const [votes, reports, levels, team, ups] = await Promise.all([
+  const [votes, reports, levels, team, ups, homes] = await Promise.all([
     ids.length ? prisma.commentVote.findMany({ where: { userId: viewerId, commentId: { in: ids } }, select: { commentId: true } }) : [],
     ids.length ? prisma.commentReport.findMany({ where: { userId: viewerId, commentId: { in: ids } }, select: { commentId: true } }) : [],
     authorLevels(authorIds, guard.facultyId, new Date()),
     teamSubAdmins(rows, guard.facultyId),
     receivedUps(authorIds, guard.facultyId),
+    getHomeFaculties(authorIds),
   ]);
   const ctx: ViewContext = {
     viewerId,
@@ -336,6 +357,7 @@ async function toViews(rows: CommentRow[], viewerId: string, guard: Corrected): 
     voted: new Set(votes.map((v) => v.commentId)),
     reported: new Set(reports.map((r) => r.commentId)),
     levels,
+    homes,
     team,
     ups,
   };

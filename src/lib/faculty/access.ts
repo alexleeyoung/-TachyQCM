@@ -77,6 +77,19 @@ export function accessibleFacultyYearIds(input: AccessInput): string[] {
   return facultyAccess(input).map((a) => a.id);
 }
 
+/**
+ * A student's home faculty ("faculté principale", cross-faculty part 2): the faculty of their
+ * first subscription ever (earliest creation, any source, running or not). Null without one.
+ * Computed, never stored; every other faculty they open is a visit.
+ */
+export function homeFacultyOf(subscriptions: { facultyId: string; createdAt: Date }[]): string | null {
+  let first: { facultyId: string; createdAt: Date } | null = null;
+  for (const s of subscriptions) {
+    if (!first || s.createdAt.getTime() < first.createdAt.getTime()) first = s;
+  }
+  return first?.facultyId ?? null;
+}
+
 /** Whether this faculty year is open only through a visit (no subscription or staff role here). */
 export function isVisitOnly(access: FacultyYearAccess[], facultyYearId: string): boolean {
   return access.find((a) => a.id === facultyYearId)?.via === "visit";

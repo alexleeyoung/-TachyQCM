@@ -19,6 +19,7 @@ import { createExamSession, createQcmSession, getExamProgress, previewQcmSession
 // `use cache` (getYearModules) only works inside Next: load the structure uncached here
 import { loadYearModules } from "@/server/structure";
 import { getOtherFacultySubscriptions, getSubscriptionPageData } from "@/server/subscriptions";
+import { getVisitableFaculties } from "@/server/visits";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -119,19 +120,33 @@ async function checkOranOnlySeesNoAlger(faculties: Record<string, string>, years
   const shell = await getShellData(user.id, alger, loadYearModules);
   if (!shell) throw new Error("shell data null for an existing account");
   expect(
-    "shell: Alger 3A by visit, no Alger subscription",
-    shell.years.length === 1 && shell.years[0].id === years.alger["3a"] && shell.subscriptions.length === 0,
+    "shell: Alger 3A by visit, only a visit subscription (via Oran)",
+    shell.years.length === 1 &&
+      shell.years[0].id === years.alger["3a"] &&
+      shell.years[0].visitFrom === "Oran" &&
+      shell.subscriptions.every((x) => x.via === "visit" && x.fromFacultySlug === "oran"),
+    JSON.stringify(shell.subscriptions),
   );
   const sessions = await getContinueSessions(user.id, alger, null, accessible);
   const algerYearIds = new Set(Object.values(years.alger));
   const sessionYears = await prisma.studySession.findMany({ where: { id: { in: sessions.map((x) => x.id) } }, select: { facultyYearId: true } });
   expect("dashboard sessions: none outside Alger (and none of Oran)", sessionYears.every((x) => algerYearIds.has(x.facultyYearId)));
 
-  const page = await getSubscriptionPageData(user.id, alger, new Date());
+  const visits = await getVisitableFaculties(user.id);
+  const page = await getSubscriptionPageData(user.id, alger, new Date(), visits);
   expect("subscription page: no Alger subscription", page.subscriptions.length === 0);
   expect("subscription page: offers are Alger's years", page.years.every((y) => algerYearIds.has(y.id)));
-  const others = await getOtherFacultySubscriptions(user.id, alger, new Date());
-  expect("\"Tes autres facultés\": Oran only", others.length === 1 && others[0].slug === "oran", JSON.stringify(others.map((o) => o.slug)));
+  expect(
+    "subscription page: Alger 3A « Inclus » via Oran, nothing else",
+    page.years.every((y) => (y.id === years.alger["3a"] ? y.includedBy?.facultySlug === "oran" : y.includedBy === null)),
+  );
+  const others = await getOtherFacultySubscriptions(user.id, alger);
+  // Other visible faculties with an open 3A (added by hand on the dev branch) show as visits
+  expect(
+    "\"Tes autres facultés\": Oran (home), any other only as a visit",
+    others[0]?.slug === "oran" && !others[0].visiting && others.slice(1).every((o) => o.visiting),
+    JSON.stringify(others.map((o) => [o.slug, o.visiting])),
+  );
 
   // Another level of Alger stays closed
   const otherLevel = Object.entries(years.alger).find(([slug]) => slug !== "3a" && slug !== "residanat")?.[1];

@@ -11,6 +11,7 @@ import {
 import { usePendingTransition } from "@/components/shared/PendingProvider";
 import { Spinner } from "@/components/shared/Spinner";
 import { useSelectedYear } from "@/hooks/use-selected-year";
+import { visitLabel } from "@/lib/faculty/labels";
 import { cn } from "@/lib/utils";
 
 export function YearSwitcher() {
@@ -45,8 +46,16 @@ export function YearSwitcher() {
         </SelectTrigger>
         <SelectContent align="end">
           {activeYears.map((y) => (
-            <SelectItem key={y.id} value={y.slug}>
-              {y.name}
+            <SelectItem key={y.id} value={y.slug} textValue={y.name}>
+              {y.visitFrom ? (
+                <span className="grid leading-tight">
+                  {y.name}
+                  {/* Cross-faculty part 2: where a visited year comes from (not in the trigger) */}
+                  <span className="text-xs text-muted-foreground in-data-[slot=select-value]:hidden">{visitLabel(y.visitFrom)}</span>
+                </span>
+              ) : (
+                y.name
+              )}
             </SelectItem>
           ))}
         </SelectContent>

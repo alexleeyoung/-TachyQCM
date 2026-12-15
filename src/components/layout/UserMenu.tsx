@@ -4,6 +4,8 @@ import Link from "next/link";
 import { LayoutGrid, LogOut, Settings, UserRound } from "lucide-react";
 
 import { signOutAction } from "@/actions/auth";
+import { FacultyMenuItems } from "@/components/faculty/FacultySwitcher";
+import { useFacultyMenu } from "@/components/faculty/use-faculty-menu";
 import { useShellData } from "@/components/layout/DashboardShellProvider";
 import { ThemeRadioItems } from "@/components/layout/ThemeToggle";
 import { VIEW_META, rememberLastPath, switchTarget } from "@/components/layout/ViewSwitcher";
@@ -51,6 +53,22 @@ export function UserMenu({ viewSwitch }: { viewSwitch?: ViewSwitch }) {
   return <UserMenuView user={user} viewSwitch={viewSwitch} changeFaculty phoneExtras={!!viewSwitch} />;
 }
 
+/**
+ * Students on phones (< 768px, where the top bar switcher is hidden): "Autres facultés" with the
+ * "Ma faculté" / "Visiter" rows (cross-faculty part 2). Student shell only (reads the shell data).
+ */
+function PhoneFacultyMenu() {
+  const { show } = useFacultyMenu();
+  if (!show) return null;
+  return (
+    <div className="md:hidden">
+      <DropdownMenuLabel className="text-xs font-semibold text-foreground">Autres facultés</DropdownMenuLabel>
+      <FacultyMenuItems />
+      <DropdownMenuSeparator />
+    </div>
+  );
+}
+
 interface UserMenuViewProps {
   user: MenuUser;
   viewSwitch?: ViewSwitch;
@@ -95,6 +113,7 @@ export function UserMenuView({ user, viewSwitch, changeFaculty = false, phoneExt
           <p className="truncate text-xs text-muted-foreground">{user.email}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {changeFaculty && <PhoneFacultyMenu />}
         {changeFaculty && (
           <DropdownMenuItem asChild>
             <Link href={PICKER_PATH}>

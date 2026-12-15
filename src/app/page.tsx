@@ -48,6 +48,6 @@ export default async function FacultyPickerPage() {
 
 async function PersonalPicker({ faculties }: { faculties: PickerFaculty[] }) {
   const [user, cookieStore] = await Promise.all([getSessionUser(), cookies()]);
-  const personal = user ? await getPickerPersonal(user.id, user.role, cookieStore.get(FACULTY_COOKIE)?.value) : null;
+  const personal = user ? await getPickerPersonal(user.id, cookieStore.get(FACULTY_COOKIE)?.value) : null;
   return <FacultyPicker faculties={faculties} personal={personal} />;
 }

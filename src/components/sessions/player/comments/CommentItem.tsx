@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { CommentReasonDialog } from "@/components/comments/CommentReasonDialog";
 import { AuthorProfile } from "@/components/profile/AuthorProfile";
 import { CommentComposer } from "@/components/sessions/player/comments/CommentComposer";
-import { BeforeCorrectionTag, PinnedTag, QuestionAuthorBadge, ReputationTag, TeamBadge } from "@/components/sessions/player/comments/CommentTags";
+import { BeforeCorrectionTag, PinnedTag, QuestionAuthorBadge, ReputationTag, TeamBadge, VisitorTag } from "@/components/sessions/player/comments/CommentTags";
 import { UpvoteButton } from "@/components/sessions/player/comments/UpvoteButton";
 import {
   AlertDialog,
@@ -109,6 +109,7 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
             {c.badges.team && <TeamBadge />}
             {c.badges.questionAuthor && <QuestionAuthorBadge />}
             {!c.badges.team && c.author.level && <span className="text-xs text-muted-foreground">· {c.author.level}</span>}
+            {!c.badges.team && c.author.visitor && <VisitorTag faculty={c.author.visitor} />}
             {!c.badges.team && c.reputation && <ReputationTag label={c.reputation} />}
             <span className="text-xs text-muted-foreground">
               · <time dateTime={c.createdAt}>{formatRelative(c.createdAt, now)}</time>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeftRight, ArrowRight, BookOpen, CalendarRange, FileText, ListChecks, Sparkles } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, BookOpen, CalendarRange, CircleCheck, FileText, ListChecks, Sparkles } from "lucide-react";
 
 import { FacultyEmblem } from "@/components/faculty/FacultyEmblem";
 import { Logo } from "@/components/layout/Logo";
@@ -11,12 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isStaff } from "@/lib/auth/roles";
-import { deName, yearRange } from "@/lib/faculty/labels";
+import { deName, includedLabel, yearRange } from "@/lib/faculty/labels";
 import { PICKER_PATH, facultyPath } from "@/lib/faculty/paths";
+import { includedOffers } from "@/lib/faculty/visits";
 import { formatDayMonth, formatPrice, plural } from "@/lib/format";
 import { facultyDescription, facultyTitle, siteUrl } from "@/lib/site";
 import { getSessionUser } from "@/server/auth";
 import { getFacultyLanding, resolveFaculty, type FacultySummary } from "@/server/faculties";
+import { getVisitableFaculties } from "@/server/visits";
 import type { FacultyLanding, LandingLevel } from "@/types/faculty";
 
 type Props = PageProps<"/[faculty]">;
@@ -223,10 +225,27 @@ function Offers({ faculty, levels }: { faculty: FacultySummary; levels: LandingL
                   : `Le Résidanat ${deName(faculty.name)}`
                 : `Tous les examens de ${level.name} ${deName(faculty.name)}`}
             </p>
+            {/* The cards are cached for everyone: the logged-in "Inclus" note streams in per user */}
+            <Suspense fallback={null}>
+              <IncludedNote facultyId={faculty.id} level={level} />
+            </Suspense>
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+/** V5: a level the logged-in student already opens from another faculty ("Inclus avec ton abonnement …"). */
+async function IncludedNote({ facultyId, level }: { facultyId: string; level: LandingLevel }) {
+  const user = await getSessionUser();
+  if (!user) return null;
+  const included = includedOffers(await getVisitableFaculties(user.id), facultyId).get(level.id);
+  if (!included) return null;
+  return (
+    <p className="flex items-center gap-1.5 text-xs font-medium text-success">
+      <CircleCheck className="size-3.5 shrink-0" aria-hidden="true" /> {includedLabel(level.name, included.facultyName)}
+    </p>
   );
 }
 

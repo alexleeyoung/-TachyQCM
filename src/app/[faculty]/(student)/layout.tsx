@@ -10,6 +10,7 @@ import { ShellSkeleton } from "@/components/layout/ShellSkeleton";
 import { PendingContent, PendingProvider } from "@/components/shared/PendingProvider";
 import { RememberFaculty } from "@/components/faculty/FacultyColor";
 import { TopBar } from "@/components/layout/TopBar";
+import { isStaff } from "@/lib/auth/roles";
 import { ADMIN_FACULTY_COOKIE, adminSwitchTarget, facultyPath } from "@/lib/faculty/paths";
 import { accountGone, requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
@@ -33,7 +34,7 @@ export default function StudentLayout({ children, params }: LayoutProps<"/[facul
   );
 }
 
-/** Faculties the user can open, for the faculty switcher (shown only with more than one). */
+/** Faculties a staff member can open, for their faculty switcher (shown only with more than one). */
 async function switcherFaculties(userId: string, role: Parameters<typeof getUserFacultyIds>[1]): Promise<FacultyRef[]> {
   const [ids, active] = await Promise.all([getUserFacultyIds(userId, role), getActiveFaculties()]);
   return active
@@ -55,7 +56,8 @@ async function StudentShell({ children, params }: { children: ReactNode; params:
     Promise.all([userPromise, facultyPromise]).then(([u, f]) => getShellData(u.id, f.id))
       // A deleted account still holding a token: signed out instead of crashing
       .then((s) => s ?? accountGone()),
-    userPromise.then((u) => switcherFaculties(u.id, u.role)),
+    // Students' "Autres facultés" menu comes from the shell data (visits)
+    userPromise.then((u) => (isStaff(u.role) ? switcherFaculties(u.id, u.role) : [])),
   ]);
   const defaultOpen = cookieStore.get(SIDEBAR_COOKIE)?.value !== "false";
   const work = workAreaFor(user.role);

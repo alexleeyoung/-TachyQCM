@@ -14,7 +14,9 @@ import { showPaymentDetails } from "@/lib/constants/payment";
 import { requireUser } from "@/server/auth";
 import { resolveFaculty } from "@/server/faculties";
 import { facultyMetadata } from "@/server/faculty-metadata";
-import { getOtherFacultySubscriptions, getSubscriptionPageData } from "@/server/subscriptions";
+import { otherFaculties } from "@/lib/faculty/visits";
+import { getSubscriptionPageData } from "@/server/subscriptions";
+import { getVisitableFaculties } from "@/server/visits";
 
 export const generateMetadata = facultyMetadata("Abonnement");
 
@@ -35,11 +37,10 @@ export default function SubscriptionPage({ params }: PageProps<"/[faculty]/subsc
 async function loadPage(params: Params) {
   const [faculty, user] = await Promise.all([params.then((p) => resolveFaculty(p.faculty)), requireUser()]);
   const now = new Date();
-  const [data, others] = await Promise.all([
-    getSubscriptionPageData(user.id, faculty.id, now),
-    getOtherFacultySubscriptions(user.id, faculty.id, now),
-  ]);
-  return { faculty, data, others, now: now.getTime() };
+  // Visits: offers already open from another faculty ("Inclus") and "Tes autres facultés"
+  const visits = await getVisitableFaculties(user.id);
+  const data = await getSubscriptionPageData(user.id, faculty.id, now, visits);
+  return { faculty, data, others: otherFaculties(visits, faculty.id), now: now.getTime() };
 }
 
 async function SubscriptionContent({ params }: { params: Params }) {

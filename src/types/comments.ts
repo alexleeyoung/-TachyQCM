@@ -16,6 +16,11 @@ export interface CommentAuthor {
   avatarClass: string;
   /** "3A", "Résidanat": highest running level in the question's faculty; null for staff or without one. */
   level: string | null;
+  /**
+   * Cross-faculty part 2: "Oran" when the author has no level here and their home faculty (first
+   * subscription) is another one: shown as "Visiteur · Oran". Null for staff and students at home.
+   */
+  visitor: string | null;
 }
 
 export interface CommentView {

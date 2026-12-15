@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, BadgeCheck, Search } from "lucide-react";
+import { ArrowRight, BadgeCheck, KeyRound, Search } from "lucide-react";
 
 import { FacultyEmblem } from "@/components/faculty/FacultyEmblem";
 import { InterestForm } from "@/components/faculty/InterestForm";
@@ -12,17 +12,11 @@ import { PICKER_SEARCH_FROM, filterFaculties, levelsSummary } from "@/lib/facult
 import { facultyPath } from "@/lib/faculty/paths";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { PickerFaculty } from "@/types/faculty";
-
-/** What the picker knows about a logged-in visitor (null when logged out or still loading). */
-export interface PickerPersonal {
-  continueSlug: string | null;
-  subscribedIds: string[];
-  email: string | null;
-}
+import type { PickerFaculty, PickerPersonal } from "@/types/faculty";
 
 interface FacultyPickerProps {
   faculties: PickerFaculty[];
+  /** What the picker knows about a logged-in visitor (null when logged out or still loading). */
   personal: PickerPersonal | null;
 }
 
@@ -58,6 +52,7 @@ export function FacultyPicker({ faculties, personal }: FacultyPickerProps) {
               <FacultyCard
                 faculty={f}
                 subscribed={personal?.subscribedIds.includes(f.id) ?? false}
+                visitBadge={personal?.visitBadges[f.id] ?? null}
                 email={personal?.email ?? null}
               />
             </li>
@@ -88,10 +83,12 @@ function ContinueCard({ faculty }: { faculty: PickerFaculty }) {
 interface FacultyCardProps {
   faculty: PickerFaculty;
   subscribed: boolean;
+  /** "Accès 3A": the same level opened by a subscription in another faculty (never on a hidden one). */
+  visitBadge: string | null;
   email: string | null;
 }
 
-function FacultyCard({ faculty, subscribed, email }: FacultyCardProps) {
+function FacultyCard({ faculty, subscribed, visitBadge, email }: FacultyCardProps) {
   const open = faculty.levels.length > 0;
   const header = (
     <>
@@ -103,6 +100,11 @@ function FacultyCard({ faculty, subscribed, email }: FacultyCardProps) {
             {subscribed && (
               <Badge variant="outline" className="border-correct/30 bg-correct/10 text-correct">
                 <BadgeCheck aria-hidden="true" /> Abonné
+              </Badge>
+            )}
+            {!subscribed && visitBadge && open && (
+              <Badge variant="outline" className="border-primary/30 bg-accent-soft text-accent-soft-foreground">
+                <KeyRound aria-hidden="true" /> {visitBadge}
               </Badge>
             )}
             {!open && <Badge variant="secondary">Bientôt</Badge>}

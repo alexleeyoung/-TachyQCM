@@ -1,4 +1,4 @@
-// Visiting other faculties (cross-faculty part 1) checks: npm run cross-faculty:check
+// Visiting other faculties (cross-faculty parts 1 and 2) checks: npm run cross-faculty:check
 //
 // Calls the real services against the seeded dev branch (dev branch only). Temporary students:
 // one subscribed to Alger 3A (visits Oran 3A), one to Alger Résidanat. Sessions, answers,
@@ -12,11 +12,15 @@ import { EMPTY_FILTERS } from "@/lib/sessions/filters";
 import { canEnterFaculty, getAccessibleFacultyYearIds, getFacultyAccess } from "@/server/access";
 import { endSubscription } from "@/server/admin/users";
 import { submitAnswer } from "@/server/answers";
-import { listComments } from "@/server/comments";
+import { authorLevels, authorTagOf, listComments } from "@/server/comments";
+import { getShellData } from "@/server/dashboard";
 import { submitPaymentProof } from "@/server/payment-proofs";
 import { loadOwnedSession } from "@/server/player";
 import { canSeeProfiles } from "@/server/profiles";
 import { createExamSession, createQcmSession, previewQcmSession } from "@/server/sessions";
+import { loadYearModules } from "@/server/structure";
+import { getSubscriptionPageData } from "@/server/subscriptions";
+import { getHomeFaculties, getVisitableFaculties } from "@/server/visits";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -157,6 +161,71 @@ async function main() {
     expect("Oran Résidanat open, Oran 3A closed", resOran.includes(oraRes.id) && !resOran.includes(ora3a.id), JSON.stringify(resOran));
     expect("Alger 3A open at home (F3 bonus)", (await getAccessibleFacultyYearIds(res.id, alger.id)).includes(alg3a.id));
   } else console.log("  – Résidanat not open in both faculties: skipped");
+
+  await checkScreens({ alger: alger.id, oran: oran.id }, { student: student.id, alg3a: alg3a.id, ora3a: ora3a.id });
+}
+
+/** Part 2: what the student screens read (visitable list, shell, offers, comment tag). */
+async function checkScreens(faculties: { alger: string; oran: string }, ids: { student: string; alg3a: string; ora3a: string }) {
+  console.log("8. Student screens (part 2)");
+  const visitor = await getVisitableFaculties(ids.student);
+  // Other visible faculties with an open 3A (added by hand on the dev branch) are visits too
+  const oranEntry = visitor.find((v) => v.faculty.id === faculties.oran);
+  expect(
+    "visitor: Alger first (principal, direct 3A), Oran and every other faculty by visit via Alger",
+    visitor[0]?.faculty.id === faculties.alger &&
+      visitor[0].isPrincipal &&
+      visitor[0].levels.every((l) => l.via === "direct") &&
+      visitor.slice(1).every((v) => !v.isHome && v.levels.every((l) => l.via === "visit" && l.fromFacultySlug === "alger" && l.slug === "3a")) &&
+      oranEntry?.levels.length === 1,
+    JSON.stringify(visitor.map((v) => [v.faculty.slug, v.levels.map((l) => `${l.slug}:${l.via}`)])),
+  );
+
+  // First subscription in Oran, then Alger 4A: Oran is the principal faculty and comes first
+  const alg4a = await yearOf("alger", "4a");
+  if (alg4a?.isActive) {
+    const second = await tempStudent("oran-first");
+    await subscribe(second.id, ids.ora3a);
+    await subscribe(second.id, alg4a.id);
+    await prisma.subscription.updateMany({ where: { userId: second.id, facultyYearId: ids.ora3a }, data: { createdAt: new Date(Date.now() - 30 * DAY) } });
+    const list = await getVisitableFaculties(second.id);
+    expect(
+      "Oran-first student: Oran principal first, Alger with 3A by visit and 4A direct",
+      list[0]?.faculty.id === faculties.oran &&
+        list[0].isPrincipal &&
+        list[1]?.faculty.id === faculties.alger &&
+        list[1].levels.some((l) => l.facultyYearId === ids.alg3a && l.via === "visit") &&
+        list[1].levels.some((l) => l.facultyYearId === alg4a.id && l.via === "direct"),
+      JSON.stringify(list.map((v) => [v.faculty.slug, v.isPrincipal, v.levels.map((l) => `${l.slug}:${l.via}`)])),
+    );
+  } else console.log("  – Alger 4A not open: Oran-first student skipped");
+
+  const nobody = await tempStudent("none");
+  expect("student without subscription: nothing to visit", (await getVisitableFaculties(nobody.id)).length === 0);
+
+  const shell = await getShellData(ids.student, faculties.oran, loadYearModules);
+  expect(
+    "shell of Oran: 3A visited via Alger, renewal at Alger",
+    !!shell &&
+      shell.years.some((y) => y.id === ids.ora3a && y.visitFrom === "Alger") &&
+      shell.subscriptions.some((x) => x.facultyYearId === ids.ora3a && x.via === "visit" && x.fromFacultySlug === "alger" && x.fromLevelSlug === "3a"),
+    JSON.stringify(shell?.subscriptions),
+  );
+
+  const page = await getSubscriptionPageData(ids.student, faculties.oran, new Date(), visitor);
+  const offer = page.years.find((y) => y.id === ids.ora3a);
+  expect("Oran subscription page: 3A « Inclus » via Alger", offer?.includedBy?.facultySlug === "alger" && offer.includedBy.facultyName === "Alger");
+  expect("Alger subscription page: no « Inclus » offer", (await getSubscriptionPageData(ids.student, faculties.alger, new Date(), visitor)).years.every((y) => y.includedBy === null));
+
+  const [levelsOran, levelsAlger, homes] = await Promise.all([
+    authorLevels([ids.student], faculties.oran, new Date()),
+    authorLevels([ids.student], faculties.alger, new Date()),
+    getHomeFaculties([ids.student]),
+  ]);
+  const inOran = authorTagOf(ids.student, false, levelsOran, homes, faculties.oran);
+  const inAlger = authorTagOf(ids.student, false, levelsAlger, homes, faculties.alger);
+  expect("comment tag in Oran: « Visiteur · Alger »", inOran.level === null && inOran.visitor === "Alger", JSON.stringify(inOran));
+  expect("comment tag in Alger: « 3A »", inAlger.level === "3A" && inAlger.visitor === null, JSON.stringify(inAlger));
 }
 
 cleanup()

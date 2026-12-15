@@ -2,6 +2,8 @@
 
 import { ArrowRight, Check, CircleCheck, Clock, Crown, GraduationCap, Sparkles, Store } from "lucide-react";
 
+import Link from "next/link";
+
 import { useFaculty } from "@/components/faculty/FacultyProvider";
 import { LaunchPrice } from "@/components/subscription/LaunchPrice";
 import { usePurchase } from "@/components/subscription/PurchaseProvider";
@@ -9,6 +11,9 @@ import { yearStyle } from "@/components/subscription/year-style";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { includedLabel } from "@/lib/faculty/labels";
+import { facultyPath } from "@/lib/faculty/paths";
+import { offerState, type OfferState } from "@/lib/faculty/visits";
 import { formatDate, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { YearOffer } from "@/types/subscription";
@@ -16,11 +21,18 @@ import type { YearOffer } from "@/types/subscription";
 const YEAR_FEATURES = ["Tous les examens de l'année", "Corrections et explications", "Statistiques par cours"];
 const RESIDANAT_FEATURES = ["Résidanat + 1ère à 6ème année", "Corrections et explications", "Statistiques par cours"];
 
-function OfferStatus({ year, included }: { year: YearOffer; included: boolean }) {
-  if (included) {
+function OfferStatus({ year, state }: { year: YearOffer; state: OfferState }) {
+  if (state === "residanat") {
     return (
       <p className="flex items-center gap-1.5 text-xs font-medium text-success">
         <Sparkles className="size-3.5" aria-hidden="true" /> Inclus dans ton Résidanat
+      </p>
+    );
+  }
+  if (state === "visit" && year.includedBy) {
+    return (
+      <p className="flex items-center gap-1.5 text-xs font-medium text-success">
+        <CircleCheck className="size-3.5 shrink-0" aria-hidden="true" /> {includedLabel(year.name, year.includedBy.facultyName)}
       </p>
     );
   }
@@ -65,7 +77,7 @@ export function YearOffers({ years, residanatActive }: { years: YearOffer[]; res
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {years.map((year, index) => {
-              const included = residanatActive && !year.unlocksAllYears;
+              const state = offerState(year, residanatActive);
               const style = yearStyle(index, year.unlocksAllYears);
               const Icon = year.unlocksAllYears ? Crown : GraduationCap;
               return (
@@ -80,23 +92,26 @@ export function YearOffers({ years, residanatActive }: { years: YearOffer[]; res
                       <span className={cn("flex size-11 items-center justify-center rounded-2xl", style.chip)}>
                         <Icon className="size-5" aria-hidden="true" />
                       </span>
-                      <p className="text-right">
-                        {year.launchLabel && (
-                          <s className="block text-xs text-muted-foreground tabular-nums">
-                            <span className="sr-only">Prix habituel </span>
-                            {formatPrice(year.regularPriceDzd)}
-                          </s>
-                        )}
-                        <span className="text-2xl font-bold tracking-tight tabular-nums">{formatPrice(year.priceDzd)}</span>
-                        <span className="text-xs text-muted-foreground"> / an</span>
-                      </p>
+                      {/* V5: no price for a level already open from another faculty */}
+                      {state !== "visit" && (
+                        <p className="text-right">
+                          {year.launchLabel && (
+                            <s className="block text-xs text-muted-foreground tabular-nums">
+                              <span className="sr-only">Prix habituel </span>
+                              {formatPrice(year.regularPriceDzd)}
+                            </s>
+                          )}
+                          <span className="text-2xl font-bold tracking-tight tabular-nums">{formatPrice(year.priceDzd)}</span>
+                          <span className="text-xs text-muted-foreground"> / an</span>
+                        </p>
+                      )}
                     </div>
                     <div className="flex flex-1 flex-col gap-3 p-4 pt-3">
                       <div className="grid gap-1.5">
                         <p className="font-semibold">
                           {year.name} <span className="font-normal text-muted-foreground">· {faculty.name}</span>
                         </p>
-                        {year.launchLabel && <LaunchPrice label={year.launchLabel} />}
+                        {year.launchLabel && state !== "visit" && <LaunchPrice label={year.launchLabel} />}
                       </div>
                       <ul className="grid gap-1.5">
                         {(year.unlocksAllYears ? RESIDANAT_FEATURES : YEAR_FEATURES).map((feature) => (
@@ -105,8 +120,15 @@ export function YearOffers({ years, residanatActive }: { years: YearOffer[]; res
                           </li>
                         ))}
                       </ul>
-                      <OfferStatus year={year} included={included} />
-                      {!included && (
+                      <OfferStatus year={year} state={state} />
+                      {state === "visit" && year.includedBy && (
+                        <Button asChild variant="outline" className="mt-auto w-full">
+                          <Link href={`${facultyPath(year.includedBy.facultySlug, "/subscription")}?year=${year.includedBy.levelSlug}#year-${year.includedBy.levelSlug}`}>
+                            Gérer à {year.includedBy.facultyName} <ArrowRight />
+                          </Link>
+                        </Button>
+                      )}
+                      {(state === "active" || state === "buy") && (
                         <Button variant={year.coverageEnd ? "outline" : "default"} className="mt-auto w-full" onClick={() => open(year.id)}>
                           {year.coverageEnd ? "Renouveler" : "Acheter"} <ArrowRight />
                         </Button>

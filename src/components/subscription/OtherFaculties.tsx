@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import { FacultyEmblem } from "@/components/faculty/FacultyEmblem";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { facultyPath } from "@/lib/faculty/paths";
 import { formatDate } from "@/lib/format";
@@ -26,7 +27,14 @@ export function OtherFaculties({ faculties }: { faculties: OtherFaculty[] }) {
               >
                 <FacultyEmblem faculty={f} size="sm" />
                 <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{f.name}</span>
+                  <span className="flex items-center gap-1.5 font-medium">
+                    {f.name}
+                    {f.visiting && (
+                      <Badge variant="outline" className="border-faculty/30 bg-faculty/10 font-normal text-faculty">
+                        en visite
+                      </Badge>
+                    )}
+                  </span>
                   <span className="block truncate text-xs text-muted-foreground">
                     {f.years.map((y) => `${y.name} · jusqu'au ${formatDate(y.expiresAt)}`).join(", ")}
                   </span>
