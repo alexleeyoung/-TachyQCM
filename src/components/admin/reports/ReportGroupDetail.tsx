@@ -121,7 +121,7 @@ function ReportList({ reports, now, linkStudents }: { reports: ReportEntry[]; no
 }
 
 const CLOSURE_LOOK = {
-  FIXED: { icon: BadgeCheck, label: "Corrigé", className: "text-emerald-600 dark:text-emerald-400" },
+  FIXED: { icon: BadgeCheck, label: "Corrigé", className: "text-success" },
   REJECTED: { icon: CircleX, label: "Rejeté", className: "text-muted-foreground" },
   CHECKED: { icon: ShieldCheck, label: "Correction vérifiée", className: "text-violet-600 dark:text-violet-300" },
   ESCALATED: { icon: Megaphone, label: "Escaladé", className: "text-orange-600 dark:text-orange-300" },

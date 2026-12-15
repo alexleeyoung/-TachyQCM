@@ -52,7 +52,7 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <SourceKindBadge kind={exam.kind} /> · {exam.studyYearName}
           {exam.isFreeSample && (
-            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+            <span className="inline-flex items-center gap-1 text-success">
               · <Gift className="size-3.5" aria-hidden="true" /> Échantillon gratuit
             </span>
           )}
@@ -62,11 +62,11 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
     >
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <span className="inline-flex items-center gap-1.5 tabular-nums">
-          <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
+          <span className="size-2 rounded-full bg-success" aria-hidden="true" />
           {exam.published} publiée{exam.published > 1 ? "s" : ""}
         </span>
         <span className="inline-flex items-center gap-1.5 tabular-nums">
-          <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
+          <span className="size-2 rounded-full bg-warning" aria-hidden="true" />
           {plural(exam.drafts, "brouillon")}
         </span>
         <span className="text-muted-foreground tabular-nums">

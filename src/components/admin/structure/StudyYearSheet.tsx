@@ -119,8 +119,8 @@ export function StudyYearSheet({ target, onClose }: { target: YearSheetTarget; o
         <FieldError>{errors.priceDzd?.[0]}</FieldError>
       </Field>
       {priceChanged && (
-        <Alert className="border-amber-500/40 bg-amber-500/5">
-          <TriangleAlert className="text-amber-600" aria-hidden="true" />
+        <Alert className="border-warning/40 bg-warning-soft/60">
+          <TriangleAlert className="text-warning" aria-hidden="true" />
           <AlertDescription>
             Le nouveau prix s&apos;applique aux prochains achats. Les abonnements en cours et les reçus déjà envoyés gardent leur prix.
           </AlertDescription>

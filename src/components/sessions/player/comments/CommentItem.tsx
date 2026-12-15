@@ -175,7 +175,7 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
           <p
             className={cn(
               "flex items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium",
-              removed ? "bg-wrong/10 text-wrong" : "bg-amber-500/10 text-amber-800 dark:text-amber-300",
+              removed ? "bg-wrong/10 text-wrong" : "bg-warning-soft text-warning",
             )}
           >
             {removed ? <ShieldAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" /> : <EyeOff className="mt-px size-3.5 shrink-0" aria-hidden="true" />}
@@ -240,7 +240,7 @@ export function CommentItem({ comment: c, now, canModerate, onVote, onEdit, onDe
           <AlertDialogFooter>
             <AlertDialogCancel>Annuler</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
+              className="bg-danger text-danger-foreground hover:bg-danger/90"
               onClick={() => {
                 void onDelete();
               }}

@@ -40,8 +40,8 @@ const TILE: Record<OptionLook, string> = {
   idle: "bg-muted text-foreground",
   selected: "bg-primary text-primary-foreground",
   eliminated: "bg-muted text-muted-foreground",
-  "correct-selected": "bg-correct text-white dark:text-background",
-  "wrong-selected": "bg-wrong text-white dark:text-background",
+  "correct-selected": "bg-success text-success-foreground",
+  "wrong-selected": "bg-danger text-danger-foreground",
   missed: "bg-correct/15 text-correct",
   neutral: "bg-muted text-muted-foreground",
 };

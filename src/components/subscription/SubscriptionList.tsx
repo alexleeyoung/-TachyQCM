@@ -15,14 +15,14 @@ const STATUS: Record<CoverageStatus, { label: string; icon: typeof CircleCheck; 
   active: {
     label: "Actif",
     icon: CircleCheck,
-    badge: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-    ring: "text-emerald-500",
+    badge: "border-success/30 bg-success-soft text-success",
+    ring: "text-success",
   },
   expiring: {
     label: "Expire bientôt",
     icon: TriangleAlert,
-    badge: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-    ring: "text-amber-500",
+    badge: "border-warning/30 bg-warning-soft text-warning",
+    ring: "text-warning",
   },
   expired: { label: "Expiré", icon: CircleX, badge: "border-border bg-muted text-muted-foreground", ring: "text-muted-foreground" },
 };
@@ -60,7 +60,7 @@ function YearCard({ row, now, facultyName }: { row: SubscriptionYearRow; now: nu
     <li
       className={cn(
         "flex gap-4 rounded-2xl border bg-card p-4 transition-shadow md:hover:shadow-card-hover",
-        row.unlocksAllYears && row.status !== "expired" && "border-amber-400/40 shadow-[0_0_0_3px] shadow-amber-400/10",
+        row.unlocksAllYears && row.status !== "expired" && "border-warning/40 shadow-[0_0_0_3px] shadow-warning/10",
       )}
     >
       <ProgressRing
@@ -71,7 +71,7 @@ function YearCard({ row, now, facultyName }: { row: SubscriptionYearRow; now: nu
       />
       <div className="grid min-w-0 flex-1 gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          {row.unlocksAllYears && <Crown className="size-4 text-amber-500" aria-hidden="true" />}
+          {row.unlocksAllYears && <Crown className="size-4 text-warning" aria-hidden="true" />}
           <p className="font-semibold">
             {row.yearName} <span className="font-normal text-muted-foreground">· {facultyName}</span>
           </p>
@@ -82,12 +82,12 @@ function YearCard({ row, now, facultyName }: { row: SubscriptionYearRow; now: nu
         <p className="text-sm text-muted-foreground">
           {row.status === "expired" ? `Expiré le ${formatDate(row.coverageEnd)}` : `Jusqu'au ${formatDate(row.periodEnd)}`}
         </p>
-        {row.unlocksAllYears && <p className="text-xs text-amber-700 dark:text-amber-400">Toutes les années {deName(facultyName)} incluses (1ère à 6ème)</p>}
+        {row.unlocksAllYears && <p className="text-xs text-warning">Toutes les années {deName(facultyName)} incluses (1ère à 6ème)</p>}
 
         {row.renewed && (
           <div className="mt-1 grid gap-1">
             {/* Current period (solid) then the renewal (striped) */}
-            <svg viewBox="0 0 100 6" preserveAspectRatio="none" className="h-1.5 w-full overflow-hidden rounded-full text-emerald-500" aria-hidden="true">
+            <svg viewBox="0 0 100 6" preserveAspectRatio="none" className="h-1.5 w-full overflow-hidden rounded-full text-success" aria-hidden="true">
               <defs>
                 <pattern id={`stripes-${row.facultyYearId}`} width="3" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <rect width="1.5" height="6" fill="currentColor" opacity="0.55" />
@@ -97,7 +97,7 @@ function YearCard({ row, now, facultyName }: { row: SubscriptionYearRow; now: nu
               <rect width="100" height="6" fill={`url(#stripes-${row.facultyYearId})`} />
               <rect width={currentShare(row, now)} height="6" fill="currentColor" />
             </svg>
-            <p className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            <p className="flex items-center gap-1 text-xs font-medium text-success">
               <RefreshCw className="size-3" aria-hidden="true" /> Renouvelé jusqu&apos;au {formatDate(row.coverageEnd)}
             </p>
           </div>

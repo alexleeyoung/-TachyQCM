@@ -7,9 +7,9 @@ import type { SuspectInfo } from "@/types/admin-reports";
 import type { ReportReasonCode } from "@/types/player";
 
 const REASON_LOOK: Record<ReportReasonCode, { icon: LucideIcon; className: string }> = {
-  WRONG_ANSWER: { icon: CircleAlert, className: "bg-red-500/12 text-red-700 dark:text-red-400" },
-  IMAGE_MISSING: { icon: ImageOff, className: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
-  OUTDATED: { icon: Clock3, className: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
+  WRONG_ANSWER: { icon: CircleAlert, className: "bg-danger-soft text-danger" },
+  IMAGE_MISSING: { icon: ImageOff, className: "bg-warning-soft text-warning" },
+  OUTDATED: { icon: Clock3, className: "bg-warning-soft text-warning" },
   TYPO: { icon: SpellCheck2, className: "bg-sky-500/12 text-sky-700 dark:text-sky-400" },
   OTHER: { icon: CircleHelp, className: "bg-muted text-muted-foreground" },
 };

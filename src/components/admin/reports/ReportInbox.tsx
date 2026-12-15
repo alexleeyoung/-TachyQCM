@@ -264,8 +264,8 @@ export function ReportInbox({ tab, list, initialDetail, initialId, saved, filter
             <ArrowLeft /> Liste ({items.length})
           </Button>
 
-          <Card className={cn("sticky top-16 z-10 flex-row flex-wrap items-center gap-2 px-4 py-3", highlightFix && "ring-2 ring-emerald-500/60")}>
-            {highlightFix && <p className="w-full text-sm font-medium text-emerald-700 dark:text-emerald-400">Question enregistrée : marque les signalements comme corrigés.</p>}
+          <Card className={cn("sticky top-16 z-10 flex-row flex-wrap items-center gap-2 px-4 py-3", highlightFix && "ring-2 ring-success/60")}>
+            {highlightFix && <p className="w-full text-sm font-medium text-success">Question enregistrée : marque les signalements comme corrigés.</p>}
             <Button asChild variant="outline">
               <Link href={reportEditorPath(faculty, current.questionId, area)}>
                 <Pencil /> Modifier la question <Kbd className="hidden lg:inline-flex">E</Kbd>
@@ -281,7 +281,7 @@ export function ReportInbox({ tab, list, initialDetail, initialId, saved, filter
                 <Button variant="outline" disabled={!detail} onClick={() => setRejecting(true)}>
                   <X /> Rejeter… <Kbd className="hidden lg:inline-flex">R</Kbd>
                 </Button>
-                <Button disabled={!detail} onClick={fix} className={cn("sm:ml-auto", highlightFix && "bg-emerald-600 text-white hover:bg-emerald-600/90")}>
+                <Button disabled={!detail} onClick={fix} className={cn("sm:ml-auto", highlightFix && "bg-success text-success-foreground hover:bg-success/90")}>
                   <BadgeCheck /> Corrigé ({openCount}) <Kbd className="hidden lg:inline-flex">F</Kbd>
                 </Button>
               </>

@@ -12,8 +12,8 @@ function StatChip({ icon: Icon, children, tone = "default" }: { icon: typeof Cal
       className={cn(
         "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur",
         tone === "default" && "border-border/60 bg-background/70",
-        tone === "warning" && "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-        tone === "success" && "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+        tone === "warning" && "border-warning/30 bg-warning-soft text-warning",
+        tone === "success" && "border-success/30 bg-success-soft text-success",
       )}
     >
       <Icon className="size-3.5" aria-hidden="true" />

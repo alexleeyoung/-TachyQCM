@@ -19,15 +19,15 @@ export function PaymentDetailsCard() {
   ];
 
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary/90 to-primary p-4 text-primary-foreground shadow-card dark:from-primary/70 dark:to-primary/50">
-      <div className="pointer-events-none absolute -right-10 -bottom-12 size-36 rounded-full bg-white/10" aria-hidden="true" />
+    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary/90 to-primary p-4 text-primary-foreground shadow-card">
+      <div className="pointer-events-none absolute -right-10 -bottom-12 size-36 rounded-full bg-primary-foreground/10" aria-hidden="true" />
       <div className="relative flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
           <Landmark className="size-5" aria-hidden="true" />
           <p className="text-sm font-semibold">Où payer</p>
         </div>
         {PAYMENT_DETAILS.isExample && (
-          <Badge variant="secondary" className="bg-white/20 text-primary-foreground">
+          <Badge variant="secondary" className="bg-primary-foreground/20 text-primary-foreground">
             Exemple
           </Badge>
         )}
@@ -41,7 +41,7 @@ export function PaymentDetailsCard() {
               <dt className="text-xs opacity-80">{row.label}</dt>
               <dd className="font-mono text-sm break-all">{row.value}</dd>
             </div>
-            <CopyButton value={row.copy} label={row.label} className="text-primary-foreground hover:bg-white/15 hover:text-primary-foreground" />
+            <CopyButton value={row.copy} label={row.label} className="text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground" />
           </div>
         ))}
       </dl>

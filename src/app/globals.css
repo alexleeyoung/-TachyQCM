@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
     --font-heading: var(--font-sans);
@@ -32,6 +32,18 @@
     --color-secondary: var(--secondary);
     --color-primary-foreground: var(--primary-foreground);
     --color-primary: var(--primary);
+    --color-primary-hover: var(--primary-hover);
+    --color-surface: var(--surface);
+    --color-accent-soft: var(--accent-soft);
+    --color-accent-soft-foreground: var(--accent-soft-foreground);
+    --color-warning: var(--warning);
+    --color-warning-soft: var(--warning-soft);
+    --color-success: var(--success);
+    --color-success-foreground: var(--success-foreground);
+    --color-success-soft: var(--success-soft);
+    --color-danger: var(--danger);
+    --color-danger-foreground: var(--danger-foreground);
+    --color-danger-soft: var(--danger-soft);
     --color-popover-foreground: var(--popover-foreground);
     --color-popover: var(--popover);
     --color-card-foreground: var(--card-foreground);
@@ -54,8 +66,8 @@
     --radius-2xl: calc(var(--radius) * 1.8);
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
-    --shadow-card: 0 1px 2px oklch(0.2 0.01 20 / 0.04), 0 6px 20px -8px oklch(0.2 0.01 20 / 0.08);
-    --shadow-card-hover: 0 2px 4px oklch(0.2 0.01 20 / 0.05), 0 14px 32px -12px oklch(0.2 0.01 20 / 0.16);
+    --shadow-card: 0 1px 2px oklch(0.22 0.02 170 / 0.05), 0 6px 20px -8px oklch(0.22 0.02 170 / 0.1);
+    --shadow-card-hover: 0 2px 4px oklch(0.22 0.02 170 / 0.06), 0 14px 32px -12px oklch(0.22 0.02 170 / 0.18);
 
     /* Entrance animation for dashboard sections (used with motion-safe:). */
     --animate-rise-in: rise-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -108,53 +120,72 @@
 }
 
 /*
- * Light theme: warm, lightly tinted page with white cards that float on it.
- * The UI accent is --primary (Tachy red). Switching the accent later only
- * means changing --primary / --ring / --sidebar-accent*.
+ * Light theme "Warm Linen": warm linen page, surfaces one step lighter, spruce-green
+ * accent. Every color lives here; components use the Tailwind names (bg-background,
+ * bg-card / bg-surface, text-foreground, text-muted-foreground, bg-primary, ring-ring,
+ * bg-success-soft, text-danger, …) and never need `dark:` for basic colors.
+ * shadcn names are kept: --primary is the brand accent, --accent is the soft accent
+ * used for hovers and menus, --destructive is the danger red.
+ * All text pairs pass WCAG AA (tests/theme/contrast.test.ts).
  */
 :root {
-    --background: oklch(0.975 0.004 20);
-    --foreground: oklch(0.2 0.012 20);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.2 0.012 20);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.2 0.012 20);
-    --primary: oklch(0.577 0.215 27);
-    --primary-foreground: oklch(0.99 0 0);
-    --secondary: oklch(0.955 0.006 20);
-    --secondary-foreground: oklch(0.25 0.012 20);
-    --muted: oklch(0.955 0.006 20);
-    --muted-foreground: oklch(0.5 0.012 20);
-    --accent: oklch(0.955 0.006 20);
-    --accent-foreground: oklch(0.25 0.012 20);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.2 0.012 20 / 0.08);
-    --input: oklch(0.2 0.012 20 / 0.12);
-    --ring: oklch(0.577 0.215 27 / 0.6);
+    --background: #f5f3ee;
+    --foreground: #1a2421;
+    --surface: #fbfaf7;
+    --card: var(--surface);
+    --card-foreground: #1a2421;
+    --popover: var(--surface);
+    --popover-foreground: #1a2421;
+    --primary: #1f7a5c;
+    --primary-hover: #18664c;
+    --primary-foreground: #f5f3ee;
+    --secondary: #edeae3;
+    --secondary-foreground: #1a2421;
+    --muted: #edeae3;
+    --muted-foreground: #5c6964;
+    --accent-soft: #dcefe6;
+    --accent-soft-foreground: #165c45;
+    --accent: var(--accent-soft);
+    --accent-foreground: var(--accent-soft-foreground);
+    --border: #e2ddd2;
+    --input: #d6d0c3;
+    --ring: #1f7a5c;
+
+    /* Status colors. Success is a yellow-green, clearly apart from the spruce accent;
+       danger is only for errors and critical alerts. */
+    --warning: #7a4e12;
+    --warning-soft: #f6e7cf;
+    --success: #33701a;
+    --success-foreground: #f5f3ee;
+    --success-soft: #e4f1d6;
+    --danger: #b42318;
+    --danger-foreground: #fbfaf7;
+    --danger-soft: #fbe4e1;
+    --destructive: var(--danger);
+
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.75rem;
-    --sidebar: oklch(0.99 0.002 20);
-    --sidebar-foreground: oklch(0.3 0.012 20);
-    --sidebar-primary: oklch(0.577 0.215 27);
-    --sidebar-primary-foreground: oklch(0.99 0 0);
-    --sidebar-accent: oklch(0.577 0.215 27 / 0.09);
-    --sidebar-accent-foreground: oklch(0.5 0.19 27);
-    --sidebar-border: oklch(0.2 0.012 20 / 0.07);
-    --sidebar-ring: oklch(0.577 0.215 27 / 0.6);
+    --sidebar: var(--surface);
+    --sidebar-foreground: #2b3632;
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent-soft);
+    --sidebar-accent-foreground: var(--accent-soft-foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
 
-    /* Brand and question-type colors: one step darker than the base
-       shades so text on white passes WCAG AA (4.5:1). */
-    --brand: #dc2626;
+    /* Brand (logo) and question-type colors. The brand never changes with the view. */
+    --brand: #1f7a5c;
     --qcm: #2563eb;
     --qcs: #7c3aed;
     --qroc: #c2410c;
-    --cas-clinique: #db2777;
-    --correct: #047857;
-    --wrong: #dc2626;
+    --cas-clinique: #be185d;
+    --correct: var(--success);
+    --wrong: var(--danger);
 
     /* Faculty identity colors (decision I1): dark enough for AA as text on cards
        and under white text in a chip. */
@@ -168,50 +199,66 @@
     --faculty-slate: #475569;
     --faculty-foreground: #ffffff;
     --faculty: var(--faculty-slate);
+
+    color-scheme: light;
 }
 
-/* Dark theme: deep warm charcoal, cards one step lighter, muted borders. */
+/* Dark theme "Deep Spruce": deep green-black page, surfaces one step lighter, mint accent. */
 .dark {
-    --background: oklch(0.165 0.006 20);
-    --foreground: oklch(0.96 0.004 20);
-    --card: oklch(0.205 0.008 20);
-    --card-foreground: oklch(0.96 0.004 20);
-    --popover: oklch(0.22 0.008 20);
-    --popover-foreground: oklch(0.96 0.004 20);
-    --primary: oklch(0.577 0.215 27);
-    --primary-foreground: oklch(0.99 0 0);
-    --secondary: oklch(0.26 0.008 20);
-    --secondary-foreground: oklch(0.96 0.004 20);
-    --muted: oklch(0.255 0.008 20);
-    --muted-foreground: oklch(0.72 0.01 20);
-    --accent: oklch(0.26 0.008 20);
-    --accent-foreground: oklch(0.96 0.004 20);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 0.08);
-    --input: oklch(1 0 0 / 0.12);
-    --ring: oklch(0.7 0.17 25 / 0.6);
+    --background: #0e1a17;
+    --foreground: #e6efeb;
+    --surface: #16251f;
+    --card: var(--surface);
+    --card-foreground: #e6efeb;
+    --popover: #1a2b25;
+    --popover-foreground: #e6efeb;
+    --primary: #5ee0b0;
+    --primary-hover: #7fe8c2;
+    --primary-foreground: #0e1a17;
+    --secondary: #1e3029;
+    --secondary-foreground: #e6efeb;
+    --muted: #1e3029;
+    --muted-foreground: #9bb0a8;
+    --accent-soft: #1e3a31;
+    --accent-soft-foreground: #5ee0b0;
+    --accent: var(--accent-soft);
+    --accent-foreground: var(--accent-soft-foreground);
+    --border: #2a3f38;
+    --input: #35504a;
+    --ring: #5ee0b0;
+
+    --warning: #f2b866;
+    --warning-soft: #3a2a1a;
+    --success: #a3d977;
+    --success-foreground: #0e1a17;
+    --success-soft: #24361a;
+    --danger: #f97066;
+    --danger-foreground: #0e1a17;
+    --danger-soft: #3d1c1a;
+    --destructive: var(--danger);
+
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.185 0.007 20);
-    --sidebar-foreground: oklch(0.85 0.006 20);
-    --sidebar-primary: oklch(0.577 0.215 27);
-    --sidebar-primary-foreground: oklch(0.99 0 0);
-    --sidebar-accent: oklch(0.7 0.17 25 / 0.14);
-    --sidebar-accent-foreground: oklch(0.78 0.13 22);
-    --sidebar-border: oklch(1 0 0 / 0.07);
-    --sidebar-ring: oklch(0.7 0.17 25 / 0.6);
+    --sidebar: #12201c;
+    --sidebar-foreground: #cfddd7;
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent-soft);
+    --sidebar-accent-foreground: var(--accent-soft-foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
 
     /* Lighter shades so text on the dark background passes WCAG AA. */
-    --brand: #f87171;
+    --brand: #5ee0b0;
     --qcm: #60a5fa;
     --qcs: #a78bfa;
     --qroc: #fb923c;
     --cas-clinique: #f472b6;
-    --correct: #34d399;
-    --wrong: #f87171;
+    --correct: var(--success);
+    --wrong: var(--danger);
 
     /* Light enough for AA as text on dark cards, with dark text in a chip. */
     --faculty-red: #f87171;
@@ -222,8 +269,10 @@
     --faculty-green: #4ade80;
     --faculty-pink: #f472b6;
     --faculty-slate: #94a3b8;
-    --faculty-foreground: oklch(0.17 0.01 20);
+    --faculty-foreground: #0e1a17;
     --faculty: var(--faculty-slate);
+
+    color-scheme: dark;
 }
 
 /*
@@ -231,11 +280,11 @@
  * preview uses. The dark preview uses the `.dark` class itself.
  */
 .theme-preview-light {
-    --background: oklch(0.975 0.004 20);
-    --foreground: oklch(0.2 0.012 20);
-    --muted-foreground: oklch(0.5 0.012 20);
-    --border: oklch(0.2 0.012 20 / 0.08);
-    --brand: #dc2626;
+    --background: #f5f3ee;
+    --foreground: #1a2421;
+    --muted-foreground: #5c6964;
+    --border: #e2ddd2;
+    --brand: #1f7a5c;
     --faculty-red: #b91c1c;
     --faculty-teal: #0f766e;
     --faculty-violet: #6d28d9;
@@ -263,46 +312,56 @@
 
 /*
  * Staff work areas get their own accent, so staff always know which view they are in:
- * indigo for the admin panel, teal for the question workspace. `data-view` is set on the
- * shell (first paint) and on <html> after hydration (portals: menus, drawers).
- * The brand color (logo) stays red.
+ * copper for the admin panel, slate-sage for the question workspace (no blue, violet or
+ * second green). `data-view` is set on the shell (first paint) and on <html> after
+ * hydration (portals: menus, drawers). The brand color (logo) stays spruce green.
  */
 [data-view="admin"] {
-    --primary: oklch(0.511 0.262 277);
-    --ring: oklch(0.511 0.262 277 / 0.6);
-    --sidebar-primary: oklch(0.511 0.262 277);
-    --sidebar-accent: oklch(0.511 0.262 277 / 0.09);
-    --sidebar-accent-foreground: oklch(0.457 0.24 277);
-    --sidebar-ring: oklch(0.511 0.262 277 / 0.6);
+    --primary: #9a5b13;
+    --primary-hover: #824c0f;
+    --primary-foreground: #fbfaf7;
+    --ring: #9a5b13;
+    --accent: #f3e6d4;
+    --accent-foreground: #6b3f0c;
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--accent-foreground);
+    --sidebar-ring: var(--ring);
 }
 
 [data-view="editor"] {
-    --primary: oklch(0.511 0.096 186);
-    --ring: oklch(0.511 0.096 186 / 0.6);
-    --sidebar-primary: oklch(0.511 0.096 186);
-    --sidebar-accent: oklch(0.511 0.096 186 / 0.1);
-    --sidebar-accent-foreground: oklch(0.437 0.078 188);
-    --sidebar-ring: oklch(0.511 0.096 186 / 0.6);
+    --primary: #3f5f57;
+    --primary-hover: #334e47;
+    --primary-foreground: #fbfaf7;
+    --ring: #3f5f57;
+    --accent: #e1e9e5;
+    --accent-foreground: #2d4640;
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--accent-foreground);
+    --sidebar-ring: var(--ring);
 }
 
 .dark [data-view="admin"],
 .dark[data-view="admin"] {
-    --primary: oklch(0.585 0.233 277);
-    --ring: oklch(0.673 0.182 277 / 0.6);
-    --sidebar-primary: oklch(0.585 0.233 277);
-    --sidebar-accent: oklch(0.673 0.182 277 / 0.16);
-    --sidebar-accent-foreground: oklch(0.785 0.115 275);
-    --sidebar-ring: oklch(0.673 0.182 277 / 0.6);
+    --primary: #f0b45c;
+    --primary-hover: #f4c67f;
+    --primary-foreground: #0e1a17;
+    --ring: #f0b45c;
+    --accent: #3a2c1b;
+    --accent-foreground: #f4c98a;
 }
 
 .dark [data-view="editor"],
 .dark[data-view="editor"] {
-    --primary: oklch(0.55 0.105 186);
-    --ring: oklch(0.704 0.14 182 / 0.6);
-    --sidebar-primary: oklch(0.55 0.105 186);
-    --sidebar-accent: oklch(0.704 0.14 182 / 0.15);
-    --sidebar-accent-foreground: oklch(0.855 0.138 181);
-    --sidebar-ring: oklch(0.704 0.14 182 / 0.6);
+    --primary: #a8c4ba;
+    --primary-hover: #bed4cc;
+    --primary-foreground: #0e1a17;
+    --ring: #a8c4ba;
+    --accent: #253630;
+    --accent-foreground: #c3d8d0;
 }
 
 @layer base {

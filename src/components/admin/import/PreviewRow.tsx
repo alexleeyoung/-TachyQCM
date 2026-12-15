@@ -33,7 +33,7 @@ function Cell({ row, column, children, className }: { row: CheckedRow; column: C
       className={cn(
         className,
         level === "error" && "rounded-sm bg-destructive/10 px-0.5 text-destructive underline decoration-wavy decoration-destructive/70",
-        level === "warning" && "rounded-sm bg-amber-500/10 px-0.5 underline decoration-amber-500 decoration-dotted",
+        level === "warning" && "rounded-sm bg-warning-soft px-0.5 underline decoration-warning decoration-dotted",
       )}
     >
       {children}
@@ -44,8 +44,8 @@ function Cell({ row, column, children, className }: { row: CheckedRow; column: C
 function StatusIcon({ row }: { row: CheckedRow }) {
   if (row.excluded) return <X className="size-4 text-muted-foreground" aria-label="Exclue" />;
   if (hasError(row)) return <CircleX className="size-4 text-destructive" aria-label="Erreur" />;
-  if (row.issues.length > 0) return <AlertTriangle className="size-4 text-amber-600" aria-label="Avertissement" />;
-  return <CircleCheck className="size-4 text-emerald-600" aria-label="Valide" />;
+  if (row.issues.length > 0) return <AlertTriangle className="size-4 text-warning" aria-label="Avertissement" />;
+  return <CircleCheck className="size-4 text-success" aria-label="Valide" />;
 }
 
 const empty = <span className="italic text-muted-foreground">vide</span>;
@@ -62,7 +62,7 @@ export function PreviewRow({ row, pending, onEdit, onToggleExclude, onCreateCour
     <li
       className={cn(
         "grid gap-2 border-l-4 px-3 py-3 sm:px-4",
-        row.excluded ? "border-l-transparent bg-muted/30 opacity-60" : error ? "border-l-destructive" : row.issues.length > 0 ? "border-l-amber-500" : "border-l-emerald-500/60",
+        row.excluded ? "border-l-transparent bg-muted/30 opacity-60" : error ? "border-l-destructive" : row.issues.length > 0 ? "border-l-warning" : "border-l-success/60",
       )}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -123,7 +123,7 @@ export function PreviewRow({ row, pending, onEdit, onToggleExclude, onCreateCour
       ) : (
         <ul className="grid gap-0.5 text-xs sm:grid-cols-2">
           {(options.length > 0 ? OPTION_COLUMNS.slice(0, OPTION_COLUMNS.indexOf(options[options.length - 1]) + 1) : []).map((c) => (
-            <li key={c} className={cn("flex gap-1.5", correct.has(c) && "font-medium text-emerald-700 dark:text-emerald-400")}>
+            <li key={c} className={cn("flex gap-1.5", correct.has(c) && "font-medium text-success")}>
               <span className="w-4 shrink-0 font-semibold">{c}.</span>
               <Cell row={row} column={c} className="line-clamp-2">
                 {cells[c] || empty}
@@ -147,7 +147,7 @@ export function PreviewRow({ row, pending, onEdit, onToggleExclude, onCreateCour
       {!row.excluded && row.issues.length > 0 && (
         <ul className="grid gap-1 text-xs">
           {row.issues.map((issue, i) => (
-            <li key={i} className={cn("flex flex-wrap items-center gap-x-2", issue.level === "error" ? "text-destructive" : "text-amber-700 dark:text-amber-400")}>
+            <li key={i} className={cn("flex flex-wrap items-center gap-x-2", issue.level === "error" ? "text-destructive" : "text-warning")}>
               <span>
                 {issue.column && <span className="font-medium">{COLUMN_LABELS[issue.column]} : </span>}
                 {issue.message}

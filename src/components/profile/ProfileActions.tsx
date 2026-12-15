@@ -127,7 +127,7 @@ export function ProfileActions({ handle, name, reportedByMe, canModerate, hasPho
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Annuler</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
+              className="bg-danger text-danger-foreground hover:bg-danger/90"
               disabled={pending}
               onClick={(e) => {
                 e.preventDefault();

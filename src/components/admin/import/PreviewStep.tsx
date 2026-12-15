@@ -148,13 +148,13 @@ export function PreviewStep({ initial, exam, canPublish, canCreateCourse, onCanc
           <FileSpreadsheet className="size-4 text-muted-foreground" aria-hidden="true" /> 3. Vérification · {initial.fileName}
         </CardTitle>
         <CardDescription aria-live="polite">
-          <span className="font-medium text-emerald-700 dark:text-emerald-400">{plural(summary.valid, "valide")}</span>
+          <span className="font-medium text-success">{plural(summary.valid, "valide")}</span>
           {" · "}
           <span className={summary.errors > 0 ? "font-medium text-destructive" : undefined}>
             {summary.errors} erreur{summary.errors > 1 ? "s" : ""}
           </span>
           {" · "}
-          <span className={summary.warnings > 0 ? "font-medium text-amber-700 dark:text-amber-400" : undefined}>
+          <span className={summary.warnings > 0 ? "font-medium text-warning" : undefined}>
             {plural(summary.warnings, "avertissement")}
           </span>
           {summary.excluded > 0 && ` · ${summary.excluded} exclue${summary.excluded > 1 ? "s" : ""}`}
@@ -164,8 +164,8 @@ export function PreviewStep({ initial, exam, canPublish, canCreateCourse, onCanc
 
       <CardContent className="grid gap-3 py-4">
         {initial.headerMessages.map((m, i) => (
-          <Alert key={i} className={m.level === "error" ? "border-destructive/40" : "border-amber-500/40 bg-amber-500/5"}>
-            <AlertTriangle className={m.level === "error" ? "text-destructive" : "text-amber-600"} aria-hidden="true" />
+          <Alert key={i} className={m.level === "error" ? "border-destructive/40" : "border-warning/40 bg-warning-soft/60"}>
+            <AlertTriangle className={m.level === "error" ? "text-destructive" : "text-warning"} aria-hidden="true" />
             <AlertDescription>{m.message}</AlertDescription>
           </Alert>
         ))}

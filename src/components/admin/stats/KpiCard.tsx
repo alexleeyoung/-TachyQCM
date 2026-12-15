@@ -17,8 +17,8 @@ interface KpiCardProps {
 }
 
 const DIRECTION = {
-  up: { icon: ArrowUpRight, word: "en hausse", tone: "text-emerald-700 dark:text-emerald-400" },
-  down: { icon: ArrowDownRight, word: "en baisse", tone: "text-red-700 dark:text-red-400" },
+  up: { icon: ArrowUpRight, word: "en hausse", tone: "text-success" },
+  down: { icon: ArrowDownRight, word: "en baisse", tone: "text-danger" },
   flat: { icon: Minus, word: "stable", tone: "text-muted-foreground" },
 } as const;
 

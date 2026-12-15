@@ -155,7 +155,7 @@ function PaymentContent({ year, index, canUpload, uploadAvailable, showPaymentDe
 function SuccessView({ yearName, onClose }: { yearName: string; onClose: () => void }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center" role="status">
-      <span className="flex size-20 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 motion-safe:animate-pop-in dark:text-emerald-400">
+      <span className="flex size-20 items-center justify-center rounded-full bg-success-soft text-success motion-safe:animate-pop-in">
         <CircleCheck className="size-10" aria-hidden="true" />
       </span>
       <div className="grid gap-1">

@@ -65,11 +65,11 @@ export function UserHeader({ user, now }: UserHeaderProps) {
             <h1 className="truncate text-xl font-bold tracking-tight">{user.name ?? user.email}</h1>
             <RoleBadge role={user.role} />
             {user.emailVerifiedAt ? (
-              <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1 text-xs text-success">
                 <CircleCheck className="size-3.5" aria-hidden="true" /> Email vérifié
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+              <span className="inline-flex items-center gap-1 text-xs text-warning">
                 <CircleDashed className="size-3.5" aria-hidden="true" /> Email non vérifié
               </span>
             )}

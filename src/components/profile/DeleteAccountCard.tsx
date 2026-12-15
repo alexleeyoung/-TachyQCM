@@ -150,7 +150,7 @@ function DeleteAccountForm({ info, className, footer }: DeleteAccountFormProps) 
         )}
       </div>
       {footer(
-        <SubmitButton disabled={!ready} className="h-10 bg-destructive text-white hover:bg-destructive/90">
+        <SubmitButton disabled={!ready} className="h-10 bg-danger text-danger-foreground hover:bg-danger/90">
           Supprimer définitivement
         </SubmitButton>,
       )}

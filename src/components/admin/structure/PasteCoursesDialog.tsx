@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 const STATUS: Record<PastedLineStatus, { label: string; className: string } | null> = {
   new: null,
-  duplicate: { label: "Doublon", className: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
+  duplicate: { label: "Doublon", className: "bg-warning-soft text-warning" },
   exists: { label: "Existe déjà", className: "bg-muted text-muted-foreground" },
   invalid: { label: "2 à 120 caractères", className: "bg-destructive/10 text-destructive" },
 };

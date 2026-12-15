@@ -121,7 +121,7 @@ export function CoverageGrid({ coverage, options, onCreate, onRequest }: Coverag
                         >
                           {cell.exam.published}
                           {cell.exam.drafts > 0 && (
-                            <span className="text-xs font-medium text-amber-700 dark:text-amber-400">+{cell.exam.drafts}</span>
+                            <span className="text-xs font-medium text-warning">+{cell.exam.drafts}</span>
                           )}
                           {cell.exam.assignee && (
                             <UserRound
@@ -167,7 +167,7 @@ export function CoverageGrid({ coverage, options, onCreate, onRequest }: Coverag
         </table>
       </Card>
       <p className="text-xs text-muted-foreground">
-        Chiffre = questions publiées, <span className="text-amber-700 dark:text-amber-400">+n</span> = brouillons,{" "}
+        Chiffre = questions publiées, <span className="text-warning">+n</span> = brouillons,{" "}
         <UserRound className="inline size-3 text-primary" aria-hidden="true" /> = attribué à un sous-admin.{" "}
         {onCreate ? "Une case vide crée l'examen." : onRequest ? "Une case vide demande l'examen à un admin." : "Une case vide : aucun examen, demande-le à un admin."}
       </p>

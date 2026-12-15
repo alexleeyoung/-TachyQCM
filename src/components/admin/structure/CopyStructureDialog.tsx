@@ -22,7 +22,7 @@ type Step = { kind: "choose" } | { kind: "preview"; levels: CopyLevelPreview[] }
 
 const STATUS_CLASS = {
   new: "text-correct",
-  added: "text-amber-700 dark:text-amber-400",
+  added: "text-warning",
   nothing: "text-muted-foreground",
 } as const;
 

@@ -65,7 +65,7 @@ export function OptionsField(props: OptionsFieldProps) {
                   className={cn(
                     "mt-1 flex size-8 shrink-0 items-center justify-center text-sm font-semibold transition-colors",
                     single ? "rounded-full" : "rounded-lg",
-                    o.isCorrect ? "bg-correct text-white dark:text-background" : "bg-muted text-foreground",
+                    o.isCorrect ? "bg-success text-success-foreground" : "bg-muted text-foreground",
                   )}
                   aria-hidden="true"
                 >
@@ -95,7 +95,7 @@ export function OptionsField(props: OptionsFieldProps) {
                   aria-label={`${label} juste (Alt + ${label})`}
                   title={`Juste (Alt + ${label})`}
                   onClick={() => props.onToggle(i)}
-                  className={cn("mt-0.5 shrink-0", o.isCorrect && "bg-correct text-white hover:bg-correct/90 dark:text-background")}
+                  className={cn("mt-0.5 shrink-0", o.isCorrect && "bg-success text-success-foreground hover:bg-success/90")}
                 >
                   <Check />
                 </Button>

@@ -1,51 +1,39 @@
 "use client";
 
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
+/** One click switches between Clair and Sombre (no "Système": the site is Clair by default). */
 export function ThemeToggle({ className }: { className?: string }) {
+  const { resolvedTheme, setTheme } = useTheme();
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className={cn("rounded-xl text-muted-foreground hover:text-foreground", className)}
-          aria-label="Changer le thème"
-        >
-          <Sun className="dark:hidden" />
-          <Moon className="hidden dark:block" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <ThemeRadioItems />
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className={cn("rounded-xl text-muted-foreground hover:text-foreground", className)}
+      aria-label="Changer le thème (clair / sombre)"
+      title="Changer le thème"
+      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+    >
+      <Sun className="dark:hidden" />
+      <Moon className="hidden dark:block" />
+    </Button>
   );
 }
 
-/** Clair / Sombre / Système, also used inside the staff user menu on phones. */
+/** Clair / Sombre, also used inside the staff user menu on phones. */
 export function ThemeRadioItems() {
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   return (
-    <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+    <DropdownMenuRadioGroup value={resolvedTheme === "dark" ? "dark" : "light"} onValueChange={setTheme}>
       <DropdownMenuRadioItem value="light">
         <Sun /> Clair
       </DropdownMenuRadioItem>
       <DropdownMenuRadioItem value="dark">
         <Moon /> Sombre
-      </DropdownMenuRadioItem>
-      <DropdownMenuRadioItem value="system">
-        <Monitor /> Système
       </DropdownMenuRadioItem>
     </DropdownMenuRadioGroup>
   );

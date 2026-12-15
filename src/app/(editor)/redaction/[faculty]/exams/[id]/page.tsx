@@ -77,7 +77,7 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
           Tu as saisi {plural(counts.mine, "question")} sur {counts.total}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
+          <span className="size-2 rounded-full bg-warning" aria-hidden="true" />
           {plural(counts.drafts, "brouillon")}
         </span>
         <span className="text-muted-foreground">

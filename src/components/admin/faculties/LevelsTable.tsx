@@ -131,8 +131,8 @@ function LevelSheet({ level, onClose }: { level: AdminLevel; onClose: () => void
         <FieldError>{errors.slug?.[0]}</FieldError>
       </Field>
       {values.slug.trim() !== expected.slug && (
-        <Alert className="border-amber-500/40 bg-amber-500/5">
-          <TriangleAlert className="text-amber-600" aria-hidden="true" />
+        <Alert className="border-warning/40 bg-warning-soft/60">
+          <TriangleAlert className="text-warning" aria-hidden="true" />
           <AlertDescription>Les liens déjà partagés avec l&apos;ancien slug ne choisiront plus ce niveau.</AlertDescription>
         </Alert>
       )}

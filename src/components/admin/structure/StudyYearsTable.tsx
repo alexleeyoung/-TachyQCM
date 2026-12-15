@@ -90,7 +90,7 @@ export function StudyYearsTable({ rows, now }: { rows: AdminFacultyYearRow[]; no
       <span className="inline-flex flex-col items-end gap-1">
         <span>{formatPrice(row.year.priceDzd)}</span>
         {launch && (
-          <Badge variant="secondary" className="bg-amber-500/15 font-normal text-amber-700 dark:text-amber-400">
+          <Badge variant="secondary" className="bg-warning-soft font-normal text-warning">
             {launch}
           </Badge>
         )}
@@ -231,7 +231,7 @@ function subscribersNote(count: number): string {
 
 export function UnlocksAllTag() {
   return (
-    <Badge variant="secondary" className="gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-400">
+    <Badge variant="secondary" className="gap-1 bg-warning-soft text-warning">
       <Crown className="size-3" aria-hidden="true" /> Débloque toutes les années
     </Badge>
   );
