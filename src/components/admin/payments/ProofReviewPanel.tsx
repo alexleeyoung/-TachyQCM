@@ -92,8 +92,8 @@ export function ProofReviewPanel({ proof, imageUrl, imageLoading, rejecting, onR
 
         <Card className="gap-3 px-4 py-4">
           <div className="flex flex-wrap gap-2">
-            <Button className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700" onClick={onApprove}>
-              <Check /> Approuver <Kbd className="hidden bg-white/20 text-white lg:inline-flex">A</Kbd>
+            <Button className="flex-1 bg-success text-success-foreground hover:bg-success/90" onClick={onApprove}>
+              <Check /> Approuver <Kbd className="hidden bg-success-foreground/20 text-success-foreground lg:inline-flex">A</Kbd>
             </Button>
             <Button variant="outline" className="flex-1" aria-expanded={rejecting} onClick={() => onRejectingChange(!rejecting)}>
               <X /> Refuser <Kbd className="hidden lg:inline-flex">R</Kbd>

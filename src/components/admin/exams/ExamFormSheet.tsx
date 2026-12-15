@@ -252,8 +252,8 @@ export function ExamFormSheet({ target, options, onClose, onCreated }: ExamFormS
       </Field>
 
       {shownDuplicate && (
-        <Alert className="border-amber-500/40 bg-amber-500/5">
-          <CopyX className="text-amber-600" aria-hidden="true" />
+        <Alert className="border-warning/40 bg-warning-soft/60">
+          <CopyX className="text-warning" aria-hidden="true" />
           <AlertTitle>Cet examen existe déjà</AlertTitle>
           <AlertDescription>
             <Link href={adminPath(`/exams/${shownDuplicate}`)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">

@@ -120,8 +120,8 @@ export function GenerateCodesSheet({ open, onOpenChange, years, labels, now, def
         <FieldError>{errors.facultyYearId?.[0] && "Choisis un niveau."}</FieldError>
       </Field>
       {year && !year.isActive && (
-        <Alert className="border-amber-500/40 bg-amber-500/5">
-          <TriangleAlert className="text-amber-600" aria-hidden="true" />
+        <Alert className="border-warning/40 bg-warning-soft/60">
+          <TriangleAlert className="text-warning" aria-hidden="true" />
           <AlertDescription>Cette année n&apos;est pas encore visible par les étudiants. Les codes fonctionneront quand même.</AlertDescription>
         </Alert>
       )}

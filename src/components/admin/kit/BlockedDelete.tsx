@@ -15,8 +15,8 @@ interface BlockedDeleteProps {
 /** Explains a refused delete (database Restrict rule) instead of a bare error. */
 export function BlockedDelete({ title, reason, links = [] }: BlockedDeleteProps) {
   return (
-    <Alert className="border-amber-500/40 bg-amber-500/5">
-      <ShieldAlert className="text-amber-600" aria-hidden="true" />
+    <Alert className="border-warning/40 bg-warning-soft/60">
+      <ShieldAlert className="text-warning" aria-hidden="true" />
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="grid gap-2">
         <p>{reason}</p>

@@ -15,7 +15,7 @@ export function FormAlert({ error, message }: { error?: string; message?: string
   if (message) {
     return (
       <Alert role="status">
-        <CircleCheck className="text-emerald-600 dark:text-emerald-400" />
+        <CircleCheck className="text-success" />
         <AlertDescription className="text-foreground">{message}</AlertDescription>
       </Alert>
     );

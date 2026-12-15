@@ -10,8 +10,8 @@ interface AuditDiffProps {
   showAll: boolean;
 }
 
-const REMOVED = "bg-red-500/10 text-red-900 dark:text-red-200";
-const ADDED = "bg-emerald-500/10 text-emerald-900 dark:text-emerald-200";
+const REMOVED = "bg-danger-soft text-danger";
+const ADDED = "bg-success-soft text-success";
 
 /** Before / after, field by field: removed in red, added in green, long texts word by word. */
 export function AuditDiff({ before, after, names, showAll }: AuditDiffProps) {
@@ -43,7 +43,7 @@ function DiffValue({ row, names }: { row: DiffRow; names: AuditNames }) {
 
   if (row.status === "same") return <Text>{after}</Text>;
   if (row.status === "added") return <Text className={ADDED} sr="Ajouté : ">{after}</Text>;
-  if (row.status === "removed") return <Text className={cn(REMOVED, "line-through decoration-red-500/50")} sr="Retiré : ">{before}</Text>;
+  if (row.status === "removed") return <Text className={cn(REMOVED, "line-through decoration-danger/50")} sr="Retiré : ">{before}</Text>;
 
   if (isLongText(before, after)) {
     return (
@@ -52,7 +52,7 @@ function DiffValue({ row, names }: { row: DiffRow; names: AuditNames }) {
           part.kind === "same" ? (
             <span key={i}>{part.text}</span>
           ) : part.kind === "removed" ? (
-            <del key={i} className={cn(REMOVED, "rounded-sm decoration-red-500/60")}>
+            <del key={i} className={cn(REMOVED, "rounded-sm decoration-danger/60")}>
               {part.text}
             </del>
           ) : (

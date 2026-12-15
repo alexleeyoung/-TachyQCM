@@ -55,7 +55,7 @@ function Warning({ icon: Icon, label, className }: { icon: typeof Flag; label: s
 export function WarningIcons({ row }: { row: BankRow }) {
   return (
     <span className="flex items-center gap-1.5 text-muted-foreground">
-      {row.noExplanation && <Warning icon={NotebookPen} label="Sans explication" className="text-amber-600 dark:text-amber-400" />}
+      {row.noExplanation && <Warning icon={NotebookPen} label="Sans explication" className="text-warning" />}
       {row.hasImage && <Warning icon={ImageIcon} label="Avec image" />}
       {row.openReports > 0 && (
         <Warning icon={Flag} label={row.openReports > 1 ? `${row.openReports} signalements ouverts` : "1 signalement ouvert"} className="text-wrong" />

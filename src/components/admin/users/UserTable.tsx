@@ -106,7 +106,7 @@ export function UserTable({ result, size, filtered, now }: UserTableProps) {
       header: "Email",
       cell: (u) =>
         u.emailVerified ? (
-          <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+          <span className="inline-flex items-center gap-1 text-xs text-success">
             <CircleCheck className="size-3.5" aria-hidden="true" /> Vérifié
           </span>
         ) : (
@@ -121,7 +121,7 @@ export function UserTable({ result, size, filtered, now }: UserTableProps) {
       cell: (u) => (
         <span className="flex items-center gap-1.5">
           {u.connected && (
-            <span className="size-2 shrink-0 rounded-full bg-emerald-500" title="Connecté sur un appareil">
+            <span className="size-2 shrink-0 rounded-full bg-success" title="Connecté sur un appareil">
               <span className="sr-only">Connecté</span>
             </span>
           )}

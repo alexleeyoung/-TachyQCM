@@ -7,10 +7,10 @@ import { cn } from "@/lib/utils";
 export function LaunchPrice({ label, className }: { label: string; className?: string }) {
   return (
     <p className={cn("flex flex-wrap items-center gap-1.5 text-xs", className)}>
-      <Badge className="gap-1 bg-amber-500/15 text-amber-800 dark:text-amber-300">
+      <Badge className="gap-1 bg-warning-soft text-warning">
         <Sparkles className="size-3" aria-hidden="true" /> Prix de lancement
       </Badge>
-      <span className="font-medium text-amber-800 dark:text-amber-300">{label}</span>
+      <span className="font-medium text-warning">{label}</span>
     </p>
   );
 }

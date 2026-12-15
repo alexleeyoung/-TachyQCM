@@ -16,11 +16,11 @@ export function appUrl(path: string): string {
 
 function layout(title: string, body: string, cta?: { label: string; url: string }): string {
   const button = cta
-    ? `<p style="margin:28px 0"><a href="${cta.url}" style="background:#dc2626;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">${cta.label}</a></p>
+    ? `<p style="margin:28px 0"><a href="${cta.url}" style="background:#1f7a5c;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">${cta.label}</a></p>
        <p style="font-size:13px;color:#6b7280">Si le bouton ne marche pas, copie ce lien :<br><a href="${cta.url}" style="color:#6b7280;word-break:break-all">${cta.url}</a></p>`
     : "";
   return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#111827">
-    <p style="font-size:20px;font-weight:700;margin:0 0 20px">Tachy<span style="color:#dc2626">QCM</span></p>
+    <p style="font-size:20px;font-weight:700;margin:0 0 20px">Tachy<span style="color:#1f7a5c">QCM</span></p>
     <h1 style="font-size:18px;margin:0 0 12px">${title}</h1>
     ${body}${button}
     <p style="font-size:12px;color:#9ca3af;margin-top:32px">Tu reçois cet email parce qu'une action a été faite sur ton compte TachyQCM. Si ce n'est pas toi, ignore-le.</p>

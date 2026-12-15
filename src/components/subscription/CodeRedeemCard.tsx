@@ -97,7 +97,7 @@ export function CodeRedeemCard({ disabled }: { disabled: boolean }) {
           </div>
 
           {state.message ? (
-            <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+            <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-success-soft px-3 py-2.5 text-sm font-medium text-success">
               <CircleCheck className="size-5 shrink-0 motion-safe:animate-pop-in" aria-hidden="true" />
               <span className="min-w-0 flex-1">{state.message}</span>
               {elsewhere && (

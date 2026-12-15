@@ -3,9 +3,9 @@ import { STATUS_META, type AdminStatus } from "@/lib/admin/status";
 import { cn } from "@/lib/utils";
 
 const TONES = {
-  green: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400",
-  orange: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-  red: "bg-red-500/12 text-red-700 dark:text-red-400",
+  green: "bg-success-soft text-success",
+  orange: "bg-warning-soft text-warning",
+  red: "bg-danger-soft text-danger",
   grey: "bg-muted text-muted-foreground",
   blue: "bg-sky-500/12 text-sky-700 dark:text-sky-400",
 } as const;

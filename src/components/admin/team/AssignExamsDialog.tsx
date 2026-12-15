@@ -173,7 +173,7 @@ export function AssignExamsDialog({ faculty, team, options, exams }: AssignExams
         </div>
 
         <DialogFooter className="items-center gap-2">
-          {moving > 0 && <p className="mr-auto text-xs text-amber-700 dark:text-amber-400">{plural(moving, "examen")} changera de responsable.</p>}
+          {moving > 0 && <p className="mr-auto text-xs text-warning">{plural(moving, "examen")} changera de responsable.</p>}
           <Button variant="outline" onClick={() => reset(false)}>
             Annuler
           </Button>

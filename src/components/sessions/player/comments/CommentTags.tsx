@@ -24,7 +24,7 @@ export function QuestionAuthorBadge() {
 /** "Contributeur", "Contributeur confirmé", "Référence" (comments part 4). */
 export function ReputationTag({ label }: { label: string }) {
   return (
-    <Badge variant="outline" className="h-5 gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+    <Badge variant="outline" className="h-5 gap-1 border-warning/40 bg-warning-soft px-1.5 text-[11px] text-warning">
       <Award className="size-3" aria-hidden="true" />
       {label}
     </Badge>

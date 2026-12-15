@@ -198,7 +198,7 @@ function GlobalLinkCard({ link }: { link: GlobalLink }) {
         <span className="flex items-center gap-2 font-semibold">
           {link.label}
           {link.badge !== undefined && link.badge > 0 && (
-            <Badge className="bg-wrong text-white tabular-nums">
+            <Badge className="bg-danger text-danger-foreground tabular-nums">
               {link.badge}
               <span className="sr-only"> en attente</span>
             </Badge>

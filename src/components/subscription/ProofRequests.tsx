@@ -13,7 +13,7 @@ import type { ProofRequest, ProofStatus } from "@/types/subscription";
 
 const STATUS: Record<ProofStatus, { label: string; icon: typeof Hourglass; tile: string }> = {
   PENDING: { label: "En vérification", icon: Hourglass, tile: "bg-qcm/15 text-qcm" },
-  APPROVED: { label: "Approuvé", icon: CircleCheck, tile: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" },
+  APPROVED: { label: "Approuvé", icon: CircleCheck, tile: "bg-success-soft text-success" },
   REJECTED: { label: "Refusé", icon: CircleX, tile: "bg-destructive/15 text-destructive" },
 };
 
@@ -31,7 +31,7 @@ function StatusTrack({ status }: { status: ProofStatus }) {
               "rounded-full px-2 py-0.5 font-medium",
               i < current && "bg-muted text-muted-foreground",
               i === current && status === "REJECTED" && "bg-destructive/15 text-destructive",
-              i === current && status === "APPROVED" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+              i === current && status === "APPROVED" && "bg-success-soft text-success",
               i === current && status === "PENDING" && "bg-qcm/15 text-qcm",
               i > current && "text-muted-foreground/60",
             )}

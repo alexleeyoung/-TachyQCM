@@ -30,7 +30,7 @@ interface ExamTableProps {
 
 function FreeTag() {
   return (
-    <Badge variant="secondary" className="gap-1 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400">
+    <Badge variant="secondary" className="gap-1 bg-success-soft text-success">
       <Gift aria-hidden="true" /> Gratuit
     </Badge>
   );
@@ -70,7 +70,7 @@ export function ExamTable({ rows, totalAll, now, manage, viewerId }: ExamTablePr
     ...(showMine
       ? [{ key: "mine", header: "Mes qst", numeric: true, cell: (e: AdminExamRow) => <Count n={e.mine ?? 0} tone="font-medium text-primary" /> }]
       : []),
-    { key: "drafts", header: "Brouil.", numeric: true, cell: (e) => <Count n={e.drafts} tone="font-medium text-amber-700 dark:text-amber-400" /> },
+    { key: "drafts", header: "Brouil.", numeric: true, cell: (e) => <Count n={e.drafts} tone="font-medium text-warning" /> },
     { key: "cases", header: "Cas", numeric: true, cell: (e) => <Count n={e.cases} /> },
     {
       key: "assignee",

@@ -19,7 +19,7 @@ const RESIDANAT_FEATURES = ["Résidanat + 1ère à 6ème année", "Corrections e
 function OfferStatus({ year, included }: { year: YearOffer; included: boolean }) {
   if (included) {
     return (
-      <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-success">
         <Sparkles className="size-3.5" aria-hidden="true" /> Inclus dans ton Résidanat
       </p>
     );
@@ -33,7 +33,7 @@ function OfferStatus({ year, included }: { year: YearOffer; included: boolean })
   }
   if (year.coverageEnd) {
     return (
-      <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-success">
         <CircleCheck className="size-3.5" aria-hidden="true" /> Active jusqu&apos;au {formatDate(year.coverageEnd)}
       </p>
     );
@@ -73,7 +73,7 @@ export function YearOffers({ years, residanatActive }: { years: YearOffer[]; res
                   <div
                     className={cn(
                       "flex h-full flex-col overflow-hidden rounded-2xl border bg-card transition-[box-shadow,transform] duration-200 md:hover:-translate-y-0.5 md:hover:shadow-card-hover",
-                      year.unlocksAllYears && "border-amber-400/40",
+                      year.unlocksAllYears && "border-warning/40",
                     )}
                   >
                     <div className={cn("flex items-center justify-between gap-3 bg-gradient-to-br to-transparent px-4 pt-4 pb-3", style.band)}>
@@ -101,7 +101,7 @@ export function YearOffers({ years, residanatActive }: { years: YearOffer[]; res
                       <ul className="grid gap-1.5">
                         {(year.unlocksAllYears ? RESIDANAT_FEATURES : YEAR_FEATURES).map((feature) => (
                           <li key={feature} className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Check className="size-4 shrink-0 text-emerald-500" aria-hidden="true" /> {feature}
+                            <Check className="size-4 shrink-0 text-success" aria-hidden="true" /> {feature}
                           </li>
                         ))}
                       </ul>

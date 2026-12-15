@@ -35,8 +35,8 @@ export function AssignmentBanner({ faculty, examId, assignee, viewerId }: Assign
       );
     }
     return (
-      <Alert className="border-amber-500/40 bg-amber-500/8">
-        <TriangleAlert className="text-amber-700 dark:text-amber-400" aria-hidden="true" />
+      <Alert className="border-warning/40 bg-warning-soft/60">
+        <TriangleAlert className="text-warning" aria-hidden="true" />
         <AlertTitle>Attribué à {assignee.name}</AlertTitle>
         <AlertDescription>
           Cet examen est en cours de saisie par {assignee.name}. Tu peux quand même y ajouter des questions : vérifie d&apos;abord ce qui est déjà saisi

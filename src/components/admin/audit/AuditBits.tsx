@@ -7,9 +7,9 @@ import { cn } from "@/lib/utils";
 import type { AuditActionName, AuditActor } from "@/types/admin-audit";
 
 const ACTION_TONE: Record<AuditActionName, string> = {
-  CREATE: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  CREATE: "border-success/30 bg-success-soft text-success",
   UPDATE: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  DELETE: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300",
+  DELETE: "border-danger/30 bg-danger-soft text-danger",
   PUBLISH: "border-primary/30 bg-primary/10 text-primary",
 };
 

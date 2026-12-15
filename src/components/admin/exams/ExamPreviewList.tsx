@@ -17,7 +17,7 @@ function PreviewCard({ q, total, inCase }: { q: PreviewQuestion; total: number; 
   return (
     <article
       aria-label={`Question ${q.number}`}
-      className={cn("grid gap-4 rounded-2xl border bg-card p-4 shadow-card sm:p-6", q.status === "DRAFT" && "border-dashed border-amber-500/60")}
+      className={cn("grid gap-4 rounded-2xl border bg-card p-4 shadow-card sm:p-6", q.status === "DRAFT" && "border-dashed border-warning/60")}
     >
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="eyebrow">
@@ -43,7 +43,7 @@ function PreviewCard({ q, total, inCase }: { q: PreviewQuestion; total: number; 
           Zone de réponse libre de l&apos;étudiant
         </div>
       ) : q.options.length === 0 ? (
-        <p className="text-sm text-amber-700 dark:text-amber-400">Aucune option saisie.</p>
+        <p className="text-sm text-warning">Aucune option saisie.</p>
       ) : (
         <ul className="grid gap-2" aria-label="Options">
           {q.options.map((o) => (

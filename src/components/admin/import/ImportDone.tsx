@@ -35,7 +35,7 @@ export function ImportDone({ result, exam, canPublish, onAnother }: ImportDonePr
     <Card>
       <CardContent className="grid gap-4">
         <div className="flex items-start gap-3">
-          <CircleCheck className="mt-0.5 size-6 shrink-0 text-emerald-600 motion-safe:animate-pop-in" aria-hidden="true" />
+          <CircleCheck className="mt-0.5 size-6 shrink-0 text-success motion-safe:animate-pop-in" aria-hidden="true" />
           <div className="grid gap-1">
             <p className="font-semibold" role="status">
               {undone

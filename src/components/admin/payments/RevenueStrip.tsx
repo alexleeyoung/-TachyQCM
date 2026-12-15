@@ -65,7 +65,7 @@ export function RevenueStrip({ revenue, currentMonth, monthHref, facultyName }: 
         <Total label={monthLabel(revenue.month)} line={revenue.current} strong />
         <Total label={monthLabel(previousMonth)} line={revenue.previous} />
         {change && (
-          <Badge variant="secondary" className={cn("mb-1 tabular-nums", change.startsWith("+") && "text-emerald-700 dark:text-emerald-400", change.startsWith("−") && "text-red-700 dark:text-red-400")}>
+          <Badge variant="secondary" className={cn("mb-1 tabular-nums", change.startsWith("+") && "text-success", change.startsWith("−") && "text-danger")}>
             {change} vs {monthLabel(previousMonth).split(" ")[0]}
           </Badge>
         )}

@@ -40,7 +40,7 @@ function CommentCard({ c, now }: { c: ProfileComment; now: number }) {
           · <time dateTime={c.createdAt}>{formatRelative(c.createdAt, now)}</time>
         </span>
         {c.hidden && (
-          <Badge variant="outline" className="h-5 gap-1 border-amber-500/40 px-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+          <Badge variant="outline" className="h-5 gap-1 border-warning/40 px-1.5 text-[11px] text-warning">
             <EyeOff className="size-3" aria-hidden="true" /> Masqué
           </Badge>
         )}

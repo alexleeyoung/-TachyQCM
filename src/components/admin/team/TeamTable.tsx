@@ -27,7 +27,7 @@ function Rate({ member }: { member: TeamMemberStats }) {
   if (rate === null) return <span className="text-muted-foreground/60" title="Aucune question relue pour l'instant">–</span>;
   return (
     <span
-      className={cn(rate >= 80 ? "text-correct" : rate >= 50 ? "text-amber-700 dark:text-amber-400" : "text-wrong")}
+      className={cn(rate >= 80 ? "text-correct" : rate >= 50 ? "text-warning" : "text-wrong")}
       title={`${member.accepted} publiées sans renvoi sur ${member.reviewed} relues`}
     >
       {rate} %
@@ -57,7 +57,7 @@ export function TeamTable({ faculty, members, now }: TeamTableProps) {
     { key: "assigned", header: "À saisir", numeric: true, cell: (m) => <Num n={m.assignedOpen} tone="font-medium text-primary" /> },
     { key: "week", header: "Cette semaine", numeric: true, cell: (m) => <Num n={m.thisWeek} tone="font-semibold" /> },
     { key: "month", header: "Ce mois", numeric: true, cell: (m) => <Num n={m.thisMonth} /> },
-    { key: "drafts", header: "Brouillons", numeric: true, cell: (m) => <Num n={m.drafts} tone="text-amber-700 dark:text-amber-400" /> },
+    { key: "drafts", header: "Brouillons", numeric: true, cell: (m) => <Num n={m.drafts} tone="text-warning" /> },
     { key: "sentBack", header: "Renvoyées", numeric: true, cell: (m) => <Num n={m.sentBack} tone="text-wrong" /> },
     { key: "published", header: "Publiées", numeric: true, cell: (m) => <Num n={m.published} tone="text-correct" /> },
     { key: "rate", header: "Taux accepté", numeric: true, cell: (m) => <Rate member={m} /> },

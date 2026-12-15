@@ -48,8 +48,8 @@ export function FavoriteDetailPanel({ state, onRetry }: { state: DetailState; on
   return (
     <div className="grid min-w-0 gap-3">
       {!detail.corrected && (
-        <p className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm">
-          <Lock className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+        <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-sm">
+          <Lock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
           Tu n&apos;as pas encore la correction de cette question. Réponds-y dans ta session pour la voir.
         </p>
       )}

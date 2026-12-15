@@ -95,7 +95,7 @@ export function EmblemField({ faculty, change, onChange, disabled }: EmblemField
           ? "Envoi d'images indisponible : le stockage public (R2_PUBLIC_BUCKET) n'est pas configuré. La faculté affiche son monogramme."
           : `Un lieu ou un symbole de la ville. PNG ou WebP carré, ${EMBLEM_MAX_BYTES / 1024} Ko maximum (réduit à 256 × 256).`}
       </FieldDescription>
-      <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+      <p className="flex items-start gap-1.5 text-xs text-warning">
         <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
         N&apos;utilise pas le logo officiel de l&apos;université sans son accord écrit.
       </p>

@@ -69,8 +69,8 @@ export function CommentDetailView({ detail, now }: { detail: CommentDetail; now:
         </Alert>
       )}
       {detail.status === "pending" && (
-        <Alert className="border-amber-500/40 bg-amber-500/5">
-          <EyeOff className="text-amber-600 dark:text-amber-300" aria-hidden="true" />
+        <Alert className="border-warning/40 bg-warning-soft/60">
+          <EyeOff className="text-warning" aria-hidden="true" />
           <AlertTitle>Masqué automatiquement par les signalements</AlertTitle>
           <AlertDescription>Les étudiants ne le voient plus. Garde-le s&apos;il est correct, sinon masque-le avec une raison.</AlertDescription>
         </Alert>

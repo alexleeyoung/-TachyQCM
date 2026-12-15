@@ -21,7 +21,7 @@ export function SimilarQuestions({ similar, questionHref }: SimilarQuestionsProp
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="text-amber-700 dark:text-amber-400">
+        <Button type="button" variant="ghost" size="sm" className="text-warning">
           <TriangleAlert /> {n} question{n > 1 ? "s" : ""} similaire{n > 1 ? "s" : ""}
         </Button>
       </PopoverTrigger>

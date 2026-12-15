@@ -30,7 +30,7 @@ export function CopyButton({ value, label, className }: CopyButtonProps) {
 
   return (
     <Button type="button" variant="ghost" size="icon-sm" className={className} onClick={copy} aria-label={`Copier ${label}`}>
-      {copied ? <Check className="text-emerald-600" /> : <Copy />}
+      {copied ? <Check className="text-success" /> : <Copy />}
     </Button>
   );
 }

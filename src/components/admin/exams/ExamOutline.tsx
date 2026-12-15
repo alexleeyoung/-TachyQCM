@@ -214,13 +214,13 @@ export function QuestionRow({ q, number, href, controls }: { q: OutlineQuestion;
       <div className="flex flex-wrap items-center gap-2 pl-9 sm:pl-0">
         <span className="max-w-40 truncate text-xs text-muted-foreground">{q.courseName}</span>
         {q.noExplanation && (
-          <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" title="Sans explication">
+          <span className="flex items-center gap-1 text-xs text-warning" title="Sans explication">
             <FileWarning className="size-3.5" aria-hidden="true" />
             <span className="sr-only">Sans explication</span>
           </span>
         )}
         {q.openReports > 0 && (
-          <span className="flex items-center gap-1 text-xs text-red-700 dark:text-red-400" title={plural(q.openReports, "signalement")}>
+          <span className="flex items-center gap-1 text-xs text-danger" title={plural(q.openReports, "signalement")}>
             <Flag className="size-3.5" aria-hidden="true" /> {q.openReports}
             <span className="sr-only">{plural(q.openReports, "signalement")} ouvert{q.openReports > 1 ? "s" : ""}</span>
           </span>
@@ -261,7 +261,7 @@ function CaseBlock({ item, numbers, paths, controls, questionControls }: CaseBlo
             </span>
           )}
           {mixed && (
-            <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" title="Le cas sera servi incomplet (brouillons non publiés)">
+            <span className="flex items-center gap-1 text-xs text-warning" title="Le cas sera servi incomplet (brouillons non publiés)">
               <TriangleAlert className="size-3.5" aria-hidden="true" />
               <span className="max-sm:sr-only">Incomplet</span>
             </span>
