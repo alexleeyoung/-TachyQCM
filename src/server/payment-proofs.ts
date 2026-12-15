@@ -19,6 +19,7 @@ import { prisma } from "@/lib/prisma";
 import { deleteReceipt, isReceiptStorageConfigured, putReceipt, receiptUrl } from "@/lib/r2";
 import { MAX_RECEIPT_BYTES, RECEIPT_RETENTION_DAYS, detectImageType } from "@/lib/subscriptions/receipts";
 import { approveProofWith } from "@/lib/subscriptions/review";
+import { getFacultyAccess } from "@/server/access";
 import { isEmailVerified } from "@/server/account";
 import { writeAudit } from "@/server/audit";
 import { sendReceiptApprovedEmail, sendReceiptRejectedEmail } from "@/server/email";
@@ -72,19 +73,10 @@ export async function submitPaymentProof(userId: string, input: ProofInput, file
   ]);
   if (!year) return { ok: false, reason: "year" };
   if (pending) return { ok: false, reason: "pending" };
-  // An active Résidanat of the SAME faculty already includes this year (F3)
-  if (!year.studyYear.unlocksAllYears) {
-    const residanat = await prisma.subscription.findFirst({
-      where: {
-        userId,
-        expiresAt: { gt: now },
-        startsAt: { lte: now },
-        facultyYear: { facultyId: year.facultyId, studyYear: { unlocksAllYears: true } },
-      },
-      select: { id: true },
-    });
-    if (residanat) return { ok: false, reason: "included" };
-  }
+  // Already included: a Résidanat of the SAME faculty (F3), or the same level bought in another
+  // faculty (visit, V5). A direct subscription here is a renewal and stays allowed.
+  const access = (await getFacultyAccess(userId, year.facultyId)).find((a) => a.id === year.id);
+  if (access && (access.via === "residanat" || access.via === "visit")) return { ok: false, reason: "included" };
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = detectImageType(bytes);

@@ -60,7 +60,7 @@ const PROOF_ERRORS = {
   unverified: UNVERIFIED,
   unavailable: "Envoi de reçu indisponible pour le moment. Réessaie plus tard.",
   year: "Cette année n'est pas disponible.",
-  included: "Cette année est déjà incluse dans ton Résidanat.",
+  included: "Tu as déjà accès à cette année : elle est incluse dans ton Résidanat ou dans ton abonnement d'une autre faculté.",
   pending: "Tu as déjà un reçu en attente pour cette année.",
   too_large: `La photo dépasse ${MAX_RECEIPT_BYTES / 1024 / 1024} Mo.`,
   bad_type: "Envoie une photo (JPEG, PNG ou WebP).",

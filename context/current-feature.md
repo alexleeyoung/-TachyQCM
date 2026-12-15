@@ -1,18 +1,33 @@
-# Current Feature
+# Current Feature: Visiting other faculties Part 1 – Access rule (same level everywhere)
 
-<!-- Feature name and a short description -->
+A running subscription to a level in one faculty also opens that same level in every other visible faculty ("visit"). Server and rules only, no UI, no migration. Spec: @context/features/cross-faculty-1-spec.md (roadmap and decisions V1–V9: @context/features/cross-faculty-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- New access rule in `src/lib/faculty/access.ts`: direct (unchanged), Résidanat of the same faculty (unchanged, F3), **visit** = active years of a visible faculty whose level matches a running subscription in another faculty
+- `AccessYear` gets `studyYearId`, `AccessInput` gets `facultyActive` and the running subscriptions of every faculty
+- New `facultyAccess(input)` returning `{ id, via: "staff" | "direct" | "residanat" | "visit", fromFacultyYearIds }` (strongest reason wins); `accessibleFacultyYearIds` built on it, no caller changes; `isVisitOnly` helper
+- `src/server/access.ts`: `getAccessibleFacultyYearIds` reads running subscriptions of every faculty (still 2 parallel queries, React `cache`); new `getFacultyAccess`; `canEnterFaculty` / `canOpenFacultyYear` unchanged
+- Every direct reader of `subscriptions` checked against the spec's table; `resolveYear` accepts a visited year
+- Receipt upload (and later Chargily checkout) refused for a level already covered by a visit, with a French message; codes not refused
+- Sessions, player, answers, favorites, comments, discussion and profiles work in a visited faculty through the same access function; sessions locked / unlocked with the source subscription
+- Vitest: every example of the spec's table, strongest reason, inactive years / faculties ignored, Résidanat bonus stays home, staff unchanged, `fromFacultyYearIds` with two sources; action test for the receipt refusal
+- New `npm run cross-faculty:check` (dev branch only, temporary students, cleaned up) covering the 7 scenarios of the spec; existing checks re-run (`faculty`, `sessions`, `exam-sessions`, `player`, `comments-1`, `comments-6`, `favorites`)
+- Overview: Business Rule 1 and Features A updated
+- Lint, type-check, `npm test` and build pass
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner decisions (2026-12-15), keep it simple: V1 all subscription sources give visits; V2 Résidanat opens Résidanat everywhere but its 6-year bonus stays home; V3 no visits to hidden faculties or hidden years; V4 one price per level in every faculty; V9 admin numbers unchanged; ideas X1–X10 not built.
+- Sessions never mix faculties: to play Oran's questions the student goes to Oran (owner decision).
+- A visit is never stored: computed from subscriptions, so expiry, renewal, transfer and admin "Terminer" apply at once.
+- `faculty:check`'s "Oran-only student sees no Alger content" becomes "sees only the same level".
+- UI (switcher, "Inclus" offers, chip, comment level tag) is part 2; admin price warning and docs are part 3.
+
 ## History
 
 <!--keep this updated earliest to latest -->

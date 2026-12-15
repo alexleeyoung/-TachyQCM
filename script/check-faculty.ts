@@ -14,7 +14,7 @@ import { formatCode } from "@/lib/subscriptions/codes";
 import { EMPTY_FILTERS } from "@/lib/sessions/filters";
 import { getAccessibleFacultyYearIds } from "@/server/access";
 import { redeemCode } from "@/server/codes";
-import { getContinueSessions, getNewExamsSince, getShellData } from "@/server/dashboard";
+import { getContinueSessions, getShellData } from "@/server/dashboard";
 import { createExamSession, createQcmSession, getExamProgress, previewQcmSession } from "@/server/sessions";
 // `use cache` (getYearModules) only works inside Next: load the structure uncached here
 import { loadYearModules } from "@/server/structure";
@@ -72,16 +72,16 @@ async function accessOf(email: string, facultyId: string, years: Record<string, 
 }
 
 async function checkAccess(faculties: Record<string, string>, years: Years) {
-  console.log("Access (F3)");
+  console.log("Access (F3 + visits of the same level)");
   const allAlger = Object.keys(years.alger).sort().join(",");
   const allOran = Object.keys(years.oran).sort().join(",");
   const cases: [string, string, string, string][] = [
     ["oran@ in Oran: its 3A", "oran@tachyqcm.test", "oran", "3a"],
-    ["oran@ in Alger: nothing", "oran@tachyqcm.test", "alger", ""],
-    ["multi@ in Alger: 3A only", "multi@tachyqcm.test", "alger", "3a"],
+    ["oran@ in Alger: 3A by visit", "oran@tachyqcm.test", "alger", "3a"],
+    ["multi@ in Alger: 3A + Résidanat by visit (no 6-year bonus)", "multi@tachyqcm.test", "alger", "3a,residanat"],
     ["multi@ in Oran: Résidanat opens every Oran year", "multi@tachyqcm.test", "oran", allOran],
     ["residanat@ in Alger: every Alger year", "residanat@tachyqcm.test", "alger", allAlger],
-    ["residanat@ in Oran: nothing", "residanat@tachyqcm.test", "oran", ""],
+    ["residanat@ in Oran: Résidanat by visit only", "residanat@tachyqcm.test", "oran", "residanat"],
     ["suboran@ (sub admin) in Oran: every year", "suboran@tachyqcm.test", "oran", allOran],
     ["suboran@ (sub admin) in Alger: nothing", "suboran@tachyqcm.test", "alger", ""],
     ["admin@ in Oran: every year", "admin@tachyqcm.test", "oran", allOran],
@@ -105,23 +105,27 @@ async function checkCode(faculties: Record<string, string>, years: Years) {
   const subs = await prisma.subscription.findMany({ where: { userId: user.id }, select: { facultyYearId: true } });
   expect("one subscription, on Oran's 3A", subs.length === 1 && subs[0].facultyYearId === years.oran["3a"]);
   expect("opens Oran's 3A", (await getAccessibleFacultyYearIds(user.id, faculties.oran)).includes(years.oran["3a"]));
-  expect("opens nothing in Alger", (await getAccessibleFacultyYearIds(user.id, faculties.alger)).length === 0);
+  const inAlger = await getAccessibleFacultyYearIds(user.id, faculties.alger);
+  expect("opens only Alger's 3A by visit", inAlger.length === 1 && inAlger[0] === years.alger["3a"]);
 }
 
-/** oran@ (subscribed in Oran only) asks every student service for Alger's content. */
+/** oran@ (subscribed to Oran 3A only) in Alger: Alger's 3A by visit, nothing else (cross-faculty part 1). */
 async function checkOranOnlySeesNoAlger(faculties: Record<string, string>, years: Years) {
-  console.log("oran@ sees no Alger content on any service");
+  console.log("oran@ sees only the same level (3A) in Alger");
   const user = await prisma.user.findUniqueOrThrow({ where: { email: "oran@tachyqcm.test" }, select: { id: true } });
   const alger = faculties.alger;
   const accessible = await getAccessibleFacultyYearIds(user.id, alger);
+  expect("accessible in Alger: its 3A only", accessible.length === 1 && accessible[0] === years.alger["3a"]);
   const shell = await getShellData(user.id, alger, loadYearModules);
   if (!shell) throw new Error("shell data null for an existing account");
-  expect("shell: no year, no module, no subscription", shell.years.length === 0 && shell.modules.length === 0 && shell.subscriptions.length === 0);
+  expect(
+    "shell: Alger 3A by visit, no Alger subscription",
+    shell.years.length === 1 && shell.years[0].id === years.alger["3a"] && shell.subscriptions.length === 0,
+  );
   const sessions = await getContinueSessions(user.id, alger, null, accessible);
   const algerYearIds = new Set(Object.values(years.alger));
   const sessionYears = await prisma.studySession.findMany({ where: { id: { in: sessions.map((x) => x.id) } }, select: { facultyYearId: true } });
   expect("dashboard sessions: none outside Alger (and none of Oran)", sessionYears.every((x) => algerYearIds.has(x.facultyYearId)));
-  expect("banner: nothing", (await getNewExamsSince(user.id, alger, accessible)).banner === null);
 
   const page = await getSubscriptionPageData(user.id, alger, new Date());
   expect("subscription page: no Alger subscription", page.subscriptions.length === 0);
@@ -129,24 +133,31 @@ async function checkOranOnlySeesNoAlger(faculties: Record<string, string>, years
   const others = await getOtherFacultySubscriptions(user.id, alger, new Date());
   expect("\"Tes autres facultés\": Oran only", others.length === 1 && others[0].slug === "oran", JSON.stringify(others.map((o) => o.slug)));
 
-  const course = await prisma.course.findFirst({ where: { module: { facultyYearId: years.alger["3a"] } }, select: { id: true } });
-  const exam = await prisma.exam.findFirst({ where: { module: { facultyYearId: years.alger["3a"] } }, select: { id: true } });
-  if (course) {
-    const preview = await previewQcmSession(user.id, { yearId: years.alger["3a"], ...EMPTY_FILTERS, courseIds: [course.id] });
-    expect("QCM counter on Alger's 3A: refused", !preview.ok && preview.reason === "year");
+  // Another level of Alger stays closed
+  const otherLevel = Object.entries(years.alger).find(([slug]) => slug !== "3a" && slug !== "residanat")?.[1];
+  const course = otherLevel ? await prisma.course.findFirst({ where: { module: { facultyYearId: otherLevel } }, select: { id: true } }) : null;
+  const exam = otherLevel ? await prisma.exam.findFirst({ where: { module: { facultyYearId: otherLevel } }, select: { id: true } }) : null;
+  if (course && otherLevel) {
+    const preview = await previewQcmSession(user.id, { yearId: otherLevel, ...EMPTY_FILTERS, courseIds: [course.id] });
+    expect("QCM counter on another Alger level: refused", !preview.ok && preview.reason === "year");
     const created = await createQcmSession(user.id, {
-      filters: { yearId: years.alger["3a"], ...EMPTY_FILTERS, courseIds: [course.id] },
+      filters: { yearId: otherLevel, ...EMPTY_FILTERS, courseIds: [course.id] },
       name: "",
       limit: null,
       timing: "PRACTICE",
       timeLimitMinutes: null,
       shuffle: false,
     });
-    expect("QCM session on Alger's 3A: refused", !created.ok && created.reason === "year");
+    expect("QCM session on another Alger level: refused", !created.ok && created.reason === "year");
+  } else expect("Alger has another level with a course (seed)", false);
+  if (exam && otherLevel) {
+    const created = await createExamSession(user.id, { yearId: otherLevel, examIds: [exam.id], name: "", timing: "PRACTICE", timeLimitMinutes: null });
+    expect("exam session on another Alger level: refused", !created.ok && created.reason === "year");
   }
-  if (exam) {
-    const created = await createExamSession(user.id, { yearId: years.alger["3a"], examIds: [exam.id], name: "", timing: "PRACTICE", timeLimitMinutes: null });
-    expect("exam session on Alger's 3A: refused", !created.ok && created.reason === "year");
+  const course3a = await prisma.course.findFirst({ where: { module: { facultyYearId: years.alger["3a"] } }, select: { id: true } });
+  if (course3a) {
+    const preview = await previewQcmSession(user.id, { yearId: years.alger["3a"], ...EMPTY_FILTERS, courseIds: [course3a.id] });
+    expect("QCM counter on Alger's 3A (visit): allowed", preview.ok);
   }
   // Same level in Oran: its own catalog progress never includes Alger's exams
   const progress = await getExamProgress(user.id, years.oran["3a"]);
