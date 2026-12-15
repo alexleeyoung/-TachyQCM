@@ -1,18 +1,35 @@
-# Current Feature
+# Current Feature: Rate Limiting for Auth
 
-<!-- Feature name and a short description -->
+Tighten rate limiting on the auth flows (brute force, credential stuffing, mass sign-ups, email bombing), including the rate-limit findings of the auth audit. Spec: @context/features/rate-limiting-sepec.md
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- `rateLimit` (`src/server/rate-limit.ts`) returns `{ success, remaining, reset }`; every caller updated; a flow can check several keys and is refused when any is over.
+- Refused auth forms show "Trop de tentatives. Réessaie dans X minutes." (X from `reset`, rounded up, at least 1), inline as today.
+- Login: 5 / 15 min per IP + email, plus 10 / 1 h per email from any IP.
+- Register: 20 / 1 h per IP (owner decision: shared IPs on campus Wi-Fi and mobile carriers).
+- Forgot password: 20 / 1 h per IP (same reason), plus 3 / 1 h per email; "Créer un mot de passe" (Google-only) shares the per-email limit.
+- Reset password: 5 / 15 min per IP (not limited today).
+- Resend verification: 3 / 15 min per IP + email.
+- Session takeover on `/login/confirm`: 10 / 15 min per user.
+- Upstash error at runtime: fail open, logged once per bucket without keys or emails.
+- Upstash not configured with `NODE_ENV === "production"`: the site keeps working (owner decision); requests allowed and a `console.error` naming the missing variables once per server instance (Vercel logs); local dev keeps allow + one warning.
+- Vitest tests (retry message, keys, any-key refusal, production guard, fail open) and `npm run rate-limit:check` against the real Upstash with a test prefix (keys deleted afterwards).
 
 ## Notes
 
-<!-- any extra notes-->
+- Auth flows are Server Actions, not `/api/auth/*` routes: no 429 or `Retry-After`.
+- Emails lowercased and trimmed in keys; never passwords or tokens.
+- Other buckets (change password / email, delete account, codes, receipts, sessions, player, comments, profile, "Me prévenir", imports) unchanged; polling routes stay unlimited.
+- Real Upstash values only in `.env`, `.env.production` and Vercel; check both variables are set in the Vercel project for Production.
+- The spec file is not committed yet; its secrets were replaced by empty placeholders.
+- Built: pure helpers `src/lib/rate-limit.ts`; `checkRateLimit` / `checkRateLimits` return `{ success, remaining, reset }`, and `rateLimit` stays as a boolean wrapper for the buckets that show no wait time (fewer changes than updating every caller). The login's wait travels in the Auth.js error code (`RateLimited:7`; raw `signIn` rethrows the same error). Resend verification and password setup read the account's email (`getAccountEmail`). "Continuer ici" shows the error under the button. Upstash's sliding-window `reset` is the end of the current window, so the minutes shown can be shorter than a full window.
+- Checked: 677 Vitest tests (new `tests/auth/rate-limit.test.ts`), `npm run rate-limit:check` 13/13 against the real Upstash (test keys deleted), lint (old `sLate` warning only), type-check, build. Not checked in the browser.
+
 ## History
 
 <!--keep this updated earliest to latest -->

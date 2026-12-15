@@ -23,6 +23,7 @@ import {
   changePassword,
   changeUnverifiedEmail,
   createUserWithPassword,
+  getAccountEmail,
   requestPasswordReset,
   requestPasswordSetup,
   resendEmailVerification,
@@ -32,7 +33,8 @@ import {
 import { releaseSession } from "@/server/active-session";
 import { getPendingSession, getSessionUser, requireActiveUser, requireSignedIn } from "@/server/auth";
 import { getFacultyBySlug } from "@/server/faculties";
-import { clientIp, rateLimit } from "@/server/rate-limit";
+import { emailKey, ipEmailKey, ipKey, minutesFromCode, minutesMessage, retryMessage } from "@/lib/rate-limit";
+import { checkRateLimits, clientIp, rateLimit } from "@/server/rate-limit";
 
 export interface FormState {
   error?: string;
@@ -54,15 +56,16 @@ function text(formData: FormData, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
-async function ipKey(email: string): Promise<string> {
-  return `${clientIp(await headers())}:${email.trim().toLowerCase()}`;
+async function requestIp(): Promise<string> {
+  return clientIp(await headers());
 }
 
 /** Maps an Auth.js error from signIn() to a message; rethrows anything else (including redirects). */
 function loginErrorMessage(error: unknown): string {
   if (!(error instanceof AuthError)) throw error;
   const code = "code" in error ? (error as { code?: string }).code : undefined;
-  if (code === "RateLimited") return RATE_LIMITED;
+  const minutes = minutesFromCode(code);
+  if (minutes !== null) return minutesMessage(minutes);
   if (error.type === "CredentialsSignin") return GENERIC_LOGIN_ERROR;
   return "La connexion a échoué. Réessaie.";
 }
@@ -93,7 +96,8 @@ export async function googleSignInAction(formData: FormData): Promise<void> {
 
 export async function registerAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const values = { name: text(formData, "name"), email: text(formData, "email") };
-  if (!(await rateLimit("register", await ipKey(values.email)))) return { error: RATE_LIMITED, values };
+  const limited = await checkRateLimits([["register", ipKey(await requestIp())]]);
+  if (!limited.success) return { error: retryMessage(limited.reset), values };
 
   const parsed = registerSchema.safeParse({
     ...values,
@@ -141,10 +145,15 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
 
 export async function forgotPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const values = { email: text(formData, "email") };
-  if (!(await rateLimit("forgot-password", await ipKey(values.email)))) return { error: RATE_LIMITED, values };
-
   const parsed = forgotPasswordSchema.safeParse(values);
   if (!parsed.success) return { fieldErrors: fieldErrorsOf(parsed.error), values };
+
+  // Per IP, and per email from any IP (no inbox flooding)
+  const limited = await checkRateLimits([
+    ["forgot-password", ipKey(await requestIp())],
+    ["forgot-password-email", emailKey(parsed.data.email)],
+  ]);
+  if (!limited.success) return { error: retryMessage(limited.reset), values };
 
   try {
     await requestPasswordReset(parsed.data.email);
@@ -156,6 +165,9 @@ export async function forgotPasswordAction(_prev: FormState, formData: FormData)
 }
 
 export async function resetPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const limited = await checkRateLimits([["reset-password", ipKey(await requestIp())]]);
+  if (!limited.success) return { error: retryMessage(limited.reset) };
+
   const parsed = resetPasswordSchema.safeParse({
     token: text(formData, "token"),
     password: text(formData, "password"),
@@ -202,7 +214,13 @@ export async function changePasswordAction(_prev: FormState, formData: FormData)
 /** Google-only account: emails a link to create a first password. */
 export async function requestPasswordSetupAction(): Promise<FormState> {
   const user = await requireActiveUser();
-  if (!(await rateLimit("forgot-password", `user:${user.id}`))) return { error: RATE_LIMITED };
+  // Shares the per-email limit of "Mot de passe oublié" (same kind of email to the same inbox)
+  const email = await getAccountEmail(user.id);
+  const limited = await checkRateLimits([
+    ["forgot-password", `user:${user.id}`],
+    ["forgot-password-email", emailKey(email ?? user.id)],
+  ]);
+  if (!limited.success) return { error: retryMessage(limited.reset) };
   try {
     const outcome = await requestPasswordSetup(user.id);
     if (outcome === "has-password") return { error: "Ton compte a déjà un mot de passe." };
@@ -223,7 +241,9 @@ function nextTarget(formData: FormData | undefined): string | undefined {
 /** "Renvoyer l'email" (waiting screen and dashboard banner): unverified students reach it too. */
 export async function resendVerificationAction(_prev: FormState, formData?: FormData): Promise<FormState> {
   const user = await requireSignedIn();
-  if (!(await rateLimit("resend-verification", user.id))) return { error: RATE_LIMITED };
+  const [ip, email] = await Promise.all([requestIp(), getAccountEmail(user.id)]);
+  const limited = await checkRateLimits([["resend-verification", ipEmailKey(ip, email ?? user.id)]]);
+  if (!limited.success) return { error: retryMessage(limited.reset) };
   try {
     const result = await resendEmailVerification(user.id, nextTarget(formData));
     if (result === "too_soon") return { error: "Attends une minute avant de renvoyer l'email." };
@@ -286,9 +306,12 @@ export async function signOutAction(): Promise<void> {
  * pending cookie, and the proxy would write that cookie back over the new one. The client does a
  * full navigation once this response (and its cookie) is in.
  */
-export async function takeOverSessionAction(formData: FormData): Promise<{ to: string }> {
+export async function takeOverSessionAction(formData: FormData): Promise<{ to: string } | { error: string }> {
   const callbackUrl = safeCallbackUrl(text(formData, "callbackUrl"));
-  if (!(await getPendingSession())) return { to: LOGIN_PATH };
+  const pending = await getPendingSession();
+  if (!pending) return { to: LOGIN_PATH };
+  const limited = await checkRateLimits([["takeover", `user:${pending.id}`]]);
+  if (!limited.success) return { error: retryMessage(limited.reset) };
   const session = await unstable_update({ user: { status: "active" } });
   return { to: session?.user?.status === "active" ? callbackUrl : LOGIN_PATH };
 }

@@ -48,7 +48,8 @@
     "favorites:check": "tsx --conditions=react-server script/check-favorites.ts",
     "verification:check": "tsx --conditions=react-server script/check-email-verification.ts",
     "password-reset:check": "tsx --conditions=react-server script/check-password-reset.ts",
-    "delete-account:check": "tsx --conditions=react-server script/check-delete-account.ts"
+    "delete-account:check": "tsx --conditions=react-server script/check-delete-account.ts",
+    "rate-limit:check": "tsx --conditions=react-server script/check-rate-limit.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",
