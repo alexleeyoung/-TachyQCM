@@ -1,18 +1,33 @@
-# Current Feature
+# Current Feature: Visiting other faculties Part 2: Student screens ("Autres facultés")
 
-<!-- Feature name and a short description -->
+Students see and use their visits: an "Autres facultés" menu, where the access in a visited faculty comes from, and offers that never sell a level they already have. Client and services only, no migration. Spec: @context/features/cross-faculty-2-spec.md (roadmap and decisions V1–V9: @context/features/cross-faculty-roadmap.md). Needs part 1 (merged 2026-12-15).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- `getVisitableFaculties(userId, now)` in `src/server/faculties.ts` (one query, React `cache`), built on the pure `facultyAccess` rule from part 1: visible faculties only, picker order, home faculties first; `getUserFacultyIds` and `getPickerPersonal` built on it
+- Home faculty = faculty of the first subscription ever (earliest `created_at`, any source): pure `homeFacultyOf(subscriptions)` in `src/lib/faculty/access.ts`, batched `getHomeFaculties(userIds)`; computed, never stored
+- "Autres facultés" menu (V6): desktop `FacultySwitcher` shown from 2 openable faculties, groups "Ma faculté" (home first, then other direct faculties) and "Visiter" (emblem / monogram, color dot), footer "Toutes les facultés…"; a row opens `/<slug>/dashboard?year=<level>` (keeps the page when it exists there); phones: the list in the user menu and a sidebar / drawer item under "Abonnement"; bottom nav unchanged
+- Inside a visited faculty: "En visite · via Alger" chip under the logo (tooltip with source subscription and expiry; hidden with a direct subscription there); year switcher lists visited years with a "via Alger" line; sidebar block "Accès via 3A · Alger · jusqu'au …" with "Renouveler" → home faculty's subscription page; shell subscriptions carry `via`, `fromLabel`, `fromFacultySlug` (expiry = source's latest expiry)
+- `NoActiveYearCard` lists "Ta 3ème année est ouverte à : Oran, Constantine" when visits exist elsewhere
+- Subscription page (V5): a level covered by a visit shows "Inclus avec ton abonnement 3ème année · Alger" (check, no price, no buy button, "Gérer" → home subscription page); receipt drawer can't open for it; code field stays; `OtherFaculties` lists visited faculties as "en visite"; logged-in faculty landing shows the same "Inclus" label
+- Picker `/`: "Continuer avec …" unchanged; cards show "Abonné" (direct) or "Accès 3A" (visit); never on a hidden faculty
+- Comments (V8): level tag stays the running level in this faculty (direct or Résidanat); otherwise a "Visiteur · Oran" tag (home faculty, tooltip "Étudiant de la faculté d'Oran") on comments, replies and the profile card; not for staff (team badge)
+- "Nouveau à …" banner unchanged (visits already count as access)
+- Labels in `src/lib/faculty/labels.ts`: `visitLabel("Alger")` → "via Alger", `includedLabel(level, faculty)`; new `VisitChip.tsx`
+- Tests: pure `visitLabel`, `includedLabel`, `homeFacultyOf`, grouping / order of visitable faculties (home first, picker order, hidden out), offer state (`included` / `buy` / `active`); `npm run cross-faculty:check` extended (visitable list for 3 accounts, shell data of a visited faculty, author tag in Oran)
+- Check once with a visiting account: dashboard, builders, player, favorites, comments, profiles (nothing to change expected)
 
 ## Notes
 
-<!-- any extra notes-->
+- No migration; visits stay computed (part 1).
+- Spec inconsistency to settle at start: "Comments level tag" says authors without a level in this faculty get "the visitor tag below", while files/tests mention "author level 3A · Alger in Oran". The owner's 2026-12-15 rule ("Visiteur · Oran" naming the home faculty) is the later decision, so it wins.
+- Browser (short): 375px user menu → Autres facultés → Oran 3A → QCM session → answer one question; desktop switcher groups, "En visite" chip, Oran subscription "Inclus".
+- Out of scope: admin numbers (part 3), ideas X1–X10 (incl. "Nouveau ailleurs" X5).
+
 ## History
 
 <!--keep this updated earliest to latest -->

@@ -38,6 +38,21 @@ export function levelsSummary(levels: { slug: string; name: string; unlocksAllYe
   return [runs.join(", "), ...others].filter(Boolean).join(" + ");
 }
 
+/** "via Alger": where a visited year's access comes from (cross-faculty part 2). */
+export function visitLabel(facultyName: string): string {
+  return `via ${facultyName}`;
+}
+
+/** "Inclus avec ton abonnement 3ème année · Alger": an offer the student already has through a visit. */
+export function includedLabel(levelName: string, facultyName: string): string {
+  return `Inclus avec ton abonnement ${levelName} · ${facultyName}`;
+}
+
+/** "Visiteur · Oran": a comment author from another faculty (Oran = their home faculty). */
+export function visitorLabel(homeFacultyName: string): string {
+  return `Visiteur · ${homeFacultyName}`;
+}
+
 /** The picker shows a search box from this many faculties. */
 export const PICKER_SEARCH_FROM = 9;
 

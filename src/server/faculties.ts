@@ -5,9 +5,11 @@ import { notFound } from "next/navigation";
 
 import type { Role } from "@/lib/auth/roles";
 import { currentPrice } from "@/lib/faculty/price";
+import { pickerVisitBadge } from "@/lib/faculty/visits";
 import { prisma } from "@/lib/prisma";
 import { structureTag } from "@/server/structure";
-import type { FacultyLanding, FacultyRef, PickerFaculty } from "@/types/faculty";
+import { getVisitableFaculties } from "@/server/visits";
+import type { FacultyLanding, FacultyRef, PickerFaculty, PickerPersonal } from "@/types/faculty";
 
 /**
  * Cache tag of the faculty list and faculty lookups. Admin faculty changes (part 4)
@@ -237,8 +239,8 @@ export async function getFacultyLanding(facultyId: string): Promise<FacultyLandi
 
 /**
  * Active faculties the user can open, in picker order: staff open every active faculty
- * (admins) or their assigned ones (sub admins); students those where they have an
- * active subscription. Used by the faculty switcher and the picker's "Abonné" marks.
+ * (admins) or their assigned ones (sub admins); students those they can open, visits
+ * included (`getVisitableFaculties`). Used by the faculty switcher and the picker.
  */
 export async function getUserFacultyIds(userId: string, role: Role): Promise<string[]> {
   if (role === "ADMIN") return (await getActiveFaculties()).map((f) => f.id);
@@ -246,16 +248,7 @@ export async function getUserFacultyIds(userId: string, role: Role): Promise<str
     const rows = await prisma.staffFaculty.findMany({ where: { userId, faculty: { isActive: true } }, select: { facultyId: true } });
     return rows.map((r) => r.facultyId);
   }
-  const now = new Date();
-  const rows = await prisma.facultyYear.findMany({
-    where: {
-      faculty: { isActive: true },
-      subscriptions: { some: { userId, startsAt: { lte: now }, expiresAt: { gt: now } } },
-    },
-    distinct: ["facultyId"],
-    select: { facultyId: true },
-  });
-  return rows.map((r) => r.facultyId);
+  return (await getVisitableFaculties(userId)).map((v) => v.faculty.id);
 }
 
 /** The user's last faculty (`User.lastFacultyId`), hidden or not: the caller checks who may enter. */
@@ -269,23 +262,26 @@ export async function getLastFaculty(userId: string): Promise<{ id: string; slug
 
 /**
  * The picker's personal block (decision R1): "Continuer avec …" for the last faculty
- * (cookie first, then the account), the "Abonné" marks and the email for "Me prévenir".
+ * (cookie first, then the account), the "Abonné" / "Accès 3A" marks and the email for "Me prévenir".
  */
-export async function getPickerPersonal(
-  userId: string,
-  role: Role,
-  cookieSlug: string | undefined,
-): Promise<{ continueSlug: string | null; subscribedIds: string[]; email: string | null }> {
-  const [subscribedIds, active, user] = await Promise.all([
-    getUserFacultyIds(userId, role),
+export async function getPickerPersonal(userId: string, cookieSlug: string | undefined): Promise<PickerPersonal> {
+  const [visitable, active, user] = await Promise.all([
+    // Staff "can open" every faculty: the marks are for students only (empty for staff)
+    getVisitableFaculties(userId),
     getActiveFaculties(),
     prisma.user.findUnique({ where: { id: userId }, select: { email: true, lastFaculty: { select: { slug: true } } } }),
   ]);
   const isActive = (slug: string | undefined | null) => Boolean(slug && active.some((f) => f.slug === slug));
   const lastSlug = user?.lastFaculty?.slug;
   const continueSlug = isActive(cookieSlug) ? cookieSlug! : isActive(lastSlug) ? lastSlug! : null;
-  // Staff "can open" every faculty: the "Abonné" mark is for students only
-  return { continueSlug, subscribedIds: role === "USER" ? subscribedIds : [], email: user?.email ?? null };
+  return {
+    continueSlug,
+    subscribedIds: visitable.filter((v) => v.isHome).map((v) => v.faculty.id),
+    visitBadges: Object.fromEntries(
+      visitable.filter((v) => !v.isHome).map((v) => [v.faculty.id, pickerVisitBadge(v.levels)]),
+    ),
+    email: user?.email ?? null,
+  };
 }
 
 /** Remembers the last faculty on the account (one write per change, never per page). */

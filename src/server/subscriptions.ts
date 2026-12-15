@@ -2,9 +2,12 @@ import "server-only";
 
 import type { Prisma, SubscriptionSource } from "@/generated/prisma/client";
 import { currentPrice, launchPriceLabel } from "@/lib/faculty/price";
+import { includedOffers, otherFaculties } from "@/lib/faculty/visits";
 import { prisma } from "@/lib/prisma";
 import { isReceiptStorageConfigured } from "@/lib/r2";
 import { coverageStatus, daysLeft, grantStart, grantWindow, type GrantLength } from "@/lib/subscriptions/renewal";
+import { getVisitableFaculties } from "@/server/visits";
+import type { VisitableFaculty } from "@/types/faculty";
 import type { OtherFaculty, SubscriptionPageData, SubscriptionYearRow } from "@/types/subscription";
 
 type Tx = Prisma.TransactionClient;
@@ -78,7 +81,14 @@ const MAX_PROOFS_SHOWN = 10;
 const LEVEL_SELECT = { select: { name: true, slug: true, unlocksAllYears: true } } as const;
 
 /** Everything the /subscription page shows for one faculty, in a fixed number of queries. */
-export async function getSubscriptionPageData(userId: string, facultyId: string, now: Date): Promise<SubscriptionPageData> {
+export async function getSubscriptionPageData(
+  userId: string,
+  facultyId: string,
+  now: Date,
+  /** `getVisitableFaculties`: offers already open by a visit show "Inclus" (V5). */
+  visits: VisitableFaculty[] = [],
+): Promise<SubscriptionPageData> {
+  const included = includedOffers(visits, facultyId);
   const [user, years, subscriptions, proofs] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { emailVerified: true } }),
     prisma.facultyYear.findMany({
@@ -161,6 +171,7 @@ export async function getSubscriptionPageData(userId: string, facultyId: string,
         unlocksAllYears: y.studyYear.unlocksAllYears,
         coverageEnd: row && row.status !== "expired" ? row.coverageEnd : null,
         pendingProof: proofs.some((p) => p.facultyYearId === y.id && p.status === "PENDING"),
+        includedBy: included.get(y.id) ?? null,
       };
     }),
     proofs: proofs.map((p) => ({
@@ -177,54 +188,9 @@ export async function getSubscriptionPageData(userId: string, facultyId: string,
 }
 
 /**
- * "Tes autres facultés" (S3): the student's active subscriptions in OTHER active faculties,
- * one entry per faculty with its years (latest expiry per year), in picker order.
+ * "Tes autres facultés" (S3 + cross-faculty part 2): the other visible faculties the student can
+ * open, subscribed ones first, visited ones marked "en visite" (`otherFaculties`).
  */
-export async function getOtherFacultySubscriptions(userId: string, facultyId: string, now: Date): Promise<OtherFaculty[]> {
-  const rows = await prisma.subscription.findMany({
-    where: { userId, startsAt: { lte: now }, expiresAt: { gt: now }, facultyYear: { facultyId: { not: facultyId }, faculty: { isActive: true } } },
-    orderBy: { expiresAt: "desc" },
-    select: {
-      facultyYearId: true,
-      expiresAt: true,
-      facultyYear: {
-        select: {
-          studyYear: { select: { name: true, sortOrder: true } },
-          faculty: { select: { id: true, slug: true, name: true, code: true, color: true, emblemKey: true, sortOrder: true } },
-        },
-      },
-    },
-  });
-
-  type Entry = Omit<OtherFaculty, "years"> & { order: number; years: (OtherFaculty["years"][number] & { order: number })[] };
-  const faculties = new Map<string, Entry>();
-  const seenYears = new Set<string>();
-  for (const r of rows) {
-    // Ordered by expiry, latest first: the first row of a year is its coverage end
-    if (seenYears.has(r.facultyYearId)) continue;
-    seenYears.add(r.facultyYearId);
-    const f = r.facultyYear.faculty;
-    const entry = faculties.get(f.id) ?? {
-      slug: f.slug,
-      name: f.name,
-      code: f.code,
-      color: f.color,
-      emblemKey: f.emblemKey,
-      order: f.sortOrder,
-      years: [],
-    };
-    entry.years.push({ name: r.facultyYear.studyYear.name, expiresAt: r.expiresAt.toISOString(), order: r.facultyYear.studyYear.sortOrder });
-    faculties.set(f.id, entry);
-  }
-
-  return [...faculties.values()]
-    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
-    .map((f) => ({
-      slug: f.slug,
-      name: f.name,
-      code: f.code,
-      color: f.color,
-      emblemKey: f.emblemKey,
-      years: f.years.sort((a, b) => a.order - b.order).map((y) => ({ name: y.name, expiresAt: y.expiresAt })),
-    }));
+export async function getOtherFacultySubscriptions(userId: string, facultyId: string): Promise<OtherFaculty[]> {
+  return otherFaculties(await getVisitableFaculties(userId), facultyId);
 }

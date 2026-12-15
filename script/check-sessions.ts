@@ -73,7 +73,7 @@ async function main() {
     where: { faculty: { slug: "alger" }, studyYear: { slug: "3a" } },
     select: { id: true, studyYear: { select: { slug: true, name: true } } },
   });
-  const year3a = { id: fy3a.id, slug: fy3a.studyYear.slug, name: fy3a.studyYear.name };
+  const year3a = { id: fy3a.id, slug: fy3a.studyYear.slug, name: fy3a.studyYear.name, visitFrom: null };
   expect("demo@ can open 3ème année", await canOpenFacultyYear(demo.id, year3a.id));
 
   console.log("Builder data");

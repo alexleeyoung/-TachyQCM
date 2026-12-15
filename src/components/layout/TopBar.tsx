@@ -1,6 +1,7 @@
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { FacultyLogo } from "@/components/faculty/FacultyLogo";
-import { FacultySwitcher } from "@/components/faculty/FacultySwitcher";
+import { FacultySwitcher, StudentFacultySwitcher } from "@/components/faculty/FacultySwitcher";
+import { VisitChip } from "@/components/faculty/VisitChip";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { UserMenu } from "@/components/layout/UserMenu";
@@ -12,7 +13,7 @@ import type { FacultyRef } from "@/types/faculty";
 interface TopBarProps {
   /** Only given for staff: students never receive the view switcher. */
   viewSwitch?: ViewSwitch;
-  /** Faculties the user can open: the faculty switcher shows with more than one. */
+  /** Staff: faculties they can open (switcher with more than one). Students' menu comes from the shell data. */
   faculties: FacultyRef[];
 }
 
@@ -20,8 +21,10 @@ export function TopBar({ viewSwitch, faculties }: TopBarProps) {
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-border/60 bg-background/75 px-3 backdrop-blur-xl max-[359px]:gap-1 max-[359px]:px-2 md:px-6">
       <SidebarTrigger className="text-muted-foreground hover:text-foreground" />
-      {/* With a faculty switcher, its emblem names the faculty on phones: keeps the bar within 375px */}
-      <FacultyLogo facultyFromSm={faculties.length > 1} />
+      {/* Staff with a faculty switcher: its emblem names the faculty on phones (keeps the bar within 375px).
+          Students' switcher starts at 768px, so their faculty name stays. */}
+      <FacultyLogo facultyFromSm={!!viewSwitch && faculties.length > 1} />
+      <VisitChip />
       <div className="ml-auto flex items-center gap-1.5 max-[359px]:gap-1 sm:gap-2">
         {/* Staff on phones: the view switch and the theme move into the user menu (keeps 375px) */}
         {viewSwitch && (
@@ -29,7 +32,7 @@ export function TopBar({ viewSwitch, faculties }: TopBarProps) {
             <ViewSwitcher {...viewSwitch} />
           </div>
         )}
-        {faculties.length > 1 && <FacultySwitcher faculties={faculties} />}
+        {viewSwitch ? faculties.length > 1 && <FacultySwitcher faculties={faculties} /> : <StudentFacultySwitcher />}
         <YearSwitcher />
         <NotificationBell />
         <ThemeToggle className={viewSwitch ? "max-sm:hidden" : undefined} />

@@ -14,6 +14,48 @@ export interface FacultyRef {
   emblemKey: string | null;
 }
 
+/** How a student opens a level of a faculty (cross-faculty part 2; staff never get these). */
+export type VisitVia = "direct" | "residanat" | "visit";
+
+export interface VisitLevel {
+  /** FacultyYear id in this faculty. */
+  facultyYearId: string;
+  /** Level slug ("3a") and name ("3ème année"). */
+  slug: string;
+  name: string;
+  /** "3A", "Résidanat". */
+  levelShort: string;
+  via: VisitVia;
+  /** Visits only: the subscription opening it, "3A · Alger", its faculty and level slugs. */
+  fromLabel: string | null;
+  fromFacultySlug: string | null;
+  fromFacultyName: string | null;
+  fromLevelSlug: string | null;
+  /** Latest expiry of the subscription giving the access, renewals included (ISO). */
+  expiresAt: string;
+}
+
+/** A visible faculty the student can open, with how (`getVisitableFaculties`). */
+export interface VisitableFaculty {
+  faculty: FacultyRef;
+  /** Open levels, in level order. */
+  levels: VisitLevel[];
+  /** Has a running direct subscription there. */
+  isHome: boolean;
+  /** Faculty of the student's first subscription ever ("faculté principale"). */
+  isPrincipal: boolean;
+}
+
+/** The picker's per-user block. */
+export interface PickerPersonal {
+  continueSlug: string | null;
+  /** Faculties with a running direct subscription ("Abonné"). */
+  subscribedIds: string[];
+  /** Faculties opened only by a visit, by id: "Accès 3A". */
+  visitBadges: Record<string, string>;
+  email: string | null;
+}
+
 export interface PickerLevel {
   slug: string;
   name: string;

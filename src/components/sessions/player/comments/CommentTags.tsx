@@ -1,7 +1,9 @@
 import { Award, BadgeCheck, History, Pin } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { beforeCorrectionText, PINNED_TEXT } from "@/lib/comments/thread";
+import { deName, visitorLabel } from "@/lib/faculty/labels";
 
 /** "Équipe TachyQCM": an admin, or a sub admin of the question's faculty (shown instead of the level). */
 export function TeamBadge() {
@@ -22,6 +24,21 @@ export function QuestionAuthorBadge() {
 }
 
 /** "Contributeur", "Contributeur confirmé", "Référence" (comments part 4). */
+/** "Visiteur · Oran" (cross-faculty part 2): a student whose home faculty is another one. */
+export function VisitorTag({ faculty }: { faculty: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} className="rounded-sm text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          · {visitorLabel(faculty)}
+          <span className="sr-only"> : étudiant de la faculté {deName(faculty)}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>Étudiant de la faculté {deName(faculty)}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function ReputationTag({ label }: { label: string }) {
   return (
     <Badge variant="outline" className="h-5 gap-1 border-warning/40 bg-warning-soft px-1.5 text-[11px] text-warning">

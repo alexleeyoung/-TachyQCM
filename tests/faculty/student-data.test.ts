@@ -15,12 +15,12 @@ vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
 // Alger's years as the shell gives them: ids are FacultyYear ids, slugs are level slugs
 const ALGER_YEARS: ShellYear[] = [
-  { id: "alg-3a", slug: "3a", name: "3ème année" },
-  { id: "alg-res", slug: "residanat", name: "Résidanat" },
+  { id: "alg-3a", slug: "3a", name: "3ème année", visitFrom: null },
+  { id: "alg-res", slug: "residanat", name: "Résidanat", visitFrom: null },
 ];
 
 function sub(facultyYearId: string, unlocksAllYears = false): ShellSubscription {
-  return { id: `s-${facultyYearId}`, facultyYearId, unlocksAllYears, yearName: "", expiresAt: "2027-06-01T00:00:00.000Z", daysLeft: 100 };
+  return { id: `s-${facultyYearId}`, facultyYearId, unlocksAllYears, yearName: "", expiresAt: "2027-06-01T00:00:00.000Z", daysLeft: 100, via: "direct", fromLabel: null, fromFacultySlug: null, fromLevelSlug: null };
 }
 
 describe("resolveYear within a faculty", () => {

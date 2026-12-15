@@ -8,6 +8,7 @@ import { checkEmblemBytes, EMBLEM_ERRORS } from "@/lib/admin/faculties";
 import type { Role } from "@/lib/auth/roles";
 import { ANONYMOUS_NAME, COMMENTS_PAGE, decodeCursor, encodeCursor, type CommentSort } from "@/lib/comments/rules";
 import { reputationLevel } from "@/lib/comments/reputation";
+import { visitorLabel } from "@/lib/faculty/labels";
 import { discussionPath } from "@/lib/notifications/rules";
 import { prisma } from "@/lib/prisma";
 import { IDENTITY_SELECT, publicIdentity } from "@/lib/profile/identity";
@@ -26,7 +27,8 @@ import { deletePublicObject, isPublicStorageConfigured, putPublicObject } from "
 import { examLabel, type ExamPeriod } from "@/lib/sessions/exams";
 import { getAccessibleFacultyYearIds } from "@/server/access";
 import { writeAudit } from "@/server/audit";
-import { authorLevels, commentsEnabledFor } from "@/server/comments";
+import { authorLevels, authorTagOf, commentsEnabledFor } from "@/server/comments";
+import { getHomeFaculties } from "@/server/visits";
 import { ensureHandle } from "@/server/handles";
 import { assertStaffFaculty } from "@/server/staff-faculties";
 import type { MyProfile, ProfileCard, ProfileComment, ProfileCommentPage, ProfilePage, ProfileStats, ReportedProfile } from "@/types/profile";
@@ -82,12 +84,17 @@ export async function profileStats(userId: string, facultyId: string): Promise<P
 }
 
 async function cardFor(viewer: Viewer, target: Target & { handle: string }, faculty: { id: string; name: string }, stats: ProfileStats): Promise<ProfileCard> {
-  const [levels, team] = await Promise.all([authorLevels([target.id], faculty.id, new Date()), isTeamOf(target, faculty.id)]);
-  const level = target.role === "USER" ? levels.get(target.id) : undefined;
+  const [levels, team, homes] = await Promise.all([
+    authorLevels([target.id], faculty.id, new Date()),
+    isTeamOf(target, faculty.id),
+    getHomeFaculties([target.id]),
+  ]);
+  // Same rule as the comments: the level here, else "Visiteur · Oran" (cross-faculty part 2)
+  const tag = authorTagOf(target.id, target.role !== "USER", levels, homes, faculty.id);
   return {
     ...publicIdentity(target),
     handle: target.handle,
-    levelLine: level ? `${level} · ${faculty.name}` : faculty.name,
+    levelLine: tag.level ? `${tag.level} · ${faculty.name}` : tag.visitor ? visitorLabel(tag.visitor) : faculty.name,
     memberSince: memberSinceText(target.createdAt),
     reputation: target.role === "USER" ? reputationLevel(stats.ups) : null,
     team,

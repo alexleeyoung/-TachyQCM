@@ -34,6 +34,11 @@ export interface YearOffer {
   /** Coverage end when the year is active, else null. */
   coverageEnd: string | null;
   pendingProof: boolean;
+  /**
+   * Cross-faculty part 2 (V5): the same level bought in another faculty already opens it here:
+   * the source faculty ("Alger"), its slug ("Gérer") and level slug. Null otherwise.
+   */
+  includedBy: { facultyName: string; facultySlug: string; levelSlug: string } | null;
 }
 
 export type ProofStatus = "PENDING" | "APPROVED" | "REJECTED";
@@ -84,6 +89,8 @@ export interface OtherFaculty {
   code: string;
   color: string;
   emblemKey: string | null;
-  /** Active years there, in level order, with the latest expiry of each. */
+  /** Opened only by visits (no subscription there): marked "en visite". */
+  visiting: boolean;
+  /** Active years there, in level order, with the latest expiry of each (a visit: its source's). */
   years: { name: string; expiresAt: string }[];
 }

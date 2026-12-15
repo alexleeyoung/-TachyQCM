@@ -1,4 +1,5 @@
 import type { TypeCounts } from "@/lib/question-types";
+import type { VisitableFaculty } from "@/types/faculty";
 
 export type SessionModeLabel = "BY_QCM" | "BY_EXAM";
 
@@ -61,11 +62,19 @@ export interface ShellYear {
   id: string;
   slug: string;
   name: string;
+  /** Opened by a visit (cross-faculty part 2): the faculty giving it ("Alger"), else null. */
+  visitFrom: string | null;
 }
 
 export interface ShellSubscription extends ActiveSubscription {
   facultyYearId: string;
   unlocksAllYears: boolean;
+  /** "visit": a subscription in another faculty opens this year (cross-faculty part 2). */
+  via: "direct" | "visit";
+  /** Visits only: "3A · Alger", the source faculty and level slugs (renewal link). */
+  fromLabel: string | null;
+  fromFacultySlug: string | null;
+  fromLevelSlug: string | null;
 }
 
 export interface ShellModule {
@@ -80,4 +89,6 @@ export interface ShellData {
   years: ShellYear[];
   subscriptions: ShellSubscription[];
   modules: ShellModule[];
+  /** Students: every visible faculty they can open and how ("Autres facultés"); empty for staff. */
+  visits: VisitableFaculty[];
 }

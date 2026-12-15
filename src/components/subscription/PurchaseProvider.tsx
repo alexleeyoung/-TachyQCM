@@ -41,7 +41,8 @@ interface PurchaseProviderProps {
 export function PurchaseProvider({ years, canUpload, uploadAvailable, showPaymentDetails, children }: PurchaseProviderProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const isMobile = useIsMobile();
-  const index = years.findIndex((y) => y.id === selectedId);
+  // A level already open by a visit is never bought here (V5; the server refuses it too)
+  const index = years.findIndex((y) => y.id === selectedId && !y.includedBy);
   const year = index >= 0 ? years[index] : null;
   const onOpenChange = (open: boolean) => !open && setSelectedId(null);
 
