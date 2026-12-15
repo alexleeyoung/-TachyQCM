@@ -28,6 +28,12 @@ export async function isEmailVerified(userId: string): Promise<boolean> {
   return user?.emailVerified != null;
 }
 
+/** The account's email (rate-limit keys of the email-sending actions); null for a deleted account. */
+export async function getAccountEmail(userId: string): Promise<string | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+  return user?.email ?? null;
+}
+
 // ------------------------------------------------------------
 // Registration
 // ------------------------------------------------------------

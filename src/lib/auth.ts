@@ -15,10 +15,15 @@ import { isVerificationRefresh } from "@/lib/auth/verification";
 import { prisma } from "@/lib/prisma";
 import { isEmailVerified } from "@/server/account";
 import { claimSessionAtSignIn, findCredentialsUser, takeOverSession } from "@/server/active-session";
-import { clientIp, rateLimit } from "@/server/rate-limit";
+import { emailKey, ipEmailKey, minutesUntil, rateLimitedCode } from "@/lib/rate-limit";
+import { checkRateLimits, clientIp } from "@/server/rate-limit";
 
+/** The code carries the wait in minutes ("RateLimited:7"), read back by the login form's action. */
 export class RateLimitedError extends CredentialsSignin {
-  code = "RateLimited";
+  constructor(minutes: number) {
+    super();
+    this.code = rateLimitedCode(minutes);
+  }
 }
 
 async function sessionLabel(): Promise<string> {
@@ -34,7 +39,12 @@ export const { auth, handlers, signIn, signOut, unstable_update } = NextAuth({
       credentials: { email: {}, password: {} },
       async authorize(credentials, request) {
         const email = typeof credentials.email === "string" ? credentials.email.trim().toLowerCase() : "";
-        if (!(await rateLimit("login", `${clientIp(request.headers)}:${email}`))) throw new RateLimitedError();
+        // Per IP + email, and per email from any IP (password guessing spread over many IPs)
+        const limited = await checkRateLimits([
+          ["login", ipEmailKey(clientIp(request.headers), email)],
+          ["login-email", emailKey(email)],
+        ]);
+        if (!limited.success) throw new RateLimitedError(minutesUntil(limited.reset));
 
         const result = await verifyCredentials(credentials, {
           findUserByEmail: findCredentialsUser,
