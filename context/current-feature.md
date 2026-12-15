@@ -1,18 +1,26 @@
-# Current Feature
+# Current Feature: Fix Google Account Linking
 
-<!-- Feature name and a short description -->
+High finding of the auth audit (`docs/audit-results/AUTH_SECURITY_REVIEW.md`): someone registers with another person's email and their own password; when the real owner later signs in with Google, Auth.js links Google to that row, marks it verified, and the attacker's password still works.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Google sign-in (`signIn` callback in `src/lib/auth.ts`, before Auth.js links the account): when the email matches an account with **no confirmed email** and a **password**, drop what was never proven: `passwordHash` → null, active session cleared, reset links and email confirmation links deleted. The update only applies while the email is still unconfirmed (no race with a link clicked meanwhile).
+- Verified accounts, accounts without a password and new Google accounts are unchanged.
+- The verification refresh (`jwt` callback, `trigger === "update"`) signs out a student token whose `sid` no longer holds the account, so the attacker's waiting-screen token can't become verified after the owner links Google.
+- Tests: Vitest for the rule; `verification:check` gets checks against the dev branch (password, links and session dropped; verified account and account without password untouched).
 
 ## Notes
 
-<!-- any extra notes-->
+- Auth.js order: `signIn` callback → account linking (`allowDangerousEmailAccountLinking`) → `jwt` (claims the session) → `events.signIn` (sets `emailVerified`). Clearing the session in `signIn` lets the owner's Google login claim it.
+- Not fixed here (would need a product decision): an attacker can move an unconfirmed account to the victim's address with "Changer d'email"; the victim then gets a "Confirme ton adresse email" message (it already says "Si ce n'est pas toi, ignore-le").
+- No migration.
+- Built: pure `hasUnprovenPassword` (`src/lib/auth/google-link.ts`), `dropUnprovenCredentials(email)` in `src/server/account.ts` (one transaction; the password update is conditional on `email_verified IS NULL`), called by the Google `signIn` callback; the `jwt` verification refresh reads `isActiveSession` and `isEmailVerified` together and returns null for a replaced student token.
+- Checked: 680 Vitest tests (new `tests/auth/google-link.test.ts`), `verification:check` 27/27 on the dev branch (11 new), lint (old `sLate` warning only), type-check, build. Not checked in the browser (needs a real Google account whose address matches an unconfirmed account).
+
 ## History
 
 <!--keep this updated earliest to latest -->

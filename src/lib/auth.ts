@@ -13,8 +13,8 @@ import { verifyCredentials } from "@/lib/auth/credentials";
 import { describeSession, isTakeoverRequest, isTokenUsable, statusAfterClaim } from "@/lib/auth/session";
 import { isVerificationRefresh } from "@/lib/auth/verification";
 import { prisma } from "@/lib/prisma";
-import { isEmailVerified } from "@/server/account";
-import { claimSessionAtSignIn, findCredentialsUser, takeOverSession } from "@/server/active-session";
+import { dropUnprovenCredentials, isEmailVerified } from "@/server/account";
+import { claimSessionAtSignIn, findCredentialsUser, isActiveSession, takeOverSession } from "@/server/active-session";
 import { emailKey, ipEmailKey, minutesUntil, rateLimitedCode } from "@/lib/rate-limit";
 import { checkRateLimits, clientIp } from "@/server/rate-limit";
 
@@ -60,7 +60,10 @@ export const { auth, handlers, signIn, signOut, unstable_update } = NextAuth({
     async signIn({ account, profile }) {
       if (account?.provider !== "google") return true;
       // Only verified Google emails: required for the automatic account linking
-      return profile?.email_verified === true && typeof profile.email === "string";
+      if (profile?.email_verified !== true || typeof profile.email !== "string") return false;
+      // Runs before the link: an unconfirmed account with this email loses the password nobody proved
+      await dropUnprovenCredentials(profile.email);
+      return true;
     },
 
     async jwt({ token, user, account, trigger, session }) {
@@ -89,8 +92,13 @@ export const { auth, handlers, signIn, signOut, unstable_update } = NextAuth({
       if (!isTokenUsable(token, now)) return null;
 
       // The verification link was clicked (refreshVerificationAction): trust the database, not the request
+      // A student token that no longer holds the account is signed out instead (e.g. a password
+      // dropped when the owner linked Google: that login must not become verified)
       if (trigger === "update" && isVerificationRefresh(session) && token.verified !== true) {
-        return { ...token, verified: await isEmailVerified(token.id!) };
+        const current = { id: token.id!, role: token.role!, sessionId: token.sid! };
+        const [active, verified] = await Promise.all([isActiveSession(current), isEmailVerified(token.id!)]);
+        if (!active) return null;
+        return { ...token, verified };
       }
 
       // "Continuer ici" (takeOverSessionAction → unstable_update): this session takes the account

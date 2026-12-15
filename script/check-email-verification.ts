@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 
 import { generateToken, hashToken } from "@/lib/auth/tokens";
 import { prisma } from "@/lib/prisma";
-import { claimSessionAtSignIn } from "@/server/active-session";
+import { claimSessionAtSignIn, isActiveSession } from "@/server/active-session";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -92,13 +92,42 @@ async function main() {
   expect("next sign-in claim: verified", again?.verified === true);
   expect("resend once verified: already_verified", (await account.resendEmailVerification(student)) === "already_verified");
   expect("change once verified: refused", (await account.changeUnverifiedEmail(student, emailOf("student3"))) === "already_verified");
+
+  console.log("Google sign-in on an unconfirmed account (auth audit)");
+  const squatter = await tempUser("squat");
+  await prisma.user.update({ where: { id: squatter }, data: { passwordHash: "$2b$12$attackerhashattackerhashattackerhashattackerhashat" } });
+  const squatSid = randomUUID();
+  await claimSessionAtSignIn(squatter, squatSid, "attacker");
+  await link(emailOf("squat"), 60_000);
+  await prisma.passwordResetToken.create({
+    data: { userId: squatter, tokenHash: hashToken(generateToken()), expiresAt: new Date(Date.now() + 60_000) },
+  });
+  expect("password dropped (address in capitals)", await account.dropUnprovenCredentials(emailOf("squat").toUpperCase()));
+  const after = await prisma.user.findUnique({
+    where: { id: squatter },
+    select: { passwordHash: true, activeSessionId: true, _count: { select: { passwordResetTokens: true } } },
+  });
+  expect("password hash cleared", after?.passwordHash === null);
+  expect("attacker's session released", after?.activeSessionId === null);
+  expect("attacker's old session no longer active", !(await isActiveSession({ id: squatter, role: "USER", sessionId: squatSid })));
+  expect("reset links deleted", after?._count.passwordResetTokens === 0);
+  expect("confirmation links deleted", (await prisma.verificationToken.count({ where: { identifier: emailOf("squat") } })) === 0);
+  expect("second call drops nothing", !(await account.dropUnprovenCredentials(emailOf("squat"))));
+
+  const owner = await tempUser("owner", true);
+  await prisma.user.update({ where: { id: owner }, data: { passwordHash: "$2b$12$ownerhashownerhashownerhashownerhashownerhashownerh" } });
+  expect("confirmed account: nothing dropped", !(await account.dropUnprovenCredentials(emailOf("owner"))));
+  expect("confirmed account keeps its password", (await prisma.user.findUnique({ where: { id: owner }, select: { passwordHash: true } }))?.passwordHash !== null);
+  await tempUser("nopass");
+  expect("account without a password: nothing dropped", !(await account.dropUnprovenCredentials(emailOf("nopass"))));
+  expect("unknown address: nothing dropped", !(await account.dropUnprovenCredentials(emailOf("nobody"))));
 }
 
 async function run() {
   try {
     await main();
   } finally {
-    const emails = ["student", "student2", "student3", "other"].map(emailOf);
+    const emails = ["student", "student2", "student3", "other", "squat", "owner", "nopass"].map(emailOf);
     await prisma.verificationToken.deleteMany({ where: { identifier: { in: emails } } });
     await prisma.user.deleteMany({ where: { id: { in: created } } });
     await prisma.$disconnect();
