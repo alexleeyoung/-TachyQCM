@@ -61,15 +61,30 @@ function LinkedAuthor({ author, size, children, nameClassName }: AuthorProfilePr
   const desktop = useMediaQuery("(min-width: 768px)");
   const [open, setOpen] = useState(false);
   const { load, fetchCard } = useProfileCard(slug, author.handle);
+  // Photo shown full screen; kept out of the popover / sheet so closing the card doesn't close it.
+  const [photo, setPhoto] = useState<string | null>(null);
 
   const show = () => {
     setOpen(true);
     void fetchCard();
   };
+  const openPhoto = (url: string) => {
+    setOpen(false);
+    setPhoto(url);
+  };
+  const viewer = photo && <ImageViewer src={fullSizePhotoUrl(photo)} alt={`Photo de ${author.name}`} noReferrer onClose={() => setPhoto(null)} />;
   const label = `Voir le profil de ${author.name}`;
   // A picture opens full screen; initials open the profile card (the name always does).
-  const avatar = author.avatarUrl ? (
-    <PhotoAvatar person={{ ...author, avatarUrl: author.avatarUrl }} size={size} />
+  const photoUrl = author.avatarUrl;
+  const avatar = photoUrl ? (
+    <button
+      type="button"
+      onClick={() => openPhoto(photoUrl)}
+      aria-label={`Voir la photo de ${author.name}`}
+      className="shrink-0 cursor-pointer rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      <UserAvatar person={author} size={size} />
+    </button>
   ) : (
     <button type="button" onClick={show} aria-haspopup="dialog" aria-expanded={open} aria-label={label} className="shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
       <UserAvatar person={author} size={size} />
@@ -87,7 +102,7 @@ function LinkedAuthor({ author, size, children, nameClassName }: AuthorProfilePr
     </button>
   );
   const content = (
-    <ProfileCardContent person={author} facultySlug={slug} handle={author.handle} load={load} onRetry={() => void fetchCard()} onNavigate={() => setOpen(false)} />
+    <ProfileCardContent person={author} facultySlug={slug} handle={author.handle} load={load} onRetry={() => void fetchCard()} onNavigate={() => setOpen(false)} onOpenPhoto={openPhoto} />
   );
 
   if (desktop) {
@@ -104,6 +119,7 @@ function LinkedAuthor({ author, size, children, nameClassName }: AuthorProfilePr
         <PopoverContent align="start" className="w-80 p-0" aria-label={`Profil de ${author.name}`}>
           {content}
         </PopoverContent>
+        {viewer}
       </Popover>
     );
   }
@@ -119,6 +135,7 @@ function LinkedAuthor({ author, size, children, nameClassName }: AuthorProfilePr
           <div className="pb-[env(safe-area-inset-bottom)]">{content}</div>
         </DrawerContent>
       </Drawer>
+      {viewer}
     </>
   );
 }
