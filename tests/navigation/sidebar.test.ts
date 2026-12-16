@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EXAM_SESSIONS_NAV, MAIN_NAV, QUESTION_SESSIONS_NAV, isNavItemActive, type NavItem } from "@/lib/navigation";
+import { EXAM_SESSIONS_NAV, MAIN_NAV, NAV_SECTIONS, QUESTION_SESSIONS_NAV, isNavItemActive, type NavItem } from "@/lib/navigation";
 import { yearCardLine, yearMenuLine } from "@/lib/years";
 import type { ShellSubscription, ShellYear } from "@/types/dashboard";
 
@@ -8,10 +8,14 @@ const pathOf = (href: string) => `/alger${href}`;
 const byLabel = (label: string) => MAIN_NAV.find((i) => i.label === label) as NavItem;
 
 describe("student sidebar nav", () => {
-  it("lists the two session menus and Flashcards, without 'Mes sessions'", () => {
-    const labels = MAIN_NAV.map((i) => i.label);
-    expect(labels.slice(0, 4)).toEqual(["Tableau de bord", "Sessions par questions", "Sessions par examen", "Flashcards"]);
-    expect(labels).not.toContain("Mes sessions");
+  it("groups the items under 'Étude' and 'Autres', without 'Mes sessions'", () => {
+    const sections = NAV_SECTIONS.map((s) => [s.title, s.items.map((i) => i.label)]);
+    expect(sections).toEqual([
+      [undefined, ["Tableau de bord"]],
+      ["Étude", ["Sessions par questions", "Sessions par examen", "ECOS", "Flashcards", "Favoris"]],
+      ["Autres", ["Mes commentaires", "Statistiques", "Abonnement"]],
+    ]);
+    expect(MAIN_NAV.map((i) => i.label)).not.toContain("Mes sessions");
     expect(MAIN_NAV.some((i) => i.href === "/sessions")).toBe(false);
   });
 
@@ -29,6 +33,7 @@ describe("student sidebar nav", () => {
     }
     expect(QUESTION_SESSIONS_NAV[0].ariaLabel).not.toBe(EXAM_SESSIONS_NAV[0].ariaLabel);
     expect(byLabel("Flashcards").soon).toBe(true);
+    expect(byLabel("ECOS").soon).toBe(true);
   });
 
   it("lights only the menu of the builder being shown", () => {

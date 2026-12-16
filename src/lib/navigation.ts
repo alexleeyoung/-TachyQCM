@@ -1,6 +1,7 @@
 import {
   BookOpen,
   ChartColumn,
+  ClipboardCheck,
   CreditCard,
   FileText,
   History,
@@ -56,28 +57,49 @@ export const EXAM_SESSIONS_NAV: NavItem[] = [
   { label: "Anciennes sessions", href: "#exam-sessions-history", icon: History, soon: true },
 ];
 
-export const MAIN_NAV: NavItem[] = [
-  { label: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard, iconClass: "text-qcm" },
+export interface NavSection {
+  /** Small heading above the items; none for the top block. */
+  title?: string;
+  items: NavItem[];
+}
+
+export const NAV_SECTIONS: NavSection[] = [
   {
-    label: "Sessions par questions",
-    href: "/sessions/new/qcm",
-    icon: ListChecks,
-    iconClass: "text-qcm",
-    children: QUESTION_SESSIONS_NAV,
+    items: [{ label: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard, iconClass: "text-qcm" }],
   },
   {
-    label: "Sessions par examen",
-    href: "/sessions/new/exam",
-    icon: FileText,
-    iconClass: "text-qcs",
-    children: EXAM_SESSIONS_NAV,
+    title: "Étude",
+    items: [
+      {
+        label: "Sessions par questions",
+        href: "/sessions/new/qcm",
+        icon: ListChecks,
+        iconClass: "text-qcm",
+        children: QUESTION_SESSIONS_NAV,
+      },
+      {
+        label: "Sessions par examen",
+        href: "/sessions/new/exam",
+        icon: FileText,
+        iconClass: "text-qcs",
+        children: EXAM_SESSIONS_NAV,
+      },
+      { label: "ECOS", href: "#ecos", icon: ClipboardCheck, soon: true },
+      { label: "Flashcards", href: "#flashcards", icon: Layers, soon: true },
+      { label: "Favoris", href: "/favorites", icon: Star, iconClass: "text-qroc" },
+    ],
   },
-  { label: "Flashcards", href: "#flashcards", icon: Layers, soon: true },
-  { label: "Favoris", href: "/favorites", icon: Star, iconClass: "text-qroc" },
-  { label: "Mes commentaires", href: "/comments", icon: MessageCircle, iconClass: "text-qcm", comments: true },
-  { label: "Statistiques", href: "/statistics", icon: ChartColumn, iconClass: "text-correct" },
-  { label: "Abonnement", href: "/subscription", icon: CreditCard, iconClass: "text-cas-clinique" },
+  {
+    title: "Autres",
+    items: [
+      { label: "Mes commentaires", href: "/comments", icon: MessageCircle, iconClass: "text-qcm", comments: true },
+      { label: "Statistiques", href: "/statistics", icon: ChartColumn, iconClass: "text-correct" },
+      { label: "Abonnement", href: "/subscription", icon: CreditCard, iconClass: "text-cas-clinique" },
+    ],
+  },
 ];
+
+export const MAIN_NAV: NavItem[] = NAV_SECTIONS.flatMap((section) => section.items);
 
 export const BOTTOM_NAV: NavItem[] = [
   { label: "Accueil", href: "/dashboard", icon: House },

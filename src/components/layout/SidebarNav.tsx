@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -13,23 +14,42 @@ import {
 import { useShellData } from "@/components/layout/DashboardShellProvider";
 import { useSelectedYear } from "@/hooks/use-selected-year";
 import { LinkPendingIcon } from "@/components/shared/LinkPending";
-import { MAIN_NAV, isActivePath } from "@/lib/navigation";
+import { NAV_SECTIONS, isActivePath, type NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { SidebarNavSubmenu } from "./SidebarNavSubmenu";
 import { SidebarOtherFaculties } from "./SidebarOtherFaculties";
 import { SoonMenuItem } from "./SidebarSoon";
 
 export function SidebarNav() {
+  const { user } = useShellData();
+  const sections = NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => !item.comments || user.commentsEnabled),
+  }));
+  const last = sections.length - 1;
+
+  return sections.map((section, index) => (
+    <SidebarGroup key={section.title ?? "top"} className={index === 0 ? "pt-4 pb-0" : "py-0 pt-2"}>
+      {section.title && (
+        <SidebarGroupLabel className="eyebrow px-3 text-sidebar-foreground/55">{section.title}</SidebarGroupLabel>
+      )}
+      <SidebarGroupContent>
+        <SidebarMenu className="gap-1">
+          <NavItems items={section.items} />
+          {index === last && <SidebarOtherFaculties />}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  ));
+}
+
+function NavItems({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   const { withYear } = useSelectedYear();
   const { setOpenMobile } = useSidebar();
-  const { user } = useShellData();
-  const items = MAIN_NAV.filter((item) => !item.comments || user.commentsEnabled);
 
   return (
-    <SidebarGroup className="pt-4">
-      <SidebarGroupContent>
-        <SidebarMenu className="gap-1">
+    <>
           {items.map((item) => {
             if (item.soon) return <SoonMenuItem key={item.href} item={item} />;
             if (item.children) {
@@ -67,9 +87,6 @@ export function SidebarNav() {
               </SidebarMenuItem>
             );
           })}
-          <SidebarOtherFaculties />
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
+    </>
   );
 }
