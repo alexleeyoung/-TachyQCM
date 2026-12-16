@@ -5,14 +5,14 @@ Roadmap and shared rules: @context/features/session-history-roadmap.md. Needs pa
 ## 1. Route
 
 - `src/app/[faculty]/(student)/sessions/qcm/[id]/page.tsx` (+ `loading.tsx`, `not-found.tsx`), in the student shell (sidebar, year card). Title "Statistiques · Cardio – révision · TachyQCM", `noindex`.
-- Opened from the card's "Statistiques" button, the ⋮ menu, the player's review screen ("Voir les statistiques détaillées") and the finish dialog.
+- Opened from a fifth "Statistiques" icon button (`BarChart3`) added to the card's action row in this part, the player's review screen ("Voir les statistiques détaillées") and the finish dialog.
 - Another student's id, a `BY_EXAM` session or another faculty's session → 404 (an Oran session opened under `/alger/…` redirects to `/oran/…`, like the player).
 - Works for a **locked** session (read-only, "Renouveler" instead of "Reprendre").
 
 ## 2. Header
 
 - Name, modules ("Mixte · Cardiologie, Pneumologie"), mode, status, creation date, filters summary.
-- Actions: main button (Commencer / Reprendre / Revoir / Renouveler), Recommencer ▸ and ⋮ (part 2 menu).
+- Actions: the same row as the cards (part 2's `HistoryCardActions`): Reprendre / Revoir / Renouveler, Nouvelle tentative, Renommer, Supprimer (deleting from here goes back to the list).
 
 ## 3. Summary tiles
 

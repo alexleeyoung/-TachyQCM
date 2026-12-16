@@ -20,6 +20,7 @@ export type RateLimitBucket =
   | "redeem-code"
   | "payment-proof"
   | "create-session"
+  | "session-manage"
   | "player"
   | "report"
   | "faculty-interest"
@@ -45,6 +46,8 @@ const LIMITS: Partial<Record<RateLimitBucket, { limit: number; window: Window }>
   takeover: { limit: 10, window: "15 m" }, // "Continuer ici", per user
   // Buckets that are normal to use often (not a guessing guard)
   "create-session": { limit: 30, window: "1 h" },
+  // Renaming and deleting sessions of "Anciennes sessions", per user
+  "session-manage": { limit: 60, window: "1 h" },
   // Every player write (answers, drafts, flags, position…): stops scripts, never a real student
   player: { limit: 1200, window: "1 h" },
   report: { limit: 10, window: "1 h" },

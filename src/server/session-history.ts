@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { countTypes, type TypeGroup } from "@/lib/question-types";
 import { searchTerms } from "@/lib/sessions/exam-filters";
 import {
+  ATTEMPT_DEPTH_MAX,
   HISTORY_SEARCH_MAX,
   comboKey,
   computeHistoryFacets,
@@ -14,13 +15,24 @@ import {
   historyPage,
   historyRelaxSuggestions,
   historyStateFromParams,
+  restartName,
+  restartQuestionIds,
   type HistoryRelax,
   sessionScore,
   sessionStatus,
   sortHistory,
 } from "@/lib/sessions/history";
 import { first, type Params } from "@/lib/sessions/url";
-import type { HistoryModuleRef, HistoryPage, HistoryRow, HistoryState, HistoryTiming } from "@/types/session-history";
+import { canOpenFacultyYear } from "@/server/access";
+import { uniqueName } from "@/server/sessions";
+import type {
+  HistoryModuleRef,
+  HistoryPage,
+  HistoryRow,
+  HistoryState,
+  HistoryTiming,
+  RestartRow,
+} from "@/types/session-history";
 
 interface RawRow {
   id: string;
@@ -40,6 +52,7 @@ interface RawRow {
   createdAt: Date;
   updatedAt: Date;
   facultyYearId: string;
+  attempt: number;
   matches: boolean;
 }
 
@@ -105,10 +118,21 @@ export async function loadHistoryRows(
            COALESCE(sm.modules, '[]'::json) AS "modules",
            s.questions_count AS "questionsCount", COALESCE(sa.answered, 0) AS "answered", s.correct_count AS "correct",
            s.completed_at AS "completedAt", s.created_at AS "createdAt", s.updated_at AS "updatedAt",
-           s.faculty_year_id AS "facultyYearId", (${searchCondition(query)}) AS "matches"
+           s.faculty_year_id AS "facultyYearId", COALESCE(at.attempt, 1) AS "attempt",
+           (${searchCondition(query)}) AS "matches"
     FROM s
     LEFT JOIN sm ON sm.session_id = s.id
-    LEFT JOIN sa ON sa.session_id = s.id`;
+    LEFT JOIN sa ON sa.session_id = s.id
+    LEFT JOIN LATERAL (
+      WITH RECURSIVE chain(id, retry_of_id, depth) AS (
+        SELECT s.id, s.retry_of_id, 1
+        UNION ALL
+        SELECT p.id, p.retry_of_id, c.depth + 1
+        FROM chain c JOIN study_sessions p ON p.id = c.retry_of_id
+        WHERE c.depth < ${ATTEMPT_DEPTH_MAX}
+      )
+      SELECT MAX(depth)::int AS attempt FROM chain
+    ) at ON TRUE`;
 
   const accessible = new Set(accessibleYearIds);
   return rows.map((r) => ({
@@ -129,6 +153,7 @@ export async function loadHistoryRows(
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
     locked: !accessible.has(r.facultyYearId),
+    attempt: r.attempt,
     matches: r.matches,
   }));
 }
@@ -183,4 +208,113 @@ export async function getQcmHistory(
     state: { ...state, page },
     relax: matching.length === 0 && rows.length > 0 ? historyRelaxSuggestions(rows, state) : [],
   };
+}
+
+// ------------------------------------------------------------
+// Card actions (part 2). Owner + faculty checked in every statement: another
+// student's id (or one of another faculty) reads as "not-found", never "forbidden".
+// ------------------------------------------------------------
+
+const ownSession = (userId: string, facultyId: string, sessionId: string) => ({
+  id: sessionId,
+  userId,
+  facultyYear: { facultyId },
+});
+
+export type RenameOutcome = { ok: true; name: string } | { ok: false; reason: "not-found" | "stale" };
+
+/** Name only (H4); deduped against the student's other sessions; refused when renamed meanwhile. Locked sessions too. */
+export async function renameSession(
+  userId: string,
+  facultyId: string,
+  sessionId: string,
+  name: string,
+  expectedName: string,
+): Promise<RenameOutcome> {
+  const current = await prisma.studySession.findFirst({ where: ownSession(userId, facultyId, sessionId), select: { name: true } });
+  if (!current) return { ok: false, reason: "not-found" };
+  if (current.name !== expectedName) return { ok: false, reason: "stale" };
+
+  const finalName = name === expectedName ? name : await uniqueName(userId, name, sessionId);
+  const { count } = await prisma.studySession.updateMany({
+    where: { ...ownSession(userId, facultyId, sessionId), name: expectedName },
+    data: { name: finalName },
+  });
+  return count === 1 ? { ok: true, name: finalName } : { ok: false, reason: "stale" };
+}
+
+export type DeleteOutcome = { ok: true } | { ok: false; reason: "not-found" };
+
+/**
+ * Hard delete (H5): course rows, exam rows and answers cascade; UserCourseStat is kept;
+ * a later attempt keeps working (retry_of_id set to NULL by the foreign key).
+ */
+export async function deleteSession(userId: string, facultyId: string, sessionId: string): Promise<DeleteOutcome> {
+  const { count } = await prisma.studySession.deleteMany({ where: ownSession(userId, facultyId, sessionId) });
+  return count === 1 ? { ok: true } : { ok: false, reason: "not-found" };
+}
+
+export type RestartOutcome =
+  | { ok: true; sessionId: string }
+  | { ok: false; reason: "not-found" | "locked" | "empty" };
+
+/**
+ * "Nouvelle tentative" (H6, R2): a new session with the same live questions (reshuffled by units
+ * when the old one was shuffled), same mode, time limit, filters, courses and exams, linked by
+ * retry_of_id. The old session is never changed. Count first: 0 → nothing created.
+ */
+export async function restartSession(userId: string, facultyId: string, sessionId: string): Promise<RestartOutcome> {
+  const old = await prisma.studySession.findFirst({
+    where: ownSession(userId, facultyId, sessionId),
+    select: {
+      id: true,
+      facultyYearId: true,
+      name: true,
+      mode: true,
+      timing: true,
+      timeLimitMinutes: true,
+      examYearFrom: true,
+      examYearTo: true,
+      typeFilters: true,
+      kindFilters: true,
+      shuffle: true,
+      courses: { select: { courseId: true } },
+      exams: { select: { examId: true } },
+    },
+  });
+  if (!old) return { ok: false, reason: "not-found" };
+  if (!(await canOpenFacultyYear(userId, old.facultyYearId))) return { ok: false, reason: "locked" };
+
+  const rows = await prisma.$queryRaw<RestartRow[]>`
+    SELECT sq.question_id AS "questionId", q.clinical_case_id AS "clinicalCaseId",
+           (q.status = 'PUBLISHED' AND q.deleted_at IS NULL) AS "live"
+    FROM session_questions sq JOIN questions q ON q.id = sq.question_id
+    WHERE sq.session_id = ${old.id}
+    ORDER BY sq.position`;
+  const questionIds = restartQuestionIds(rows, old.shuffle);
+  if (questionIds.length === 0) return { ok: false, reason: "empty" };
+
+  // One nested write: the session, its filter rows and its questions, all or nothing
+  const created = await prisma.studySession.create({
+    data: {
+      userId,
+      facultyYearId: old.facultyYearId,
+      name: await uniqueName(userId, restartName(old.name)),
+      mode: old.mode,
+      timing: old.timing,
+      timeLimitMinutes: old.timing === "EXAM" ? old.timeLimitMinutes : null,
+      examYearFrom: old.examYearFrom,
+      examYearTo: old.examYearTo,
+      typeFilters: old.typeFilters,
+      kindFilters: old.kindFilters,
+      shuffle: old.shuffle,
+      questionsCount: questionIds.length,
+      retryOfId: old.id,
+      courses: { createMany: { data: old.courses } },
+      exams: { createMany: { data: old.exams } },
+      questions: { createMany: { data: questionIds.map((questionId, i) => ({ questionId, position: i + 1 })) } },
+    },
+    select: { id: true },
+  });
+  return { ok: true, sessionId: created.id };
 }

@@ -622,11 +622,14 @@ model StudySession {
   correctCount     Int           @default(0) @map("correct_count")
   startedAt        DateTime?     @map("started_at")
   completedAt      DateTime?     @map("completed_at")
+  retryOfId        String?       @map("retry_of_id") // "Nouvelle tentative" of this session (SetNull)
   createdAt        DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @updatedAt @map("updated_at")
 
   user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   facultyYear FacultyYear       @relation(fields: [facultyYearId], references: [id], onDelete: Restrict)
+  retryOf     StudySession?     @relation("SessionRetries", fields: [retryOfId], references: [id], onDelete: SetNull)
+  retries     StudySession[]    @relation("SessionRetries")
   courses     SessionCourse[]
   exams       SessionExam[]
   questions   SessionQuestion[]
@@ -634,6 +637,7 @@ model StudySession {
   @@index([userId, updatedAt])
   @@index([userId, completedAt]) // dashboard: unfinished / completed sessions
   @@index([facultyYearId])
+  @@index([retryOfId])
   @@map("study_sessions")
 }
 

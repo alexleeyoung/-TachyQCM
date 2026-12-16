@@ -45,6 +45,8 @@ export interface HistoryRow {
   createdAt: string;
   updatedAt: string;
   locked: boolean;
+  /** 1 for a first session, 2 for its "Nouvelle tentative"… (chain of retry_of_id, depth ≤ 20). */
+  attempt: number;
   /** Matches the search (computed in SQL, accent-insensitive). */
   matches: boolean;
 }
@@ -80,4 +82,18 @@ export interface HistoryPage {
   pageCount: number;
   modules: HistoryModuleRef[];
   facets: HistoryFacets;
+}
+
+/** What each card button may do (part 2). */
+export interface CardActions {
+  resume: { kind: "renew" | "start" | "resume" | "review"; label: string };
+  restart: { enabled: true } | { enabled: false; reason: string };
+}
+
+/** One question of a session to restart, in the old session's order. */
+export interface RestartRow {
+  questionId: string;
+  clinicalCaseId: string | null;
+  /** Still published and not deleted. */
+  live: boolean;
 }

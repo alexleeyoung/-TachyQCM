@@ -4,7 +4,9 @@
 
 import { first, list, oneOf, type Params } from "@/lib/sessions/url";
 import { kindLabel } from "@/lib/sessions/filters";
+import type { RandomFn } from "@/lib/sessions/draw";
 import type {
+  CardActions,
   HistoryCombo,
   HistoryFacets,
   HistoryMix,
@@ -14,6 +16,7 @@ import type {
   HistoryState,
   HistoryStatus,
   HistoryTiming,
+  RestartRow,
 } from "@/types/session-history";
 
 /** Page of the list, relative to the faculty. */
@@ -309,4 +312,85 @@ export function historyRelaxSuggestions(rows: HistoryRow[], state: HistoryState)
     .sort((a, b) => b.n - a.n)
     .slice(0, 2)
     .map(({ c }) => c);
+}
+
+// ------------------------------------------------------------
+// Card actions (part 2): Reprendre, Nouvelle tentative, Renommer, Supprimer
+// ------------------------------------------------------------
+
+export const RESTART_LOCKED = "Année verrouillée : renouvelle ton abonnement";
+export const RESTART_NOT_STARTED = "Pas encore commencée";
+/** Retry chains are followed this deep at most. */
+export const ATTEMPT_DEPTH_MAX = 20;
+
+/** Which buttons work on this card, with the reason of a disabled one. Rename and delete always work. */
+export function cardActions(s: Pick<HistoryRow, "answered" | "questionsCount" | "completedAt" | "locked">): CardActions {
+  const status = sessionStatus(s);
+  const resume: CardActions["resume"] =
+    status === "locked"
+      ? { kind: "renew", label: "Renouveler" }
+      : status === "done"
+        ? { kind: "review", label: "Revoir" }
+        : status === "started"
+          ? { kind: "resume", label: "Reprendre" }
+          : { kind: "start", label: "Commencer" };
+  if (s.locked) return { resume, restart: { enabled: false, reason: RESTART_LOCKED } };
+  if (s.answered === 0) return { resume, restart: { enabled: false, reason: RESTART_NOT_STARTED } };
+  return { resume, restart: { enabled: true } };
+}
+
+/** "2ème tentative"… ; null for a first session. */
+export function attemptLabel(attempt: number): string | null {
+  return attempt >= 2 ? `${attempt}ème tentative` : null;
+}
+
+/** Base name of a new attempt: the " (n)" dedupe suffix is dropped, then deduped again on creation. */
+export function restartName(name: string): string {
+  const base = name.replace(/ \(\d+\)$/, "").trim();
+  return base || name;
+}
+
+/**
+ * Questions of the new attempt: deleted / unpublished ones dropped; same order, or the units
+ * (a standalone question or a whole clinical case, in its own order) shuffled again.
+ */
+export function restartQuestionIds(rows: RestartRow[], shuffle: boolean, random: RandomFn = Math.random): string[] {
+  const units: string[][] = [];
+  const caseUnit = new Map<string, string[]>();
+  for (const row of rows) {
+    if (!row.live) continue;
+    if (row.clinicalCaseId) {
+      const unit = caseUnit.get(row.clinicalCaseId);
+      if (unit) {
+        unit.push(row.questionId);
+        continue;
+      }
+      const created = [row.questionId];
+      caseUnit.set(row.clinicalCaseId, created);
+      units.push(created);
+    } else {
+      units.push([row.questionId]);
+    }
+  }
+  if (shuffle) {
+    for (let i = units.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [units[i], units[j]] = [units[j], units[i]];
+    }
+  }
+  return units.flat();
+}
+
+/** Text of the delete confirmation. */
+export function deleteSummary(answered: number): string {
+  if (answered === 0) return "Cette session n'a pas encore été commencée.";
+  const answers = answered === 1 ? "La réponse" : `Les ${answered} réponses`;
+  const verb = answered === 1 ? "sera supprimée. Elle ne comptera" : "seront supprimées. Elles ne compteront";
+  return `${answers} de cette session ${verb} plus dans « Jamais vues », « Mes erreurs » et la progression des examens. Tes statistiques par cours sont conservées. Cette action est définitive.`;
+}
+
+/** Text of the restart confirmation. */
+export function restartSummary(s: Pick<HistoryRow, "questionsCount" | "answered"> & { score: number | null }): string {
+  const current = `${s.answered}/${s.questionsCount}${s.score !== null ? ` · ${s.score} %` : ""}`;
+  return `Une nouvelle session avec les mêmes ${s.questionsCount} questions va commencer à la question 1. Ta tentative actuelle (${current}) est conservée dans tes anciennes sessions.`;
 }

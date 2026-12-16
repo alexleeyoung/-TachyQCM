@@ -2,10 +2,13 @@
 
 import { ArrowDownUp, ChevronDown, History, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useOptimistic, useRef, useState } from "react";
+import { startTransition as startAction, useEffect, useMemo, useOptimistic, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import { deleteSessionAction, renameSessionAction } from "@/actions/session-history";
 
 import { FacultyLink } from "@/components/faculty/FacultyLink";
-import { useFacultyPath } from "@/components/faculty/FacultyProvider";
+import { useFaculty, useFacultyPath } from "@/components/faculty/FacultyProvider";
 import { HistoryCard } from "@/components/sessions/history/HistoryCard";
 import { HistoryFilterRows } from "@/components/sessions/history/HistoryFilterRows";
 import { HistoryPagination } from "@/components/sessions/history/HistoryPagination";
@@ -30,7 +33,14 @@ import {
   isHistoryFiltered,
   type HistoryRelax,
 } from "@/lib/sessions/history";
-import type { HistoryPage, HistorySort, HistoryState } from "@/types/session-history";
+import type { HistoryPage, HistorySession, HistorySort, HistoryState } from "@/types/session-history";
+
+type CardChange = { type: "rename"; id: string; name: string } | { type: "remove"; id: string };
+
+function applyChange(sessions: HistorySession[], change: CardChange): HistorySession[] {
+  if (change.type === "remove") return sessions.filter((s) => s.id !== change.id);
+  return sessions.map((s) => (s.id === change.id ? { ...s, name: change.name } : s));
+}
 
 interface SessionHistoryViewProps {
   data: HistoryPage;
@@ -45,8 +55,11 @@ interface SessionHistoryViewProps {
 export function SessionHistoryView({ data, state, relax, yearSlug, now }: SessionHistoryViewProps) {
   const router = useRouter();
   const path = useFacultyPath();
+  const { slug } = useFaculty();
   const { startTransition } = usePendingTransition();
   const [shown, setShown] = useOptimistic(state);
+  // Rename / delete show at once; the server's list replaces them (or puts them back on a refusal)
+  const [sessions, changeSessions] = useOptimistic(data.sessions, applyChange);
   const [query, setQuery] = useState(state.query);
   const debounced = useDebouncedValue(query, 250);
   const terms = useMemo(() => searchTerms(state.query), [state.query]);
@@ -85,6 +98,27 @@ export function SessionHistoryView({ data, state, relax, yearSlug, now }: Sessio
   }
 
   const clearAll = () => goWithQuery(clearHistoryFilters(shown));
+
+  function rename(session: HistorySession, name: string) {
+    startAction(async () => {
+      changeSessions({ type: "rename", id: session.id, name });
+      const result = await renameSessionAction({ facultySlug: slug, sessionId: session.id, name, expectedName: session.name });
+      if (result.success) toast.success(`Session renommée : « ${result.data.name} »`);
+      else toast.error(result.error);
+    });
+  }
+
+  function remove(session: HistorySession) {
+    const lastOnPage = data.sessions.length === 1 && data.page > 1;
+    startAction(async () => {
+      changeSessions({ type: "remove", id: session.id });
+      const result = await deleteSessionAction({ facultySlug: slug, sessionId: session.id });
+      if (!result.success) return void toast.error(result.error);
+      toast.success("Session supprimée");
+      // The page is now empty: go back one page
+      if (lastOnPage) startAction(() => router.replace(hrefOf({ ...state, page: data.page - 1 }), { scroll: false }));
+    });
+  }
 
   if (data.totalAll === 0) return <HistoryEmpty yearSlug={yearSlug} />;
 
@@ -136,12 +170,19 @@ export function SessionHistoryView({ data, state, relax, yearSlug, now }: Sessio
         onClear={clearAll}
       />
 
-      {data.sessions.length === 0 ? (
+      {sessions.length === 0 && data.sessions.length === 0 ? (
         <NoMatch relax={relax} onRelax={goWithQuery} onClear={clearAll} />
       ) : (
         <ul className="grid gap-3" aria-label="Mes anciennes sessions">
-          {data.sessions.map((session) => (
-            <HistoryCard key={session.id} session={session} terms={terms} now={now} />
+          {sessions.map((session) => (
+            <HistoryCard
+              key={session.id}
+              session={session}
+              terms={terms}
+              now={now}
+              onRename={(name) => rename(session, name)}
+              onDelete={() => remove(session)}
+            />
           ))}
         </ul>
       )}

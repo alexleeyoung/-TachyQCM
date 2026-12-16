@@ -8,9 +8,10 @@ This roadmap builds the page that lists the student's **past QCM sessions** (`St
 
 - find a session: **pagination**, **search**, **module filter**, and a **"Mixtes"** filter for sessions that cover several modules, which also lists their module combinations ("Cardiologie + Pneumologie");
 - **reprendre** (resume) a session, or **commencer** one that hasn't been started;
-- **modifier** a session (rename it; change the mode while nothing is answered yet);
-- **supprimer** a session;
-- **recommencer** from the start (all questions, only the mistakes, or only the flagged ones);
+- **renommer** a session (name only, in a dialog on the list page);
+- **supprimer** a session (after an "are you sure?" alert);
+- start a **nouvelle tentative** from the beginning (after an "are you sure?" dialog);
+- (these three plus Reprendre are 4 icon buttons on each card, owner request 2026-12-16; no ⋮ menu, no extra page);
 - see the session's **statistiques** (score, modules, courses, types, time, confidence, questions to review).
 
 Exam sessions (`BY_EXAM`) get the same page later (idea I1), built from the same components.
@@ -31,9 +32,9 @@ Exam sessions (`BY_EXAM`) get the same page later (idea I1), built from the same
 | H1 | URL of the page | **`/<faculty>/sessions/qcm`**. It is short, sits next to the builder `/sessions/new/qcm`, and leaves `/sessions/exam` free for exam sessions later. `/sessions` redirects to it (fixes the dashboard "Tout voir" and the bottom nav 404s). |
 | H2 | Which year is listed | **It follows the sidebar year card** (`?year=`), like the dashboard and favorites. Locked sessions from **expired years** of this faculty also show, under the "Verrouillées" status, because the year card only offers open years. |
 | H3 | Pagination style | **Numbered pages, 20 per page, on the server** (`?page=`), with "Précédent / Suivant". Phones show "Page 2 sur 9". A student who revises every day reaches hundreds of sessions, so the list must not load them all. |
-| H4 | What "Modifier" changes | **Rename always.** Mode (Entraînement / Examen), time limit and shuffle can change **only while the session has no answer yet**. Questions never change (use "Recommencer" for that). |
+| H4 | What "Modifier" changes | **Owner decision (2026-12-16): the name only**, in a dialog on the list page ("Renommer"). Mode, time limit, shuffle and questions never change. |
 | H5 | What "Supprimer" does | **Hard delete after a confirmation dialog** (no migration). Its answers leave the "Jamais vues" / "Mes erreurs" pools and the exam progress. **Course statistics (`UserCourseStat`) are kept**: stats are never thrown away (same rule as the admin course merge). Alternative: a soft delete with a 5 s "Annuler" toast. It needs a migration plus `deleted_at IS NULL` in every query that reads sessions, so it is not recommended. |
-| H6 | What "Recommencer" does | **It creates a new session with the same questions** (same order, or shuffled again if the session was shuffled), named "Cardio – révision (2)". The old session and its score are kept, so the two attempts can be compared. Variants: "Refaire mes erreurs" and "Refaire les questions marquées ⚑". Resetting the session in place would erase the history, so it is not recommended. |
+| H6 | What "Recommencer" does | **It creates a new session with the same questions** (same order, or shuffled again if the session was shuffled), named "Cardio – révision (2)". It starts after an "are you sure?" dialog ("Nouvelle tentative" button on the card). The old session and its score are kept, so the two attempts can be compared. Resetting the session in place would erase the history, so it is not recommended. The "only my mistakes / only flagged" variants wait for later (part 2, R5). |
 | H7 | Link between attempts | **Recommended: a nullable `study_sessions.retry_of_id` column** (self FK, SetNull). The stats page can then show "1ère tentative 54 % → 2ème 78 %". This is the only migration in the roadmap. Without it, part 3 shows no comparison. |
 | H8 | Where the statistics live | **Their own page `/<faculty>/sessions/qcm/[id]`** in the student shell. It is not inside the player, so it works for a locked session too (read-only). The player's end-of-session review stays as it is. |
 
@@ -42,7 +43,7 @@ Exam sessions (`BY_EXAM`) get the same page later (idea I1), built from the same
 | # | Spec | What | Needs | Migration |
 |---|---|---|---|---|
 | 1 | `session-history-1-spec.md` | The list: page, cards, server pagination, search, module filter, "Mixtes" + combinations, status / mode filters, sort, empty states, "Reprendre / Commencer / Revoir", sidebar link, `/sessions` redirect. | – | no |
-| 2 | `session-history-2-spec.md` | Managing a session: Modifier (rename + options while unanswered), Supprimer (one and bulk), Recommencer (all / mistakes / flagged). | 1 | `retry_of_id` (H7) |
+| 2 | `session-history-2-spec.md` | 4 icon buttons on each card: Reprendre, Nouvelle tentative (confirm dialog), Renommer (name-only dialog), Supprimer (confirm alert). All on the list page. | 1 | `retry_of_id` (H7) |
 | 3 | `session-history-3-spec.md` | Session statistics page: score, progress, per module / course / type, time, confidence, flagged and wrong questions, comparison with the previous attempt, links back into the player. | 1 (2 for the comparison) | no |
 
 Each part ends with lint, type-check, build, `npm test` and the existing `*:check` scripts passing, plus its own check script on the dev branch.

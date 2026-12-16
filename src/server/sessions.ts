@@ -144,10 +144,10 @@ async function sessionName(userId: string, input: CreateQcmSessionInput, filters
   return uniqueName(userId, base);
 }
 
-/** Adds " (2)", " (3)"… when the student already has a session with that name. */
-async function uniqueName(userId: string, base: string): Promise<string> {
+/** Adds " (2)", " (3)"… when the student already has a session with that name (`exceptId` = the one being renamed). */
+export async function uniqueName(userId: string, base: string, exceptId?: string): Promise<string> {
   const existing = await prisma.studySession.findMany({
-    where: { userId, name: { startsWith: base.replace(/…$/, "") } },
+    where: { userId, name: { startsWith: base.replace(/…$/, "") }, ...(exceptId ? { id: { not: exceptId } } : {}) },
     select: { name: true },
   });
   return dedupeName(base, existing.map((s) => s.name));

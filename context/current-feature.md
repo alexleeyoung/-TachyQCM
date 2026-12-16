@@ -1,18 +1,30 @@
-# Current Feature
+# Current Feature: Anciennes sessions Part 2 – Card actions
 
-<!-- Feature name and a short description -->
+Four icon buttons on each card of `/<faculty>/sessions/qcm`: Reprendre, Nouvelle tentative, Renommer, Supprimer, all on the list page (spec: @context/features/session-history-2-spec.md, roadmap: @context/features/session-history-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Action row on each card: Reprendre (keeps its text, primary) · Nouvelle tentative · Renommer · Supprimer (icon-only ghost, 40 × 40, tooltips, `aria-label` naming the session); locked → Renouveler + restart disabled; not started → restart disabled (R1)
+- Nouvelle tentative: confirm dialog (AlertDialog ≥ 768px, drawer below) → new session with the same live questions (reshuffled by units if shuffled), same mode / time / courses / filters, name deduped "(2)", `retry_of_id`; redirect to the player (R2)
+- Migration `study_sessions.retry_of_id` (self FK SetNull, indexed) + "2ème tentative" tag (R4)
+- Renommer: name-only dialog, empty refused (R3), dedupe, stale name refused, optimistic, toast, allowed on locked sessions
+- Supprimer: confirm alert, hard delete (cascade), `UserCourseStat` kept, retry keeps working, optimistic removal, previous page when empty
+- Pure rules in `history.ts` (`cardActions`, `restartName`, `restartQuestionIds`, `deleteSummary`), Zod, services, actions, bucket `session-manage` (60/h)
+- Vitest: `tests/sessions/history-manage.test.ts`, `tests/actions/session-history.test.ts`; `session-history:check` extended
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner ran `start` without choosing: R1–R4 built (recommended); R5 restart variants, R6 soft delete, R7 bulk delete, R8 mode change not built.
+- Another student's id → 404 (never 403). Locked session: rename / delete allowed, restart refused.
+- Supprimer closes the dialog and removes the card at once (optimistic), so there is no spinner on its button.
+- Migration `20261216100000_session_retry` applied on the dev branch (`migrate deploy`, diff empty).
+- Checks: 912 Vitest tests, `session-history:check` 53/53, lint, type-check, build pass.
+- Browser (owner's dev server, temporary student deleted afterwards): 375px rename (pre-filled and selected, empty refused, taken name → "(2)" in the toast and the card) and delete (drawer text, card gone at once, no overflow); 1440px Nouvelle tentative tooltip and dialog → player "Question 1 / 4", list with "2ème tentative" and the dimmed restart on a not-started session; no console errors. Not checked: light mode, a locked card in the browser (covered by the check script).
+
 ## History
 
 <!--keep this updated earliest to latest -->

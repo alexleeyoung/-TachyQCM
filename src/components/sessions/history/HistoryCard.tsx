@@ -1,19 +1,17 @@
 "use client";
 
-import { CheckCircle2, Eye, Lock, Play, Shuffle, Timer } from "lucide-react";
+import { CheckCircle2, Lock, RotateCcw, Shuffle, Timer } from "lucide-react";
 
 import { SessionTypeIcons } from "@/components/dashboard/SessionTypeIcons";
-import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { Highlight } from "@/components/sessions/exam/Highlight";
-import { LinkPendingIcon, LinkPendingLabel } from "@/components/shared/LinkPending";
+import { HistoryCardActions } from "@/components/sessions/history/HistoryCardActions";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import { formatDayMonth, formatRelative } from "@/lib/format";
 import { getDominantType } from "@/lib/question-types";
-import { STATUS_LABELS, TIMING_LABELS, filterSummary, moduleSummary } from "@/lib/sessions/history";
+import { STATUS_LABELS, TIMING_LABELS, attemptLabel, filterSummary, moduleSummary } from "@/lib/sessions/history";
 import { masteryLevel, type MasteryLevel } from "@/lib/sessions/insights";
 import { cn } from "@/lib/utils";
 import type { HistorySession, HistoryStatus } from "@/types/session-history";
@@ -32,10 +30,12 @@ interface HistoryCardProps {
   terms: string[];
   /** Server time (relative dates). */
   now: number;
+  onRename: (name: string) => void;
+  onDelete: () => void;
 }
 
-/** One past QCM session: modules, mode, status, progress, score and the button that fits its status. */
-export function HistoryCard({ session, terms, now }: HistoryCardProps) {
+/** One past QCM session: modules, mode, status, progress, score and its 4 actions. */
+export function HistoryCard({ session, terms, now, onRename, onDelete }: HistoryCardProps) {
   const { name, modules, status, score, answered, questionsCount, typeCounts } = session;
   const locked = status === "locked";
   const dominant = getDominantType(typeCounts);
@@ -44,9 +44,10 @@ export function HistoryCard({ session, terms, now }: HistoryCardProps) {
   const mixed = modules.length >= 2;
   const names = modules.map((m) => m.name);
   const filters = filterSummary(session);
+  const attempt = attemptLabel(session.attempt);
 
   return (
-    <li className={cn("grid gap-3 rounded-2xl border border-l-[3px] bg-card p-4 shadow-card sm:grid-cols-[1fr_auto] sm:items-center", border)}>
+    <li className={cn("grid gap-3 rounded-2xl border border-l-[3px] bg-card p-4 shadow-card", border)}>
       <div className="grid min-w-0 gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <h2 className={cn("min-w-0 truncate font-semibold", locked && "text-muted-foreground")}>
@@ -88,6 +89,11 @@ export function HistoryCard({ session, terms, now }: HistoryCardProps) {
             {TIMING_LABELS[session.timing]}
             {session.timing === "EXAM" && session.timeLimitMinutes ? ` · ${session.timeLimitMinutes} min` : ""}
           </Badge>
+          {attempt && (
+            <Badge variant="outline">
+              <RotateCcw aria-hidden="true" /> {attempt}
+            </Badge>
+          )}
           {session.shuffle && (
             <Badge variant="outline">
               <Shuffle aria-hidden="true" /> Mélangée
@@ -113,7 +119,7 @@ export function HistoryCard({ session, terms, now }: HistoryCardProps) {
         </p>
       </div>
 
-      <MainButton session={session} />
+      <HistoryCardActions session={session} onRename={onRename} onDelete={onDelete} />
     </li>
   );
 }
@@ -139,26 +145,4 @@ function ScoreText({ session, score }: { session: HistorySession; score: number 
     );
   }
   return null;
-}
-
-function MainButton({ session }: { session: HistorySession }) {
-  const className = "rounded-xl sm:min-w-32";
-  if (session.status === "locked") {
-    return (
-      <Button variant="outline" size="sm" asChild className={className}>
-        <FacultyLink href="/subscription">
-          <LinkPendingLabel>Renouveler</LinkPendingLabel>
-        </FacultyLink>
-      </Button>
-    );
-  }
-  const done = session.status === "done";
-  const label = done ? "Revoir" : session.status === "started" ? "Reprendre" : "Commencer";
-  return (
-    <Button size="sm" variant={done ? "outline" : "default"} asChild className={className}>
-      <FacultyLink href={`/sessions/${session.id}`} aria-label={`${label} « ${session.name} »`}>
-        <LinkPendingIcon>{done ? <Eye /> : <Play />}</LinkPendingIcon> {label}
-      </FacultyLink>
-    </Button>
-  );
 }

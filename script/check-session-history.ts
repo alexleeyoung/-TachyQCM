@@ -10,9 +10,12 @@ import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL
 
 import { prisma } from "@/lib/prisma";
 import { comboKey, HISTORY_PAGE_SIZE } from "@/lib/sessions/history";
+import { EMPTY_FILTERS } from "@/lib/sessions/filters";
+import { renameSessionSchema } from "@/lib/validations/session-history";
 import type { Params } from "@/lib/sessions/url";
 import { getAccessibleFacultyYearIds } from "@/server/access";
-import { getQcmHistory } from "@/server/session-history";
+import { deleteSession, getQcmHistory, renameSession, restartSession } from "@/server/session-history";
+import { countSelectedQuestions } from "@/server/session-questions";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -49,6 +52,9 @@ interface SessionSpec {
   answered?: number;
   correct?: number;
   completed?: boolean;
+  shuffle?: boolean;
+  /** Answers given this many minutes ago (default: the session's own time). */
+  answeredMinutesAgo?: number;
 }
 
 async function session(spec: SessionSpec): Promise<string> {
@@ -64,6 +70,7 @@ async function session(spec: SessionSpec): Promise<string> {
       mode: spec.mode ?? "BY_QCM",
       timing: spec.timing ?? "PRACTICE",
       timeLimitMinutes: spec.timing === "EXAM" ? 30 : null,
+      shuffle: spec.shuffle ?? false,
       // Unfinished sessions claim more questions than answered, so they never read as "done"
       questionsCount: spec.completed ? questionIds.length : questionIds.length + 10,
       correctCount: correct,
@@ -75,7 +82,13 @@ async function session(spec: SessionSpec): Promise<string> {
         create: questionIds.map((questionId, i) => ({
           questionId,
           position: i + 1,
-          ...(i < answered ? { answeredAt: at, selectedOptions: ["A"], isCorrect: i < correct } : {}),
+          ...(i < answered
+            ? {
+                answeredAt: spec.answeredMinutesAgo === undefined ? at : new Date(Date.now() - spec.answeredMinutesAgo * 60_000),
+                selectedOptions: ["A"],
+                isCorrect: i < correct,
+              }
+            : {}),
         })),
       },
     },
@@ -242,6 +255,149 @@ async function main() {
   expect("type counts on the cards", first.page.sessions[0].typeCounts && Object.values(first.page.sessions[0].typeCounts).reduce((a, b) => a + (b ?? 0), 0) > 0);
   const none = await history({ status: "locked", mix: "mixed" });
   expect("no match gives relax suggestions", none.page.total === 0 && none.relax.length > 0);
+
+  await cardActions({ student, other, alger, year, locked, others, A, C, history });
+}
+
+type Ctx = {
+  student: { id: string };
+  other: { id: string };
+  alger: { id: string };
+  year: { id: string };
+  locked: string;
+  others: string;
+  A: { course: { id: string; questions: { id: string }[] } };
+  C: { course: { id: string; questions: { id: string }[] } };
+  history: (params?: Params) => ReturnType<typeof getQcmHistory>;
+};
+
+const nameOf = async (id: string) => (await prisma.studySession.findUnique({ where: { id }, select: { name: true } }))?.name;
+const sessionIdsOf = async (id: string) =>
+  (await prisma.sessionQuestion.findMany({ where: { sessionId: id }, orderBy: { position: "asc" }, select: { questionId: true } })).map((q) => q.questionId);
+
+async function cardActions({ student, other, alger, year, locked, others, A, C, history }: Ctx) {
+  console.log("Rename");
+  const r0 = await prisma.studySession.findFirstOrThrow({ where: { userId: student.id, name: `${PREFIX} révision 0` }, select: { id: true } });
+  const r1 = await prisma.studySession.findFirstOrThrow({ where: { userId: student.id, name: `${PREFIX} révision 1` }, select: { id: true } });
+  const dup = await renameSession(student.id, alger.id, r1.id, `${PREFIX} révision 0`, `${PREFIX} révision 1`);
+  expect("a name taken by another session is deduped", dup.ok && dup.name === `${PREFIX} révision 0 (2)`, JSON.stringify(dup));
+  const stale = await renameSession(student.id, alger.id, r1.id, "Autre", `${PREFIX} révision 1`);
+  expect("stale expected name refused", !stale.ok && stale.reason === "stale" && (await nameOf(r1.id)) === `${PREFIX} révision 0 (2)`);
+  const same = await renameSession(student.id, alger.id, r1.id, `${PREFIX} révision 0 (2)`, `${PREFIX} révision 0 (2)`);
+  expect("renaming to its own name keeps it (no self dedupe)", same.ok && same.name === `${PREFIX} révision 0 (2)`);
+  expect("empty name refused by the schema", !renameSessionSchema.safeParse({ facultySlug: "alger", sessionId: r1.id, name: "  ", expectedName: "x" }).success);
+  const lockedName = (await nameOf(locked))!;
+  const renamedLocked = await renameSession(student.id, alger.id, locked, `${PREFIX} ancienne renommée`, lockedName);
+  expect("a locked session can be renamed", renamedLocked.ok && (await nameOf(locked)) === `${PREFIX} ancienne renommée`);
+  const othersRename = await renameSession(student.id, alger.id, others, "Piratée", `${PREFIX} autre`);
+  expect("another student's session: not found", !othersRename.ok && othersRename.reason === "not-found" && (await nameOf(others)) === `${PREFIX} autre`);
+  const oran = await prisma.faculty.findUnique({ where: { slug: "oran" }, select: { id: true } });
+  if (oran) {
+    const wrongFaculty = await renameSession(student.id, oran.id, r1.id, "X", `${PREFIX} révision 0 (2)`);
+    expect("own session through another faculty: not found", !wrongFaculty.ok && wrongFaculty.reason === "not-found");
+  }
+
+  console.log("Restart");
+  const restarted = await restartSession(student.id, alger.id, r0.id);
+  expect("restart creates a new session", restarted.ok);
+  if (!restarted.ok) return;
+  const retry = await prisma.studySession.findUniqueOrThrow({
+    where: { id: restarted.sessionId },
+    select: { name: true, retryOfId: true, mode: true, timing: true, questionsCount: true, correctCount: true, courses: { select: { courseId: true } } },
+  });
+  expect("same questions, same order", (await sessionIdsOf(restarted.sessionId)).join() === (await sessionIdsOf(r0.id)).join());
+  expect("no answer copied", (await prisma.sessionQuestion.count({ where: { sessionId: restarted.sessionId, answeredAt: { not: null } } })) === 0 && retry.correctCount === 0);
+  expect("name deduped, retry_of_id set", retry.name === `${PREFIX} révision 0 (3)` && retry.retryOfId === r0.id, retry.name);
+  expect("courses and mode copied", retry.courses.map((c) => c.courseId).join() === A.course.id && retry.mode === "BY_QCM" && retry.timing === "PRACTICE");
+  expect("old session unchanged", (await prisma.sessionQuestion.count({ where: { sessionId: r0.id, answeredAt: { not: null } } })) === 2);
+  const second = await restartSession(student.id, alger.id, restarted.sessionId);
+  const listed = (await history({ q: `${PREFIX} révision 0` })).page.sessions;
+  expect(
+    "attempt numbers follow the chain",
+    second.ok &&
+      listed.find((s) => s.id === r0.id)?.attempt === 1 &&
+      listed.find((s) => s.id === restarted.sessionId)?.attempt === 2 &&
+      listed.find((s) => s.id === second.sessionId)?.attempt === 3,
+  );
+  const lockedRestart = await restartSession(student.id, alger.id, locked);
+  expect("locked session: restart refused", !lockedRestart.ok && lockedRestart.reason === "locked");
+  const othersRestart = await restartSession(student.id, alger.id, others);
+  expect("another student's session: restart refused", !othersRestart.ok && othersRestart.reason === "not-found");
+
+  // A shuffled session with a clinical case between standalone questions
+  const caseQuestions = await prisma.question.findMany({
+    where: { status: "PUBLISHED", deletedAt: null, clinicalCase: { deletedAt: null }, exam: { module: { facultyYearId: year.id } } },
+    orderBy: [{ clinicalCaseId: "asc" }, { position: "asc" }],
+    select: { id: true, clinicalCaseId: true },
+  });
+  const byCase = new Map<string, string[]>();
+  for (const q of caseQuestions) byCase.set(q.clinicalCaseId!, [...(byCase.get(q.clinicalCaseId!) ?? []), q.id]);
+  const theCase = [...byCase.values()].find((ids) => ids.length >= 2);
+  if (theCase) {
+    const standalone = A.course.questions.map((q) => q.id).filter((id) => !theCase.includes(id));
+    const shuffledId = await session({
+      userId: student.id,
+      facultyYearId: year.id,
+      name: `${PREFIX} mélangée`,
+      courseIds: [A.course.id],
+      minutesAgo: 500,
+      shuffle: true,
+      questionIds: [standalone[0], ...theCase, ...standalone.slice(1)],
+      answered: 1,
+    });
+    let together = true;
+    let same = true;
+    for (let i = 0; i < 5; i++) {
+      const again = await restartSession(student.id, alger.id, shuffledId);
+      if (!again.ok) return expect("shuffled restart", false);
+      const ids = await sessionIdsOf(again.sessionId);
+      const start = ids.indexOf(theCase[0]);
+      together &&= ids.slice(start, start + theCase.length).join() === theCase.join();
+      same &&= [...ids].sort().join() === (await sessionIdsOf(shuffledId)).sort().join();
+    }
+    expect("shuffled restart: clinical case whole and in order", together);
+    expect("shuffled restart: the same questions", same);
+  } else console.log("  (no clinical case with 2 questions in Alger 3A: shuffle check skipped)");
+
+  const draft = await prisma.question.findFirst({
+    where: { OR: [{ status: "DRAFT" }, { deletedAt: { not: null } }], exam: { module: { facultyYearId: year.id } } },
+    select: { id: true },
+  });
+  if (draft) {
+    const deadId = await session({ userId: student.id, facultyYearId: year.id, name: `${PREFIX} disparue`, courseIds: [A.course.id], minutesAgo: 600, questionIds: [draft.id], answered: 1 });
+    const empty = await restartSession(student.id, alger.id, deadId);
+    expect("every question removed since: restart refused, nothing created", !empty.ok && empty.reason === "empty" && (await prisma.studySession.count({ where: { retryOfId: deadId } })) === 0);
+  } else console.log("  (no draft or deleted question in Alger 3A: empty restart check skipped)");
+
+  console.log("Delete");
+  const mistakes = { ...EMPTY_FILTERS, courseIds: [C.course.id], pool: "MISTAKES" as const };
+  const before = (await countSelectedQuestions(student.id, mistakes)).total;
+  const wrongId = await session({
+    userId: student.id,
+    facultyYearId: year.id,
+    name: `${PREFIX} erreurs récentes`,
+    courseIds: [C.course.id],
+    minutesAgo: 700,
+    answeredMinutesAgo: 0,
+    questionIds: C.course.questions.map((q) => q.id),
+    answered: C.course.questions.length,
+    correct: 0,
+  });
+  const withWrong = (await countSelectedQuestions(student.id, mistakes)).total;
+  await prisma.userCourseStat.create({ data: { userId: student.id, courseId: C.course.id, answeredCount: 5, correctCount: 1 } });
+  const deleted = await deleteSession(student.id, alger.id, wrongId);
+  const after = (await countSelectedQuestions(student.id, mistakes)).total;
+  expect("delete own session", deleted.ok && (await prisma.studySession.count({ where: { id: wrongId } })) === 0);
+  expect("answers gone with it", (await prisma.sessionQuestion.count({ where: { sessionId: wrongId } })) === 0);
+  expect("« Mes erreurs » shrinks after delete", withWrong > before && after === before, `${before} → ${withWrong} → ${after}`);
+  expect("course statistics kept", (await prisma.userCourseStat.count({ where: { userId: student.id, courseId: C.course.id } })) === 1);
+  const othersDelete = await deleteSession(student.id, alger.id, others);
+  expect("another student's session: delete refused", !othersDelete.ok && (await prisma.studySession.count({ where: { id: others } })) === 1);
+  const otherOwn = await deleteSession(other.id, alger.id, r0.id);
+  expect("…and the other way round", !otherOwn.ok);
+  await deleteSession(student.id, alger.id, r0.id);
+  const orphan = await prisma.studySession.findUnique({ where: { id: restarted.sessionId }, select: { retryOfId: true } });
+  expect("deleting the old attempt keeps the retry (retry_of_id = NULL)", orphan !== null && orphan.retryOfId === null);
 }
 
 async function cleanup() {
