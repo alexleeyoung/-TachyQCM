@@ -16,8 +16,6 @@ import { getAccessibleFacultyYearIds } from "@/server/access";
 import { redeemCode } from "@/server/codes";
 import { getContinueSessions, getShellData } from "@/server/dashboard";
 import { createExamSession, createQcmSession, getExamProgress, previewQcmSession } from "@/server/sessions";
-// `use cache` (getYearModules) only works inside Next: load the structure uncached here
-import { loadYearModules } from "@/server/structure";
 import { getOtherFacultySubscriptions, getSubscriptionPageData } from "@/server/subscriptions";
 import { getVisitableFaculties } from "@/server/visits";
 
@@ -117,7 +115,7 @@ async function checkOranOnlySeesNoAlger(faculties: Record<string, string>, years
   const alger = faculties.alger;
   const accessible = await getAccessibleFacultyYearIds(user.id, alger);
   expect("accessible in Alger: its 3A only", accessible.length === 1 && accessible[0] === years.alger["3a"]);
-  const shell = await getShellData(user.id, alger, loadYearModules);
+  const shell = await getShellData(user.id, alger);
   if (!shell) throw new Error("shell data null for an existing account");
   expect(
     "shell: Alger 3A by visit, only a visit subscription (via Oran)",

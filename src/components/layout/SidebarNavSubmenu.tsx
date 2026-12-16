@@ -19,8 +19,9 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { LinkPendingIcon } from "@/components/shared/LinkPending";
-import { isActivePath, type NavItem } from "@/lib/navigation";
+import { isNavItemActive, type NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+import { SoonBadge, SoonSubItem } from "./SidebarSoon";
 
 interface SidebarNavSubmenuProps {
   item: NavItem;
@@ -35,7 +36,7 @@ const BUTTON_CLASS =
 export function SidebarNavSubmenu({ item, items, pathname, withYear }: SidebarNavSubmenuProps) {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const pathOf = (href: string) => withYear(href).split("?")[0];
-  const active = isActivePath(pathname, pathOf(item.href));
+  const active = isNavItemActive(pathname, item, pathOf);
 
   // Collapsed to icons: a sub-list would be hidden, so open a menu beside the icon.
   if (state === "collapsed" && !isMobile) {
@@ -48,18 +49,27 @@ export function SidebarNavSubmenu({ item, items, pathname, withYear }: SidebarNa
               <span>{item.label}</span>
             </SidebarMenuButton>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="right" align="start" sideOffset={8} className="min-w-52 rounded-xl">
+          <DropdownMenuContent side="right" align="start" sideOffset={8} className="min-w-56 rounded-xl">
             <DropdownMenuLabel className="text-xs text-muted-foreground">{item.label}</DropdownMenuLabel>
-            {items.map((child) => (
-              <DropdownMenuItem key={child.href} asChild className="rounded-lg">
-                <Link href={withYear(child.href)}>
-                  <LinkPendingIcon className="size-4">
-                    <child.icon className={cn("size-4", child.iconClass)} />
-                  </LinkPendingIcon>
+            {items.map((child) =>
+              child.soon ? (
+                <DropdownMenuItem key={child.href} disabled className="rounded-lg">
+                  <child.icon className="size-4" />
                   {child.label}
-                </Link>
-              </DropdownMenuItem>
-            ))}
+                  <span className="sr-only"> (bientôt disponible)</span>
+                  <SoonBadge />
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem key={child.href} asChild className="rounded-lg">
+                  <Link href={withYear(child.href)} aria-label={child.ariaLabel}>
+                    <LinkPendingIcon className="size-4">
+                      <child.icon className={cn("size-4", child.iconClass)} />
+                    </LinkPendingIcon>
+                    {child.label}
+                  </Link>
+                </DropdownMenuItem>
+              ),
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
@@ -79,12 +89,14 @@ export function SidebarNavSubmenu({ item, items, pathname, withYear }: SidebarNa
         <CollapsibleContent>
           <SidebarMenuSub>
             {items.map((child) => {
-              const childActive = isActivePath(pathname, pathOf(child.href));
+              if (child.soon) return <SoonSubItem key={child.href} item={child} parentLabel={item.label} />;
+              const childActive = isNavItemActive(pathname, child, pathOf);
               return (
                 <SidebarMenuSubItem key={child.href}>
                   <SidebarMenuSubButton asChild isActive={childActive} className="h-9 rounded-lg">
                     <Link
                       href={withYear(child.href)}
+                      aria-label={child.ariaLabel}
                       aria-current={childActive ? "page" : undefined}
                       onClick={() => setOpenMobile(false)}
                     >

@@ -32,7 +32,6 @@ import { getNotificationSettings } from "@/server/notifications";
 import { findMyProfile } from "@/server/profiles";
 import { getStaffUser } from "@/server/staff";
 import { loadStaffAccess } from "@/server/staff-faculties";
-import { loadYearModules } from "@/server/structure";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -153,12 +152,12 @@ async function checkDeletedAccount() {
   const a = await login(studentId, "Android – Chrome");
   expect("before: the student's session is active", (await getSessionState(a)) === "active");
   expect("before: the account exists", await accountExists(studentId));
-  expect("before: shell data loads", (await getShellData(studentId, faculty.id, loadYearModules)) !== null);
+  expect("before: shell data loads", (await getShellData(studentId, faculty.id)) !== null);
 
   await prisma.user.deleteMany({ where: { id: { in: [studentId, staffId] } } });
   expect("after: the student's session is gone (not replaced)", (await getSessionState(a)) === "gone");
   expect("after: accountExists is false", !(await accountExists(studentId)));
-  expect("after: shell data is null", (await getShellData(studentId, faculty.id, loadYearModules)) === null);
+  expect("after: shell data is null", (await getShellData(studentId, faculty.id)) === null);
   expect("after: settings reads are null", (await findMyProfile(studentId)) === null && (await getNotificationSettings(studentId)) === null && (await getPasswordStatus(studentId)) === null);
   expect("after: the waiting screen read is null", (await getVerificationStatus(studentId)) === null);
   expect("after: staff access is null", (await loadStaffAccess(staffId)) === null);

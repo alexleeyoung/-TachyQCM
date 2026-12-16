@@ -23,18 +23,9 @@ export function ShellSkeleton() {
 function SidebarSkeleton() {
   return (
     <div className="hidden w-(--sidebar-width,16rem) shrink-0 flex-col gap-6 border-r bg-sidebar p-2 pt-6 lg:flex">
-      <div className="space-y-1 px-1">
-        {[0, 1, 2, 3, 4].map((i) => (
+      <div className="flex-1 space-y-1 px-1">
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => (
           <div key={i} className="flex h-10 items-center gap-2 px-2">
-            <Skeleton className="size-4 rounded" />
-            <Skeleton className="h-3.5 w-28" />
-          </div>
-        ))}
-      </div>
-      <div className="flex-1 space-y-2 px-1">
-        <Skeleton className="mx-2 h-3 w-16" />
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex h-9 items-center gap-2 px-2">
             <Skeleton className="size-4 rounded" />
             <Skeleton className="h-3.5 w-32" />
           </div>
@@ -52,7 +43,6 @@ function TopBarSkeleton() {
       <Skeleton className="size-8 rounded-lg" />
       <Skeleton className="hidden h-4 w-24 sm:block" />
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-        <Skeleton className="h-8 w-34 rounded-xl" />
         <Skeleton className="size-8 rounded-full" />
         <Skeleton className="size-8 rounded-full" />
       </div>

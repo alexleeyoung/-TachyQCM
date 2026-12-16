@@ -1,18 +1,23 @@
-# Current Feature
+# Current Feature: Sidebar Sessions Menus
 
-<!-- Feature name and a short description -->
+Student sidebar: two session menus, Flashcards "Bientôt", no modules, year picker in the sidebar card (spec: @context/features/sidebar-sessions-spec.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Remove "Mes sessions"; add "Sessions par questions" (Nouvelle session → `/sessions/new/qcm`, Anciennes sessions "Bientôt") and "Sessions par examen" (Nouvelle session → `/sessions/new/exam`, Anciennes sessions "Bientôt"), each parent lit only on its own builder
+- "Flashcards" item, "Bientôt", icon `Layers` (S3)
+- Remove the "Modules" section and stop loading modules in `getShellData` (S1)
+- Delete the top bar `YearSwitcher`; the sidebar footer year card becomes the year picker (expiry per year in the menu Y2, plain card with one year Y3, "Accès équipe" for staff without subscription, icon button when collapsed, drawer stays open on phones Y4, phones: drawer only Y1)
+- Tests for the nav data and the year card texts; `npm test`, lint, build pass
 
 ## Notes
 
-<!-- any extra notes-->
+Owner decisions: S1 yes, S2 "Sessions par questions", S3 `Layers`, Y1 drawer only, Y2 yes, Y3 yes, Y4 yes.
+
 ## History
 
 <!--keep this updated earliest to latest -->

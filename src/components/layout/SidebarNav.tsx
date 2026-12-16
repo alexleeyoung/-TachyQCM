@@ -17,6 +17,7 @@ import { MAIN_NAV, isActivePath } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { SidebarNavSubmenu } from "./SidebarNavSubmenu";
 import { SidebarOtherFaculties } from "./SidebarOtherFaculties";
+import { SoonMenuItem } from "./SidebarSoon";
 
 export function SidebarNav() {
   const pathname = usePathname();
@@ -30,6 +31,7 @@ export function SidebarNav() {
       <SidebarGroupContent>
         <SidebarMenu className="gap-1">
           {items.map((item) => {
+            if (item.soon) return <SoonMenuItem key={item.href} item={item} />;
             if (item.children) {
               return (
                 <SidebarNavSubmenu

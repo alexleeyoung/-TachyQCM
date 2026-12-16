@@ -18,7 +18,6 @@ import { submitPaymentProof } from "@/server/payment-proofs";
 import { loadOwnedSession } from "@/server/player";
 import { canSeeProfiles } from "@/server/profiles";
 import { createExamSession, createQcmSession, previewQcmSession } from "@/server/sessions";
-import { loadYearModules } from "@/server/structure";
 import { getSubscriptionPageData } from "@/server/subscriptions";
 import { getHomeFaculties, getVisitableFaculties } from "@/server/visits";
 
@@ -203,7 +202,7 @@ async function checkScreens(faculties: { alger: string; oran: string }, ids: { s
   const nobody = await tempStudent("none");
   expect("student without subscription: nothing to visit", (await getVisitableFaculties(nobody.id)).length === 0);
 
-  const shell = await getShellData(ids.student, faculties.oran, loadYearModules);
+  const shell = await getShellData(ids.student, faculties.oran);
   expect(
     "shell of Oran: 3A visited via Alger, renewal at Alger",
     !!shell &&

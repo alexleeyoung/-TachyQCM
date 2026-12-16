@@ -1804,26 +1804,27 @@ Each card shows the faculty's emblem (or its 3-letter monogram) on its color. `/
 
 ### Layout: Student Dashboard
 
-The logo carries the faculty's name underneath (`TachyQCM · Alger`), the faculty color draws a thin top border, and a switcher appears when the student has more than one faculty.
+The logo carries the faculty's name underneath (`TachyQCM · Alger`), the faculty color draws a thin top border, and a switcher appears when the student has more than one faculty. Each session menu opens "Nouvelle session" and "Anciennes sessions" (Bientôt); the year is picked from the card at the bottom of the sidebar (expiry, "Renouveler"), not from the top bar.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  TachyQCM        (ALG) Alger ▾            3ème année ▾  👤  │
+│  TachyQCM        (ALG) Alger ▾                          👤  │
 │  Alger                                                      │
 ├──────────────┬──────────────────────────────────────────────┤
 │              │  ┌───────────────────┐ ┌───────────────────┐ │
 │  Dashboard   │  │  + Session by QCM │ │ + Session by exam │ │
-│  My sessions │  └───────────────────┘ └───────────────────┘ │
-│  Favorites   │                                              │
-│  Statistics  │  Continue                                    │
-│  Subscription│  ┌──────────────────────────────────────┐   │
-│              │  │ Cardio – révision P2   34/80  ▶      │   │
-│  ─────────   │  ├──────────────────────────────────────┤   │
-│  MODULES     │  │ Pédiatrie 2024 P1      12/45  ▶      │   │
-│  Cardiologie │  └──────────────────────────────────────┘   │
-│  Pédiatrie   │                                              │
-│  Pneumologie │  Weakest courses                             │
-│              │  Bronchiolite 41% · HTA 48% · Asthme 52%     │
+│  Sessions par│  └───────────────────┘ └───────────────────┘ │
+│   questions ▸│                                              │
+│  Sessions par│  Continue                                    │
+│   examen ▸   │  ┌──────────────────────────────────────┐   │
+│  Flashcards  │  │ Cardio – révision P2   34/80  ▶      │   │
+│   (Bientôt)  │  ├──────────────────────────────────────┤   │
+│  Favorites   │  │ Pédiatrie 2024 P1      12/45  ▶      │   │
+│  Statistics  │  └──────────────────────────────────────┘   │
+│  Subscription│                                              │
+│ ┌──────────┐ │  Weakest courses                             │
+│ │3A ⌄ exp. │ │  Bronchiolite 41% · HTA 48% · Asthme 52%     │
+│ └──────────┘ │                                              │
 └──────────────┴──────────────────────────────────────────────┘
 ```
 

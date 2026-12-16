@@ -6,7 +6,6 @@ import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { UserMenu } from "@/components/layout/UserMenu";
 import { ViewSwitcher } from "@/components/layout/ViewSwitcher";
-import { YearSwitcher } from "@/components/layout/YearSwitcher";
 import type { ViewSwitch } from "@/lib/view";
 import type { FacultyRef } from "@/types/faculty";
 
@@ -33,7 +32,6 @@ export function TopBar({ viewSwitch, faculties }: TopBarProps) {
           </div>
         )}
         {viewSwitch ? faculties.length > 1 && <FacultySwitcher faculties={faculties} /> : <StudentFacultySwitcher />}
-        <YearSwitcher />
         <NotificationBell />
         <ThemeToggle className={viewSwitch ? "max-sm:hidden" : undefined} />
         <UserMenu viewSwitch={viewSwitch} />

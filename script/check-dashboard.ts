@@ -13,8 +13,6 @@ import { algiersDay, computeStreak, computeStreakFromDays } from "@/lib/streak";
 import { resolveYear } from "@/lib/years";
 import { getAccessibleFacultyYearIds } from "@/server/access";
 import { getContinueSessions, getDashboardStats, getNewExamsSince, getShellData, getWeakestCourses } from "@/server/dashboard";
-// `use cache` (getYearModules) only works inside Next: load the structure uncached here
-import { loadYearModules } from "@/server/structure";
 
 let failures = 0;
 
@@ -74,7 +72,7 @@ async function load(email: string, slug?: string, facultySlug = "alger") {
   const faculty = await loadFacultyBySlug(facultySlug);
   if (!faculty) throw new Error(`Faculty ${facultySlug} not found: run npm run seed:demo`);
   const [shell, accessible] = await Promise.all([
-    getShellData(user.id, faculty.id, loadYearModules),
+    getShellData(user.id, faculty.id),
     getAccessibleFacultyYearIds(user.id, faculty.id),
   ]);
   if (!shell) throw new Error(`${email}: shell data null for an existing account`);
@@ -159,9 +157,8 @@ async function checkIsolation() {
     const ok =
       sessionYears.every((x) => alger.has(x.facultyYearId)) &&
       d.shell.subscriptions.every((x) => alger.has(x.facultyYearId)) &&
-      d.shell.modules.every((m) => alger.has(m.facultyYearId)) &&
       d.shell.years.every((y) => alger.has(y.id));
-    expect(`${email}: sessions, subscriptions, modules and years are Alger's`, ok);
+    expect(`${email}: sessions, subscriptions and years are Alger's`, ok);
   }
 
   // The one-query session list gives the same answered counts as counting the rows

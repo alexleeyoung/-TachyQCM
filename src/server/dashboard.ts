@@ -13,12 +13,10 @@ import { commentsEnabledFor } from "@/server/comments";
 import { getVisitableFaculties } from "@/server/visits";
 import { unreadCount } from "@/server/notifications";
 import { getStaffCounts, staffBadge } from "@/server/staff";
-import { getYearModules } from "@/server/structure";
 import type {
   ContinueSession,
   DashboardStats,
   ShellData,
-  ShellModule,
   ShellSubscription,
   WeakCourse,
 } from "@/types/dashboard";
@@ -30,7 +28,7 @@ const MIN_ANSWERS_FOR_WEAK = 10;
 const STREAK_WINDOW_DAYS = 365;
 
 // ------------------------------------------------------------
-// Shell: user, accessible years, subscriptions, modules (one faculty)
+// Shell: user, accessible years, subscriptions (one faculty)
 // ------------------------------------------------------------
 
 async function getActiveSubscriptions(userId: string, facultyId: string, now: Date): Promise<ShellSubscription[]> {
@@ -66,30 +64,22 @@ async function getActiveSubscriptions(userId: string, facultyId: string, now: Da
     .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt));
 }
 
-type LoadYearModules = (yearId: string) => Promise<ShellModule[]>;
-
-async function getModules(yearIds: string[], loadModules: LoadYearModules): Promise<ShellModule[]> {
-  const perYear = await Promise.all(yearIds.map((id) => loadModules(id)));
-  return perYear.flat();
-}
-
 /**
  * Everything the sidebar, top bar and user menu need for one faculty (cached per request).
- * Years are that faculty's years (`id` = FacultyYear id). The year structure comes from
- * the shared `use cache` entry; scripts running outside Next pass `loadYearModules` instead.
+ * Years are that faculty's years (`id` = FacultyYear id).
  * Null when the account no longer exists (a deleted account's token: pages call `accountGone()`).
  */
 export const getShellData = cache(
-  async (userId: string, facultyId: string, loadModules: LoadYearModules = getYearModules): Promise<ShellData | null> => {
+  async (userId: string, facultyId: string): Promise<ShellData | null> => {
   const now = new Date();
-  // Started together; only the year rows, modules and staff counts wait for what they need
+  // Started together; only the year rows and staff counts wait for what they need
   const userPromise = prisma.user.findUnique({
     where: { id: userId },
     select: { name: true, email: true, image: true, avatarKey: true, showGooglePhoto: true, role: true, emailVerified: true },
   });
   const yearIdsPromise = getAccessibleFacultyYearIds(userId, facultyId);
   const commentsPromise = commentsEnabledFor(userId);
-  const [user, yearRows, subscriptions, modules, staffCounts, commentsEnabled, unread, visits] = await Promise.all([
+  const [user, yearRows, subscriptions, staffCounts, commentsEnabled, unread, visits] = await Promise.all([
     userPromise,
     yearIdsPromise.then((yearIds) =>
       prisma.facultyYear.findMany({
@@ -99,7 +89,6 @@ export const getShellData = cache(
       }),
     ),
     getActiveSubscriptions(userId, facultyId, now),
-    yearIdsPromise.then((yearIds) => getModules(yearIds, loadModules)),
     userPromise.then((u) => (u ? getStaffCounts(userId, u.role) : null)),
     commentsPromise,
     commentsPromise.then((on) => (on ? unreadCount(userId) : 0)),
@@ -127,7 +116,6 @@ export const getShellData = cache(
     },
     years: yearRows.map((y) => ({ id: y.id, slug: y.studyYear.slug, name: y.studyYear.name, visitFrom: visitFrom.get(y.id) ?? null })),
     subscriptions: [...subscriptions, ...visitYears],
-    modules,
     visits,
   };
   },

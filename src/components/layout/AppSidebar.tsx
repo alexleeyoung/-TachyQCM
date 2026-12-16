@@ -1,17 +1,15 @@
 import { Sidebar, SidebarContent, SidebarFooter, SidebarRail } from "@/components/ui/sidebar";
-import { SidebarModules } from "@/components/layout/SidebarModules";
 import { SidebarNav } from "@/components/layout/SidebarNav";
-import { SubscriptionStatus } from "@/components/layout/SubscriptionStatus";
+import { SidebarYearCard } from "@/components/layout/SidebarYearCard";
 
 export function AppSidebar() {
   return (
     <Sidebar collapsible="icon">
-      <SidebarContent className="overflow-hidden">
+      <SidebarContent>
         <SidebarNav />
-        <SidebarModules />
       </SidebarContent>
       <SidebarFooter>
-        <SubscriptionStatus />
+        <SidebarYearCard />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

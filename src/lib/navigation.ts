@@ -3,10 +3,13 @@ import {
   ChartColumn,
   CreditCard,
   FileText,
+  History,
   House,
+  Layers,
   LayoutDashboard,
   ListChecks,
   MessageCircle,
+  Plus,
   Star,
   UserRound,
   type LucideIcon,
@@ -25,35 +28,55 @@ export interface NavItem {
   children?: NavItem[];
   /** Shown only when comments are open to the user (comments part 4). */
   comments?: boolean;
+  /** Page not built yet: shown disabled with "Bientôt"; `href` is only a key, never a link. */
+  soon?: boolean;
+  /** Accessible name when the label alone is ambiguous ("Nouvelle session" in both menus). */
+  ariaLabel?: string;
 }
 
-export const NEW_SESSION_NAV: NavItem[] = [
-  { label: "Session par QCM", href: "/sessions/new/qcm", icon: ListChecks, iconClass: "text-qcm" },
-  { label: "Session par examen", href: "/sessions/new/exam", icon: FileText, iconClass: "text-qcs" },
+export const QUESTION_SESSIONS_NAV: NavItem[] = [
+  {
+    label: "Nouvelle session",
+    href: "/sessions/new/qcm",
+    icon: Plus,
+    iconClass: "text-qcm",
+    ariaLabel: "Nouvelle session par questions",
+  },
+  { label: "Anciennes sessions", href: "#question-sessions-history", icon: History, soon: true },
+];
+
+export const EXAM_SESSIONS_NAV: NavItem[] = [
+  {
+    label: "Nouvelle session",
+    href: "/sessions/new/exam",
+    icon: Plus,
+    iconClass: "text-qcs",
+    ariaLabel: "Nouvelle session par examen",
+  },
+  { label: "Anciennes sessions", href: "#exam-sessions-history", icon: History, soon: true },
 ];
 
 export const MAIN_NAV: NavItem[] = [
   { label: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard, iconClass: "text-qcm" },
   {
-    label: "Mes sessions",
-    href: "/sessions",
-    icon: BookOpen,
-    iconClass: "text-qcs",
-    children: NEW_SESSION_NAV,
+    label: "Sessions par questions",
+    href: "/sessions/new/qcm",
+    icon: ListChecks,
+    iconClass: "text-qcm",
+    children: QUESTION_SESSIONS_NAV,
   },
+  {
+    label: "Sessions par examen",
+    href: "/sessions/new/exam",
+    icon: FileText,
+    iconClass: "text-qcs",
+    children: EXAM_SESSIONS_NAV,
+  },
+  { label: "Flashcards", href: "#flashcards", icon: Layers, soon: true },
   { label: "Favoris", href: "/favorites", icon: Star, iconClass: "text-qroc" },
   { label: "Mes commentaires", href: "/comments", icon: MessageCircle, iconClass: "text-qcm", comments: true },
   { label: "Statistiques", href: "/statistics", icon: ChartColumn, iconClass: "text-correct" },
   { label: "Abonnement", href: "/subscription", icon: CreditCard, iconClass: "text-cas-clinique" },
-];
-
-// Colors cycled over the sidebar module icons.
-export const MODULE_ICON_CLASSES = [
-  "text-qcm",
-  "text-qcs",
-  "text-qroc",
-  "text-cas-clinique",
-  "text-correct",
 ];
 
 export const BOTTOM_NAV: NavItem[] = [
@@ -65,4 +88,10 @@ export const BOTTOM_NAV: NavItem[] = [
 
 export function isActivePath(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** Whether a nav item is the current page: a "Bientôt" item never is. */
+export function isNavItemActive(pathname: string, item: NavItem, pathOf: (href: string) => string): boolean {
+  if (item.soon) return false;
+  return isActivePath(pathname, pathOf(item.href));
 }

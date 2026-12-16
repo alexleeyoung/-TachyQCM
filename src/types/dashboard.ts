@@ -88,7 +88,6 @@ export interface ShellData {
   user: ShellUser;
   years: ShellYear[];
   subscriptions: ShellSubscription[];
-  modules: ShellModule[];
   /** Students: every visible faculty they can open and how ("Autres facultés"); empty for staff. */
   visits: VisitableFaculty[];
 }
