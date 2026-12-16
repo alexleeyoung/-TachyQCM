@@ -86,9 +86,55 @@ export function favoritesStateFromParams(params: Params, modules: FavoriteModule
   };
 }
 
-/** `?year=3a&module=…&type=QCM&q=…`, defaults left out. */
-export function favoritesStateToSearch(yearSlug: string, f: FavoritesFilters): string {
+/**
+ * What the page shows: the module cards first, the list once a module is chosen (`?module=`) or
+ * every favorite was asked for (`?all=1`).
+ */
+export type FavoritesStep = { view: "modules" } | { view: "list"; all: boolean };
+
+export function favoritesStepFromParams(params: Params, f: Pick<FavoritesFilters, "moduleIds">): FavoritesStep {
+  if (first(params.all) === "1") return { view: "list", all: true };
+  if (f.moduleIds.length > 0) return { view: "list", all: false };
+  return { view: "modules" };
+}
+
+/** One module card: its favorites, the types among them and the latest one starred. */
+export interface FavoriteModuleSummary {
+  id: string;
+  name: string;
+  /** Position among the year's modules with favorites (tile color). */
+  index: number;
+  count: number;
+  kinds: QuestionKind[];
+  /** ISO */
+  lastAddedAt: string;
+}
+
+/** Modules with at least one favorite, in the year's order. */
+export function summarizeFavoriteModules(modules: FavoriteModule[], rows: FavoriteRow[]): FavoriteModuleSummary[] {
+  const byModule = new Map<string, FavoriteRow[]>();
+  for (const r of rows) byModule.set(r.moduleId, [...(byModule.get(r.moduleId) ?? []), r]);
+  return modules.flatMap((m, index) => {
+    const list = byModule.get(m.id);
+    if (!list) return [];
+    return [
+      {
+        id: m.id,
+        name: m.name,
+        index,
+        count: list.length,
+        kinds: QUESTION_KINDS.filter((k) => list.some((r) => r.kind === k)),
+        lastAddedAt: list.reduce((latest, r) => (r.createdAt > latest ? r.createdAt : latest), list[0].createdAt),
+      },
+    ];
+  });
+}
+
+/** `?year=3a&module=…&type=QCM&q=…` (`all=1` for every module), defaults left out. */
+export function favoritesStateToSearch(yearSlug: string, f: FavoritesFilters, step: FavoritesStep = { view: "list", all: false }): string {
   const params = new URLSearchParams({ year: yearSlug });
+  if (step.view === "modules") return `?${params.toString()}`;
+  if (step.all) params.set("all", "1");
   if (f.moduleIds.length > 0) params.set("module", f.moduleIds.join(","));
   if (f.types.length > 0) params.set("type", f.types.join(","));
   if (f.query.trim() !== "") params.set("q", f.query.trim());
@@ -100,11 +146,4 @@ const DAY_MONTH = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "sho
 /** "Favoris – 14 déc." (deduped by the server like every session name). */
 export function favoritesSessionName(now: Date): string {
   return `Favoris – ${DAY_MONTH.format(now)}`;
-}
-
-/** "Personnaliser…": the QCM builder with the Favoris pool and the chosen types. */
-export function customizeHref(yearSlug: string, f: Pick<FavoritesFilters, "types">): string {
-  const params = new URLSearchParams({ year: yearSlug, pool: "FAVORITES" });
-  if (f.types.length > 0) params.set("types", f.types.join(","));
-  return `/sessions/new/qcm?${params.toString()}`;
 }

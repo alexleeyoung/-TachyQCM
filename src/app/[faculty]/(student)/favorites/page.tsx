@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { NoActiveYearCard } from "@/components/dashboard/NoActiveYearCard";
 import { FavoritesView } from "@/components/favorites/FavoritesView";
 import { FavoritesSkeleton } from "@/components/favorites/FavoritesSkeleton";
-import { favoritesStateFromParams } from "@/lib/favorites";
+import { favoritesStateFromParams, favoritesStepFromParams } from "@/lib/favorites";
 import { resolveYear } from "@/lib/years";
 import { accountGone, requireUser } from "@/server/auth";
 import { getShellData } from "@/server/dashboard";
@@ -42,14 +42,16 @@ async function loadPage({ params, searchParams }: Pick<Props, "params" | "search
 async function FavoritesContent(input: Pick<Props, "params" | "searchParams">) {
   const { query, year, data, now } = await loadPage(input);
   if (!year || !data) return <NoActiveYearCard />;
-  // A new year (top-bar switcher) remounts the list with fresh filters
+  // A new year (sidebar year card) remounts the page on its module cards with fresh filters
+  const initial = favoritesStateFromParams(query, data.modules);
   return (
     <FavoritesView
       key={year.id}
       data={data}
       yearId={year.id}
       yearSlug={year.slug}
-      initial={favoritesStateFromParams(query, data.modules)}
+      initial={initial}
+      initialStep={favoritesStepFromParams(query, initial)}
       now={now}
     />
   );

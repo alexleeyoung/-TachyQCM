@@ -3,13 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   buildFavoritesIndex,
   computeFavoritesFacets,
-  customizeHref,
   EMPTY_FAVORITES_FILTERS,
   favoritesSessionName,
   favoritesStateFromParams,
   favoritesStateToSearch,
+  favoritesStepFromParams,
   filterFavorites,
   isFiltered,
+  summarizeFavoriteModules,
   toggleValue,
 } from "@/lib/favorites";
 import type { FavoriteRow } from "@/types/favorites";
@@ -98,9 +99,33 @@ describe("session links and names", () => {
   it("names the session with the Algiers day", () => {
     expect(favoritesSessionName(new Date("2026-12-14T23:30:00Z"))).toBe("Favoris – 15 déc.");
   });
+});
 
-  it("opens the QCM builder on the Favoris pool", () => {
-    expect(customizeHref("3a", { types: [] })).toBe("/sessions/new/qcm?year=3a&pool=FAVORITES");
-    expect(customizeHref("3a", { types: ["QCM", "QCS"] })).toBe("/sessions/new/qcm?year=3a&pool=FAVORITES&types=QCM%2CQCS");
+describe("favorites module cards", () => {
+  const mods = [
+    { id: "gastro", name: "Gastrologie" },
+    { id: "cardio", name: "Cardiologie" },
+    { id: "pneumo", name: "Pneumologie" },
+  ];
+
+  it("summarizes modules with favorites, in the year's order", () => {
+    const later = [...rows, row({ questionId: "e", moduleId: "pneumo", createdAt: "2026-12-12T08:00:00.000Z" })];
+    expect(summarizeFavoriteModules(mods, later)).toEqual([
+      { id: "cardio", name: "Cardiologie", index: 1, count: 2, kinds: ["QCM", "QCS"], lastAddedAt: "2026-12-10T10:00:00.000Z" },
+      { id: "pneumo", name: "Pneumologie", index: 2, count: 3, kinds: ["QCM", "CAS_CLINIQUE"], lastAddedAt: "2026-12-12T08:00:00.000Z" },
+    ]);
+  });
+
+  it("opens on the cards, the list once a module or every favorite is asked for", () => {
+    expect(favoritesStepFromParams({}, EMPTY_FAVORITES_FILTERS)).toEqual({ view: "modules" });
+    expect(favoritesStepFromParams({}, { moduleIds: ["cardio"] })).toEqual({ view: "list", all: false });
+    expect(favoritesStepFromParams({ all: "1" }, { moduleIds: ["cardio"] })).toEqual({ view: "list", all: true });
+  });
+
+  it("writes the step in the URL", () => {
+    const f = { ...EMPTY_FAVORITES_FILTERS, moduleIds: ["cardio"], query: "hta" };
+    expect(favoritesStateToSearch("3a", f, { view: "modules" })).toBe("?year=3a");
+    expect(favoritesStateToSearch("3a", f, { view: "list", all: false })).toBe("?year=3a&module=cardio&q=hta");
+    expect(favoritesStateToSearch("3a", EMPTY_FAVORITES_FILTERS, { view: "list", all: true })).toBe("?year=3a&all=1");
   });
 });

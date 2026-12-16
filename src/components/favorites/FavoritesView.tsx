@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, SlidersHorizontal, Star } from "lucide-react";
+import { ArrowLeft, Search, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -9,6 +9,8 @@ import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { useFaculty } from "@/components/faculty/FacultyProvider";
 import type { DetailState } from "@/components/favorites/FavoriteDetailPanel";
 import { FavoriteItem } from "@/components/favorites/FavoriteItem";
+import { FavoriteModuleCards } from "@/components/favorites/FavoriteModuleCards";
+import { RemoveFavoriteDialog } from "@/components/favorites/RemoveFavoriteDialog";
 import { FacetChip } from "@/components/sessions/exam/FacetChip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,12 +22,13 @@ import {
   FAVORITES_SEARCH_MAX,
   buildFavoritesIndex,
   computeFavoritesFacets,
-  customizeHref,
   favoritesStateToSearch,
   filterFavorites,
   isFiltered,
+  summarizeFavoriteModules,
   toggleValue,
   type FavoritesFilters,
+  type FavoritesStep,
 } from "@/lib/favorites";
 import { plural } from "@/lib/format";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -38,17 +41,23 @@ interface FavoritesViewProps {
   yearId: string;
   yearSlug: string;
   initial: FavoritesFilters;
+  initialStep: FavoritesStep;
   /** Server time (relative dates). */
   now: number;
 }
 
-/** The year's favorites: chips, search, list (opened inline), remove with "Annuler", revise. */
-export function FavoritesView({ data, yearId, yearSlug, initial, now }: FavoritesViewProps) {
+/**
+ * The year's favorites: module cards first, then the chosen module's list (chips, search, opened
+ * inline, remove with "Annuler", revise).
+ */
+export function FavoritesView({ data, yearId, yearSlug, initial, initialStep, now }: FavoritesViewProps) {
   const { slug } = useFaculty();
   const [rows, setRows] = useState(data.rows);
   const [filters, setFilters] = useState(initial);
+  const [chosenStep, setStep] = useState(initialStep);
   const [shown, setShown] = useState(FAVORITES_PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [toRemove, setToRemove] = useState<FavoriteRow | null>(null);
   const [details, setDetails] = useState<Record<string, DetailState>>({});
   const [creating, startCreate] = useTransition();
   const query = useDebouncedValue(filters.query, 150);
@@ -60,11 +69,40 @@ export function FavoritesView({ data, yearId, yearSlug, initial, now }: Favorite
   const terms = useMemo(() => searchTerms(query), [query]);
   const kinds = QUESTION_KINDS.filter((k) => rows.some((r) => r.kind === k));
   const modules = data.modules.filter((m) => rows.some((r) => r.moduleId === m.id));
+  const summaries = useMemo(() => summarizeFavoriteModules(data.modules, rows), [data.modules, rows]);
+  // The chosen module lost its last favorite: back to the cards
+  const step: FavoritesStep =
+    chosenStep.view === "list" && !chosenStep.all && !rows.some((r) => filters.moduleIds.includes(r.moduleId))
+      ? { view: "modules" }
+      : chosenStep;
 
-  // The URL keeps the filters (refresh, back), without a server round trip
+  // The URL keeps the step and the filters (refresh), without a server round trip
+  const search = favoritesStateToSearch(yearSlug, applied, step);
   useEffect(() => {
-    window.history.replaceState(window.history.state, "", favoritesStateToSearch(yearSlug, applied));
-  }, [applied, yearSlug]);
+    window.history.replaceState(window.history.state, "", search);
+  }, [search]);
+
+  function pickModule(moduleId: string) {
+    setFilters({ ...EMPTY_FAVORITES_FILTERS, moduleIds: [moduleId] });
+    setStep({ view: "list", all: false });
+    setShown(FAVORITES_PAGE);
+    setOpenId(null);
+    window.scrollTo({ top: 0 });
+  }
+
+  function showAll() {
+    setFilters(EMPTY_FAVORITES_FILTERS);
+    setStep({ view: "list", all: true });
+    setShown(FAVORITES_PAGE);
+    setOpenId(null);
+    window.scrollTo({ top: 0 });
+  }
+
+  function backToModules() {
+    setFilters(EMPTY_FAVORITES_FILTERS);
+    setStep({ view: "modules" });
+    setOpenId(null);
+  }
 
   const loadDetail = useCallback(
     async (questionId: string) => {
@@ -120,30 +158,44 @@ export function FavoritesView({ data, yearId, yearSlug, initial, now }: Favorite
 
   if (rows.length === 0) return <FavoritesEmpty yearSlug={yearSlug} />;
 
-  const filtered = isFiltered(applied);
-  return (
-    <div className="grid min-w-0 gap-5">
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-card">
+  if (step.view === "modules") {
+    return (
+      <div className="grid min-w-0 gap-5">
         <p className="text-sm text-muted-foreground">
           <span className="text-2xl font-semibold text-foreground tabular-nums">{rows.length}</span>{" "}
           {rows.length > 1 ? "questions en favori" : "question en favori"}
           {data.truncated && " (les plus récentes)"}
         </p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" size="sm" asChild className="gap-1.5 text-muted-foreground">
-            <FacultyLink href={customizeHref(yearSlug, applied)}>
-              <SlidersHorizontal aria-hidden="true" /> Personnaliser…
-            </FacultyLink>
-          </Button>
-          <Button onClick={revise} loading={creating} disabled={visible.length === 0} className="rounded-xl">
-            {filtered ? `Réviser ces ${plural(visible.length, "favori")}` : "Réviser mes favoris"}
-          </Button>
-        </div>
+        <FavoriteModuleCards modules={summaries} total={rows.length} now={now} onPick={pickModule} onAll={showAll} />
+      </div>
+    );
+  }
+
+  const filtered = isFiltered(applied) && (step.all || applied.types.length > 0 || applied.query.trim() !== "");
+  const scope = step.all ? rows : rows.filter((r) => filters.moduleIds.includes(r.moduleId));
+  const title = step.all ? "Tous mes favoris" : modules.filter((m) => filters.moduleIds.includes(m.id)).map((m) => m.name).join(", ");
+  return (
+    <div className="grid min-w-0 gap-5">
+      <div className="flex min-w-0 items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={backToModules} className="-ml-2 shrink-0 gap-1 text-muted-foreground">
+          <ArrowLeft aria-hidden="true" /> Modules
+        </Button>
+        <h2 className="min-w-0 truncate text-lg font-semibold">{title}</h2>
+      </div>
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-card">
+        <p className="text-sm text-muted-foreground">
+          <span className="text-2xl font-semibold text-foreground tabular-nums">{scope.length}</span>{" "}
+          {scope.length > 1 ? "questions en favori" : "question en favori"}
+          {data.truncated && step.all && " (les plus récentes)"}
+        </p>
+        <Button onClick={revise} loading={creating} disabled={visible.length === 0} className="rounded-xl">
+          {filtered || !step.all ? `Réviser ces ${plural(visible.length, "favori")}` : "Réviser mes favoris"}
+        </Button>
       </section>
 
       <section aria-label="Filtrer les favoris" className="grid gap-3">
         <SearchField value={filters.query} onChange={(q) => setFilters((f) => ({ ...f, query: q }))} />
-        {modules.length > 1 && (
+        {step.all && modules.length > 1 && (
           <ChipRow label="Modules">
             {modules.map((m) => (
               <FacetChip
@@ -175,8 +227,13 @@ export function FavoritesView({ data, yearId, yearSlug, initial, now }: Favorite
         )}
         {filtered && (
           <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
-            {plural(visible.length, "favori")} sur {rows.length}
-            <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setFilters(EMPTY_FAVORITES_FILTERS)}>
+            {plural(visible.length, "favori")} sur {scope.length}
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto p-0"
+              onClick={() => setFilters((f) => ({ ...EMPTY_FAVORITES_FILTERS, moduleIds: step.all ? [] : f.moduleIds }))}
+            >
               Tout effacer
             </Button>
           </p>
@@ -199,7 +256,7 @@ export function FavoritesView({ data, yearId, yearSlug, initial, now }: Favorite
               detail={details[row.questionId]}
               onToggle={() => toggleOpen(row.questionId)}
               onRetry={() => void loadDetail(row.questionId)}
-              onRemove={() => void remove(row)}
+              onRemove={() => setToRemove(row)}
             />
           ))}
         </ul>
@@ -209,6 +266,14 @@ export function FavoritesView({ data, yearId, yearSlug, initial, now }: Favorite
           Voir plus ({visible.length - shown})
         </Button>
       )}
+      <RemoveFavoriteDialog
+        row={toRemove}
+        onCancel={() => setToRemove(null)}
+        onConfirm={(row) => {
+          setToRemove(null);
+          void remove(row);
+        }}
+      />
     </div>
   );
 }
