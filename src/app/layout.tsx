@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
+import { IntroScript } from "@/components/brand/intro/IntroScript";
+import { IntroSplash } from "@/components/brand/intro/IntroSplash";
 import { FacultyTravelProvider } from "@/components/faculty/travel/FacultyTravelProvider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
@@ -23,6 +25,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="fr" className={cn("font-sans", geist.variable)} suppressHydrationWarning>
       <body>
+        <IntroScript />
+        <IntroSplash />
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} themes={["light", "dark"]} disableTransitionOnChange>
           <TooltipProvider>
             <FacultyTravelProvider>{children}</FacultyTravelProvider>

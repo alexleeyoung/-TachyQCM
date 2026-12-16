@@ -369,159 +369,281 @@
 }
 
 /*
- * Faculty travel splash (spec: faculty-travel-splash-spec.md): a full-screen night sky (moon,
- * twinkling stars) and a cartoon planet in toon-shaded 3D (lit and shaded faces, thick ink
- * outlines, contact shadows). Its own palette, the same in light and dark mode; the houses take
- * their faculty color (--faculty).
+ * Splash kit (src/components/brand/splash/), used by the faculty travel splash
+ * (faculty-travel-splash-spec.md) and the intro splash (intro-splash-spec.md): a full-screen
+ * night sky (moon, twinkling stars) and a cartoon planet in toon-shaded 3D (lit and shaded faces,
+ * thick ink outlines, contact shadows). Its own palette, the same in light and dark mode; faculty
+ * houses take their faculty color (--faculty).
  */
-.travel-scene {
-    --travel-ink: #14202a;
-    --travel-shadow: rgb(8 20 30 / 0.3);
-    --travel-glow: #7fd4ff;
-    --travel-ocean-hi: #8ad9ff;
-    --travel-ocean: #2f8fe0;
-    --travel-ocean-deep: #163f86;
-    --travel-land-hi: #a6e872;
-    --travel-land-shade: #2f7d3a;
-    --travel-wall: #fff3d6;
-    --travel-wall-side: #e6c48c;
-    --travel-window: #bfe9ff;
-    --travel-door: #6b3f22;
-    --travel-light: #ffd45e;
-    --travel-cat-hi: #6fe0b4;
-    --travel-cat: #2fb58a;
-    --travel-cat-shade: #1f7a5c;
-    --travel-cat-belly: #dcf8ec;
-    --travel-pink: #ff8fa3;
-    --travel-pack: #f59a3c;
-    --travel-pack-shade: #c7681f;
-    --travel-moon: #fff4c4;
-    --travel-moon-shade: #e6d38e;
-    --travel-star: #fff6bf;
+.splash-scene {
+    --splash-ink: #14202a;
+    --splash-shadow: rgb(8 20 30 / 0.3);
+    --splash-glow: #7fd4ff;
+    --splash-ocean-hi: #8ad9ff;
+    --splash-ocean: #2f8fe0;
+    --splash-ocean-deep: #163f86;
+    --splash-land-hi: #a6e872;
+    --splash-land-shade: #2f7d3a;
+    --splash-wall: #fff3d6;
+    --splash-wall-side: #e6c48c;
+    --splash-window: #bfe9ff;
+    --splash-door: #6b3f22;
+    --splash-light: #ffd45e;
+    --splash-cat-hi: #6fe0b4;
+    --splash-cat: #2fb58a;
+    --splash-cat-shade: #1f7a5c;
+    --splash-cat-belly: #dcf8ec;
+    --splash-pink: #ff8fa3;
+    --splash-pack: #f59a3c;
+    --splash-pack-shade: #c7681f;
+    --splash-moon: #fff4c4;
+    --splash-moon-shade: #e6d38e;
+    --splash-star: #fff6bf;
+    /* Ruin ("Échec · 0/20") */
+    --splash-ruin: #b9a68a;
+    --splash-ruin-side: #8a775f;
+    --splash-ruin-roof: #5f4b3c;
+    --splash-ruin-trim: #a8957b;
+    --splash-ruin-door: #7a5a3c;
+    --splash-hole: #241c18;
+    --splash-plank: #b07a42;
+    --splash-can: #8fa0ad;
+    --splash-can-lid: #6d7d89;
+    --splash-peel: #f2d24b;
+    --splash-smell: #a3d94a;
+    --splash-fly: #1b1b1b;
+    --splash-wing: rgb(230 245 255 / 0.85);
+    --splash-danger: #d63c41;
+    /* Beautiful house ("Réussite · 20/20") */
+    --splash-success: #1f8a5f;
+    --splash-dream-roof: #2a9d6e;
+    --splash-dream-trim: #fff7e6;
+    --splash-grass: #6cc24a;
+    --splash-stem: #2f7d3a;
+    --splash-flower-pink: #ff7eb6;
+    --splash-flower-yellow: #ffd23f;
+    --splash-flag: #ffd45e;
+    --splash-sparkle: #fff1a8;
     background: radial-gradient(ellipse 120% 70% at 50% 100%, #1f4f6b 0%, #0e2847 45%, #060d22 100%);
 }
 
-.travel-ink { stroke: var(--travel-ink); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
-.travel-ink-thick { stroke: var(--travel-ink); stroke-width: 3; }
-.travel-ink-stroke { stroke: var(--travel-ink); }
-.travel-shadow { fill: var(--travel-shadow); }
-.travel-wall { fill: var(--travel-wall); }
-.travel-wall-side { fill: var(--travel-wall-side); }
-.travel-window { fill: var(--travel-window); }
-.travel-door { fill: var(--travel-door); }
-.travel-light { fill: var(--travel-light); }
-.travel-roof { fill: color-mix(in oklab, var(--faculty) 78%, black); }
-.travel-roof-trim { stroke: color-mix(in oklab, var(--faculty) 88%, white); }
-.travel-sign { fill: var(--faculty); }
-.travel-land { fill: url(#tq-travel-land); }
-.travel-star { fill: var(--travel-star); }
-.travel-moon { fill: url(#tq-travel-moon); }
-.travel-moon-shade { fill: var(--travel-moon-shade); }
-.travel-cat { fill: url(#tq-travel-cat); }
-.travel-cat-stroke { stroke: var(--travel-cat); }
-.travel-cat-shade-stroke { stroke: var(--travel-cat-shade); }
-.travel-cat-belly { fill: var(--travel-cat-belly); }
-.travel-pink { fill: var(--travel-pink); }
-.travel-eye { fill: var(--travel-ink); }
-.travel-pack { fill: var(--travel-pack); }
-.travel-pack-shade { fill: var(--travel-pack-shade); }
-.travel-label { fill: var(--faculty); stroke: var(--travel-ink); stroke-width: 1.6; }
+.splash-ink { stroke: var(--splash-ink); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.splash-ink-thick { stroke: var(--splash-ink); stroke-width: 3; }
+.splash-ink-stroke { stroke: var(--splash-ink); }
+.splash-shadow { fill: var(--splash-shadow); }
+.splash-wall { fill: var(--splash-wall); }
+.splash-wall-side { fill: var(--splash-wall-side); }
+.splash-window { fill: var(--splash-window); }
+.splash-door { fill: var(--splash-door); }
+.splash-light { fill: var(--splash-light); }
+.splash-roof { fill: color-mix(in oklab, var(--faculty) 78%, black); }
+.splash-roof-trim { stroke: color-mix(in oklab, var(--faculty) 88%, white); }
+.splash-sign { fill: var(--faculty); }
+.splash-land { fill: url(#tq-splash-land); }
+.splash-star { fill: var(--splash-star); }
+.splash-moon { fill: url(#tq-splash-moon); }
+.splash-moon-shade { fill: var(--splash-moon-shade); }
+.splash-cat { fill: url(#tq-splash-cat); }
+.splash-cat-stroke { stroke: var(--splash-cat); }
+.splash-cat-shade-stroke { stroke: var(--splash-cat-shade); }
+.splash-cat-belly { fill: var(--splash-cat-belly); }
+.splash-pink { fill: var(--splash-pink); }
+.splash-eye { fill: var(--splash-ink); }
+.splash-pack { fill: var(--splash-pack); }
+.splash-pack-shade { fill: var(--splash-pack-shade); }
+.splash-label { fill: var(--faculty); stroke: var(--splash-ink); stroke-width: 1.6; }
+.splash-label-danger { fill: var(--splash-danger); }
+.splash-label-success { fill: var(--splash-success); }
+.splash-ruin { fill: var(--splash-ruin); }
+.splash-ruin-side { fill: var(--splash-ruin-side); }
+.splash-ruin-roof { fill: var(--splash-ruin-roof); }
+.splash-ruin-trim { stroke: var(--splash-ruin-trim); }
+.splash-ruin-door { fill: var(--splash-ruin-door); }
+.splash-hole { fill: var(--splash-hole); }
+.splash-crack { stroke: var(--splash-ruin-trim); }
+.splash-plank { stroke: var(--splash-plank); }
+.splash-can { fill: var(--splash-can); }
+.splash-can-lid { fill: var(--splash-can-lid); }
+.splash-peel { fill: var(--splash-peel); }
+.splash-sign-danger { fill: var(--splash-danger); }
+.splash-sign-success { fill: var(--splash-success); }
+.splash-fly-body { fill: var(--splash-fly); }
+.splash-wing { fill: var(--splash-wing); }
+.splash-smell { fill: none; stroke: var(--splash-smell); stroke-width: 1.6; stroke-linecap: round; opacity: 0.85; }
+.splash-grass { fill: var(--splash-grass); }
+.splash-stem { stroke: var(--splash-stem); }
+.splash-fence { stroke: var(--splash-dream-trim); }
+.splash-flower-pink { fill: var(--splash-flower-pink); }
+.splash-flower-yellow { fill: var(--splash-flower-yellow); }
+.splash-flower-heart { fill: var(--splash-light); }
+.splash-dream-roof { fill: var(--splash-dream-roof); }
+.splash-dream-trim { stroke: var(--splash-dream-trim); }
+.splash-flag { fill: var(--splash-flag); }
+.splash-sparkle { fill: var(--splash-sparkle); }
+.splash-burst { stroke: var(--splash-light); }
 
 /* Gradient stops (stop-color is a CSS property) */
-.travel-stop-glow { stop-color: var(--travel-glow); }
-.travel-stop-ocean-hi { stop-color: var(--travel-ocean-hi); }
-.travel-stop-ocean { stop-color: var(--travel-ocean); }
-.travel-stop-ocean-deep { stop-color: var(--travel-ocean-deep); }
-.travel-stop-land-hi { stop-color: var(--travel-land-hi); }
-.travel-stop-land-shade { stop-color: var(--travel-land-shade); }
-.travel-stop-ink { stop-color: var(--travel-ink); }
-.travel-stop-cat-hi { stop-color: var(--travel-cat-hi); }
-.travel-stop-cat { stop-color: var(--travel-cat); }
-.travel-stop-moon { stop-color: var(--travel-moon); }
-.travel-stop-moon-shade { stop-color: var(--travel-moon-shade); }
-.travel-stop-white { stop-color: #ffffff; }
+.splash-stop-glow { stop-color: var(--splash-glow); }
+.splash-stop-ocean-hi { stop-color: var(--splash-ocean-hi); }
+.splash-stop-ocean { stop-color: var(--splash-ocean); }
+.splash-stop-ocean-deep { stop-color: var(--splash-ocean-deep); }
+.splash-stop-land-hi { stop-color: var(--splash-land-hi); }
+.splash-stop-land-shade { stop-color: var(--splash-land-shade); }
+.splash-stop-ink { stop-color: var(--splash-ink); }
+.splash-stop-cat-hi { stop-color: var(--splash-cat-hi); }
+.splash-stop-cat { stop-color: var(--splash-cat); }
+.splash-stop-moon { stop-color: var(--splash-moon); }
+.splash-stop-moon-shade { stop-color: var(--splash-moon-shade); }
+.splash-stop-white { stop-color: #ffffff; }
 
 /* Movement (2.2 s walk). Elements moved by CSS never carry an SVG transform attribute. */
 /* HTML layers (composited): origins = the planet's center (200, 270) and top (200, 130) in 400 × 440 */
-.travel-orbit {
+.splash-orbit {
     transform-origin: 50% 61.364%;
     will-change: transform;
-    animation: travel-walk 2.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) 0.15s both;
+    animation: splash-walk 2.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) 0.15s both;
 }
-.travel-cat-appear {
+.splash-cat-appear {
     transform-origin: 50% 29.545%;
     will-change: transform, opacity;
-    animation: travel-appear 2.2s linear 0.15s both;
+    animation: splash-appear 2.2s linear 0.15s both;
 }
-.travel-bob { animation: travel-bob 0.22s ease-in-out infinite alternate; }
-.travel-leg {
+.splash-bob { animation: splash-bob 0.22s ease-in-out infinite alternate; }
+.splash-leg {
     transform-box: fill-box;
     transform-origin: 50% 0;
-    animation: travel-step 0.22s ease-in-out infinite alternate;
+    animation: splash-step 0.22s ease-in-out infinite alternate;
 }
-.travel-leg-alt { animation-direction: alternate-reverse; }
-.travel-tail {
+.splash-leg-alt { animation-direction: alternate-reverse; }
+.splash-tail {
     transform-box: fill-box;
     transform-origin: 100% 0;
-    animation: travel-wag 0.44s ease-in-out infinite alternate;
+    animation: splash-wag 0.44s ease-in-out infinite alternate;
 }
-.travel-door-light { opacity: 0; animation: travel-fade-in 0.3s ease-out 2.2s both; }
-.travel-pop {
+.splash-door-light { opacity: 0; animation: splash-fade-in 0.3s ease-out 2.2s both; }
+.splash-pop {
     transform-box: fill-box;
     transform-origin: 50% 100%;
-    animation: travel-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) 2.25s both;
+    animation: splash-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) 2.25s both;
 }
-.travel-twinkle { animation: travel-twinkle 1.4s ease-in-out infinite alternate; }
-.travel-twinkle-late { animation-delay: 0.7s; }
-.travel-float { animation: travel-float 3s ease-in-out infinite alternate; }
+.splash-twinkle { animation: splash-twinkle 1.4s ease-in-out infinite alternate; }
+.splash-twinkle-late { animation-delay: 0.7s; }
+.splash-float { animation: splash-float 3s ease-in-out infinite alternate; }
+.splash-smell {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: splash-smell 1.8s ease-in-out infinite;
+}
+.splash-smell-2 { animation-delay: 0.6s; }
+.splash-smell-3 { animation-delay: 1.2s; }
+.splash-fly { animation: splash-buzz 1.1s linear infinite; }
+.splash-fly-late { animation-duration: 1.4s; animation-direction: reverse; }
+.splash-wing {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: splash-flap 0.08s linear infinite alternate;
+}
+.splash-wave {
+    transform-box: fill-box;
+    transform-origin: 0 50%;
+    animation: splash-wave 0.9s ease-in-out infinite alternate;
+}
+.splash-burst {
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+    animation: splash-burst 0.7s ease-out 2.25s both;
+}
+
+/*
+ * Intro splash: in the server HTML of every page; hidden before the first paint when already
+ * seen in this tab or on a staff page (the <head> script adds the class). Fades out by itself
+ * even if JavaScript is late, the script then removes it.
+ */
+html.tq-intro-seen .splash-intro { display: none; }
+.splash-intro { animation: splash-intro-out 0.2s ease-in 5s forwards; }
+/* Slower walk than the travel splash (3 s, INTRO_WALK_MS), arrival effects moved with it */
+.splash-intro .splash-orbit,
+.splash-intro .splash-cat-appear { animation-duration: 3s; }
+.splash-intro .splash-door-light { animation-delay: 3s; }
+.splash-intro .splash-pop,
+.splash-intro .splash-burst { animation-delay: 3.05s; }
 
 /* Skipped or reduced motion: the cat stands at the destination door, the door is lit */
-.travel-scene[data-static="true"] * { animation: none !important; }
-.travel-scene[data-static="true"] .travel-orbit { transform: rotate(40deg); }
-.travel-scene[data-static="true"] .travel-door-light { opacity: 1; }
+.splash-scene[data-static="true"] * { animation: none !important; }
+.splash-scene[data-static="true"] .splash-orbit { transform: rotate(40deg); }
+.splash-scene[data-static="true"] .splash-door-light { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
-    .travel-scene * { animation: none !important; }
-    .travel-scene .travel-orbit { transform: rotate(40deg); }
-    .travel-scene .travel-door-light { opacity: 1; }
+    .splash-scene * { animation: none !important; }
+    .splash-scene .splash-orbit { transform: rotate(40deg); }
+    .splash-scene .splash-door-light { opacity: 1; }
+    .splash-intro { animation-delay: 1.5s; }
 }
 
-@keyframes travel-walk {
+@keyframes splash-walk {
     from { transform: rotate(-40deg); }
     to { transform: rotate(40deg); }
 }
-@keyframes travel-appear {
+@keyframes splash-appear {
     0% { opacity: 0; transform: scale(0.4); }
     8% { opacity: 1; transform: scale(1); }
     88% { opacity: 1; transform: scale(1); }
     100% { opacity: 0; transform: scale(0.3); }
 }
-@keyframes travel-bob {
+@keyframes splash-bob {
     to { transform: translateY(-1.4px); }
 }
-@keyframes travel-step {
+@keyframes splash-step {
     from { transform: rotate(-24deg); }
     to { transform: rotate(24deg); }
 }
-@keyframes travel-wag {
+@keyframes splash-wag {
     from { transform: rotate(-10deg); }
     to { transform: rotate(8deg); }
 }
-@keyframes travel-fade-in {
+@keyframes splash-fade-in {
     to { opacity: 1; }
 }
-@keyframes travel-pop {
+@keyframes splash-pop {
     0% { transform: scale(1); }
     50% { transform: scale(1.1, 0.94); }
     100% { transform: scale(1); }
 }
-@keyframes travel-twinkle {
+@keyframes splash-twinkle {
     from { opacity: 0.25; }
     to { opacity: 1; }
 }
-@keyframes travel-float {
+@keyframes splash-float {
     from { transform: translateY(-4px); }
     to { transform: translateY(4px); }
+}
+@keyframes splash-smell {
+    0% { opacity: 0; transform: translateY(4px) scaleX(0.8); }
+    30% { opacity: 0.9; }
+    100% { opacity: 0; transform: translateY(-8px) scaleX(1.2); }
+}
+@keyframes splash-buzz {
+    0% { transform: translate(0, 0); }
+    25% { transform: translate(4px, -3px); }
+    50% { transform: translate(0, -6px); }
+    75% { transform: translate(-4px, -3px); }
+    100% { transform: translate(0, 0); }
+}
+@keyframes splash-flap {
+    to { transform: scaleY(0.35); }
+}
+@keyframes splash-wave {
+    from { transform: scaleX(0.82) skewY(4deg); }
+    to { transform: scaleX(1) skewY(-3deg); }
+}
+@keyframes splash-burst {
+    0% { opacity: 0; transform: scale(0.4); }
+    30% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1.4); }
+}
+@keyframes splash-intro-out {
+    to { opacity: 0; visibility: hidden; }
 }
 
 @layer base {

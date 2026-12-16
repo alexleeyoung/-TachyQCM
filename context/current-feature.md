@@ -1,18 +1,36 @@
-# Current Feature
+# Current Feature: Intro Splash (0/20 → 20/20)
 
-<!-- Feature name and a short description -->
+A full-screen splash when someone enters the website: the cat walks over the planet from a ruined "Échec · 0/20" house to a beautiful "Réussite · 20/20" house, under the TachyQCM name. Built with the faculty travel splash on one shared splash kit (spec: @context/features/intro-splash-spec.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Shared splash kit in `src/components/brand/splash/` (`SplashSky`, `SplashPlanet` with `placeOnPlanet`, `SplashCatWalk`, `SplashFrame`, `FacultyHouse`, `RuinHouse`, `DreamHouse`, `NameTag` with a `tone`); `travel-*` CSS renamed `splash-*`; the faculty travel splash rebuilt on it and looking exactly the same
+- `IntroSplash` in the root layout: night sky, moon, stars, planet; title block (logo badge + "TachyQCM" + tagline) above the planet
+- Left house "Échec" / "0/20": ruined, cracked, boarded window, trash can, wobbling green smell lines, two circling flies
+- Right house "Réussite" / "20/20": bigger, lit windows, flowers, fence, flag or star; door lit, pop and sparkle burst when the cat arrives
+- Cat walks ruin → beautiful house in 2.2 s; texts "De 0/20 à 20/20…" → "Réussite · 20/20", "Touche l'écran pour passer"
+- I1: once per browser tab session (`sessionStorage`), not on reloads or navigations in that tab
+- I2: everyone, never in `/admin`, `/redaction` or the code print page
+- I3: ~3.1 s total, fade 200 ms, tap / click / Escape skips, hard limit 4 s
+- I4: in the server HTML, hidden before the first paint by a `<head>` script (`tq-intro-seen` on `<html>`) when seen or excluded; no React 19 script warning
+- I6: reduced motion = still scene at the lit door, closes after 1 s or on tap
+- Pure `src/lib/brand/intro.ts` (`shouldShowIntro`, `introDelays`, timing constants) with Vitest tests; travel tests still pass
+- Focus, scroll lock and Escape handled; SVGs `aria-hidden`, text lines accessible
 
 ## Notes
 
-<!-- any extra notes-->
+- Client only: no server data, no migration.
+- Decisions I1–I6 are the spec's recommended options (owner may change them before `start`); ideas N1–N8 not built unless the owner picks them.
+- Same viewBox and positions as the travel scene (planet center 200 / 270, radius 140, houses at ±40°); CSS keyframes only (`transform`, `opacity`); the cat on its own composited layer.
+- The intro and the travel splash never show together.
+- Check the Next 16 docs (Cache Components, root layout scripts) before writing the `<head>` script.
+- Browser: 375px `/` in a new tab (plays once, not on reload); desktop `/alger/dashboard` in a new tab, then a faculty switch shows the travel splash unchanged. Owner runs the dev server.
+- Check Lighthouse once on a production build (the layer must not hurt LCP for long).
+
 ## History
 
 <!--keep this updated earliest to latest -->
