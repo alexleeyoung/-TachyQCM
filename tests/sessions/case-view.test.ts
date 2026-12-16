@@ -61,6 +61,7 @@ function stateAt(position: number, over: Partial<PlayerData["session"]> = {}, ma
     session: {
       id: "s",
       name: "S",
+      mode: "BY_QCM",
       timing: "PRACTICE",
       timeLimitMinutes: null,
       deadline: null,

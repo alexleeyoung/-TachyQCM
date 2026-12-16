@@ -20,6 +20,7 @@ const SESSION_SELECT = {
   id: true,
   userId: true,
   name: true,
+  mode: true,
   timing: true,
   timeLimitMinutes: true,
   startedAt: true,
@@ -332,6 +333,7 @@ export async function getPlayerData(
     session: {
       id: session.id,
       name: session.name,
+      mode: session.mode,
       timing: session.timing,
       timeLimitMinutes: session.timeLimitMinutes,
       deadline: deadline?.toISOString() ?? null,

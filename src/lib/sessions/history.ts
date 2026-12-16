@@ -1,0 +1,312 @@
+// "Anciennes sessions" (sessions par questions): pure rules for the list. The server loads every
+// QCM session of the year as light rows (search already decided in SQL), then filters, counts
+// the facets, sorts and pages them here, so the list and its counts always agree.
+
+import { first, list, oneOf, type Params } from "@/lib/sessions/url";
+import { kindLabel } from "@/lib/sessions/filters";
+import type {
+  HistoryCombo,
+  HistoryFacets,
+  HistoryMix,
+  HistoryModuleRef,
+  HistoryRow,
+  HistorySort,
+  HistoryState,
+  HistoryStatus,
+  HistoryTiming,
+} from "@/types/session-history";
+
+/** Page of the list, relative to the faculty. */
+export const HISTORY_PATH = "/sessions/qcm";
+export const HISTORY_PAGE_SIZE = 20;
+export const HISTORY_SEARCH_MAX = 80;
+/** Combination chips shown before "Plus". */
+export const HISTORY_COMBOS_SHOWN = 8;
+
+export const HISTORY_STATUSES: HistoryStatus[] = ["todo", "started", "done", "locked"];
+export const HISTORY_MIXES: HistoryMix[] = ["single", "mixed"];
+export const HISTORY_SORTS: HistorySort[] = ["recent", "oldest", "score", "progress", "name"];
+
+export const STATUS_LABELS: Record<HistoryStatus, string> = {
+  todo: "Pas commencée",
+  started: "En cours",
+  done: "Terminée",
+  locked: "Verrouillée",
+};
+/** Plural labels of the status chips. */
+export const STATUS_FILTER_LABELS: Record<HistoryStatus, string> = {
+  todo: "Pas commencées",
+  started: "En cours",
+  done: "Terminées",
+  locked: "Verrouillées",
+};
+export const TIMING_LABELS: Record<HistoryTiming, string> = { PRACTICE: "Entraînement", EXAM: "Examen" };
+export const MIX_LABELS: Record<HistoryMix, string> = { single: "Un seul module", mixed: "Mixtes" };
+export const SORT_LABELS: Record<HistorySort, string> = {
+  recent: "Plus récentes",
+  oldest: "Plus anciennes",
+  score: "Score le plus bas",
+  progress: "Les moins avancées",
+  name: "Nom A → Z",
+};
+
+const TYPE_LABELS: Record<string, string> = { QCM: "QCM", QCS: "QCS", QROC: "QROC", CAS_CLINIQUE: "Cas clinique" };
+
+export const EMPTY_HISTORY_STATE: HistoryState = {
+  query: "",
+  moduleIds: [],
+  matchAll: false,
+  mix: null,
+  combos: [],
+  statuses: [],
+  sort: "recent",
+  page: 1,
+};
+
+// ------------------------------------------------------------
+// One session
+// ------------------------------------------------------------
+
+type StatusInput = Pick<HistoryRow, "answered" | "questionsCount" | "completedAt" | "locked">;
+
+/** Locked wins; then finished (completed, or every question answered); then started. */
+export function sessionStatus(s: StatusInput): HistoryStatus {
+  if (s.locked) return "locked";
+  if (s.completedAt !== null || (s.questionsCount > 0 && s.answered >= s.questionsCount)) return "done";
+  return s.answered > 0 ? "started" : "todo";
+}
+
+/** Score of the answered questions; hidden before any answer and during an unfinished exam (no spoiler). */
+export function sessionScore(s: Pick<HistoryRow, "answered" | "correct" | "timing" | "completedAt">): number | null {
+  if (s.answered === 0) return null;
+  if (s.timing === "EXAM" && s.completedAt === null) return null;
+  return Math.round((Math.min(s.correct, s.answered) / s.answered) * 100);
+}
+
+/** "Cardiologie" · "Cardiologie, Pneumologie" · "Cardiologie, Pneumologie +2". */
+export function moduleSummary(names: string[], shown = 2): string {
+  if (names.length === 0) return "Aucun module";
+  if (names.length <= shown) return names.join(", ");
+  return `${names.slice(0, shown).join(", ")} +${names.length - shown}`;
+}
+
+/** Same key whatever the order of the modules. */
+export function comboKey(moduleIds: string[]): string {
+  return [...new Set(moduleIds)].sort().join("+");
+}
+
+/** "Cardiologie + Pneumologie" (program order). */
+export function comboLabel(modules: Pick<HistoryModuleRef, "name" | "sort">[]): string {
+  return [...modules].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "fr")).map((m) => m.name).join(" + ");
+}
+
+/** "2019 → 2024 · QCM, Cas clinique · Externat"; null when no filter was set. */
+export function filterSummary(s: Pick<HistoryRow, "examYearFrom" | "examYearTo" | "typeFilters" | "kindFilters">): string | null {
+  const parts: string[] = [];
+  const { examYearFrom: from, examYearTo: to } = s;
+  if (from !== null && to !== null) parts.push(from === to ? String(from) : `${from} → ${to}`);
+  else if (from !== null) parts.push(`Depuis ${from}`);
+  else if (to !== null) parts.push(`Jusqu'à ${to}`);
+  if (s.typeFilters.length > 0) parts.push(s.typeFilters.map((t) => TYPE_LABELS[t] ?? t).join(", "));
+  if (s.kindFilters.length > 0) parts.push(s.kindFilters.map(kindLabel).join(", "));
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+// ------------------------------------------------------------
+// URL
+// ------------------------------------------------------------
+
+export interface HistoryKnown {
+  moduleIds: Set<string>;
+  combos: Set<string>;
+}
+
+function pageOf(value: string | string[] | undefined): number {
+  const raw = first(value);
+  if (!raw || !/^\d{1,5}$/.test(raw)) return 1;
+  return Math.max(1, Number(raw));
+}
+
+/** Filters from the URL; unknown modules, combinations and values dropped. */
+export function historyStateFromParams(params: Params, known: HistoryKnown): HistoryState {
+  return {
+    query: (first(params.q) ?? "").slice(0, HISTORY_SEARCH_MAX),
+    moduleIds: [...new Set(list(params.modules))].filter((id) => known.moduleIds.has(id)),
+    matchAll: first(params.match) === "all",
+    mix: oneOf(HISTORY_MIXES, [first(params.mix) ?? ""])[0] ?? null,
+    combos: [...new Set(list(params.combo))].filter((key) => known.combos.has(key)),
+    statuses: oneOf(HISTORY_STATUSES, list(params.status)),
+    sort: oneOf(HISTORY_SORTS, [first(params.sort) ?? ""])[0] ?? "recent",
+    page: pageOf(params.page),
+  };
+}
+
+/** Query string of the state (defaults left out), keeping the year. */
+export function historyStateToSearch(yearSlug: string | null, state: HistoryState): string {
+  const params = new URLSearchParams();
+  if (yearSlug) params.set("year", yearSlug);
+  const query = state.query.trim();
+  if (query) params.set("q", query);
+  if (state.moduleIds.length > 0) params.set("modules", state.moduleIds.join(","));
+  if (state.matchAll && state.moduleIds.length > 1) params.set("match", "all");
+  if (state.mix) params.set("mix", state.mix);
+  if (state.combos.length > 0) params.set("combo", state.combos.join(","));
+  if (state.statuses.length > 0) params.set("status", state.statuses.join(","));
+  if (state.sort !== "recent") params.set("sort", state.sort);
+  if (state.page > 1) params.set("page", String(state.page));
+  const search = params.toString();
+  return search ? `?${search}` : "";
+}
+
+export function isHistoryFiltered(state: HistoryState): boolean {
+  return (
+    state.query.trim() !== "" ||
+    state.moduleIds.length > 0 ||
+    state.mix !== null ||
+    state.combos.length > 0 ||
+    state.statuses.length > 0
+  );
+}
+
+/** Filters cleared (search included); sort kept. */
+export function clearHistoryFilters(state: HistoryState): HistoryState {
+  return { ...EMPTY_HISTORY_STATE, sort: state.sort };
+}
+
+// ------------------------------------------------------------
+// Filtering, facets, sort, pages
+// ------------------------------------------------------------
+
+type Dimension = "modules" | "mix" | "combos" | "statuses";
+
+function rowMatches(row: HistoryRow, state: HistoryState, skip?: Dimension): boolean {
+  // `matches` was decided in SQL for the URL's search; a state without search ignores it
+  if (state.query.trim() !== "" && !row.matches) return false;
+  const ids = row.modules.map((m) => m.id);
+  if (skip !== "modules" && state.moduleIds.length > 0) {
+    const has = (id: string) => ids.includes(id);
+    if (state.matchAll ? !state.moduleIds.every(has) : !state.moduleIds.some(has)) return false;
+  }
+  const mixed = ids.length >= 2;
+  if (skip !== "mix" && skip !== "combos" && state.mix !== null && mixed !== (state.mix === "mixed")) return false;
+  if (skip !== "combos" && state.combos.length > 0 && !state.combos.includes(comboKey(ids))) return false;
+  if (skip !== "statuses" && state.statuses.length > 0 && !state.statuses.includes(sessionStatus(row))) return false;
+  return true;
+}
+
+export function filterHistory(rows: HistoryRow[], state: HistoryState): HistoryRow[] {
+  return rows.filter((row) => rowMatches(row, state));
+}
+
+/** Every chip counted under the other filters and the search (one pass per dimension). */
+export function computeHistoryFacets(rows: HistoryRow[], state: HistoryState): HistoryFacets {
+  const byModule: Record<string, number> = {};
+  for (const row of rows) {
+    if (!rowMatches(row, state, "modules")) continue;
+    for (const m of row.modules) byModule[m.id] = (byModule[m.id] ?? 0) + 1;
+  }
+
+  const byMix: Record<HistoryMix, number> = { single: 0, mixed: 0 };
+  for (const row of rows) if (rowMatches(row, state, "combos")) byMix[row.modules.length >= 2 ? "mixed" : "single"]++;
+
+  const byStatus: Record<HistoryStatus, number> = { todo: 0, started: 0, done: 0, locked: 0 };
+  for (const row of rows) if (rowMatches(row, state, "statuses")) byStatus[sessionStatus(row)]++;
+
+  return { byModule, byMix, byStatus, combos: comboFacets(rows, state) };
+}
+
+/** Combinations of the mixed sessions: every one that exists, counted under the other filters, most used first. */
+function comboFacets(rows: HistoryRow[], state: HistoryState): HistoryCombo[] {
+  const combos = new Map<string, HistoryCombo>();
+  for (const row of rows) {
+    if (row.modules.length < 2) continue;
+    const key = comboKey(row.modules.map((m) => m.id));
+    const entry = combos.get(key) ?? { key, label: comboLabel(row.modules), count: 0 };
+    if (rowMatches(row, state, "combos")) entry.count++;
+    combos.set(key, entry);
+  }
+  return [...combos.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "fr"));
+}
+
+const byRecent = (a: HistoryRow, b: HistoryRow) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id);
+
+export function sortHistory(rows: HistoryRow[], sort: HistorySort): HistoryRow[] {
+  const sorted = [...rows];
+  switch (sort) {
+    case "oldest":
+      return sorted.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    case "name":
+      return sorted.sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }) || byRecent(a, b));
+    case "progress": {
+      const done = (r: HistoryRow) => (r.questionsCount > 0 ? r.answered / r.questionsCount : 1);
+      return sorted.sort((a, b) => done(a) - done(b) || byRecent(a, b));
+    }
+    case "score":
+      // Sessions with a score first, lowest first; the others after, newest first
+      return sorted.sort((a, b) => {
+        const sa = sessionScore(a);
+        const sb = sessionScore(b);
+        if (sa === null || sb === null) return sa === sb ? byRecent(a, b) : sa === null ? 1 : -1;
+        return sa - sb || byRecent(a, b);
+      });
+    default:
+      return sorted.sort(byRecent);
+  }
+}
+
+/** The page asked for, or the last one when it is past the end. */
+export function historyPage<T>(items: T[], page: number, size = HISTORY_PAGE_SIZE) {
+  const pageCount = Math.max(1, Math.ceil(items.length / size));
+  const current = Math.min(Math.max(1, page), pageCount);
+  return { items: items.slice((current - 1) * size, current * size), page: current, pageCount };
+}
+
+/** Page buttons: first, last, the current one and its neighbours, "gap" in between. */
+export function pageNumbers(current: number, count: number): (number | "gap")[] {
+  const pages = new Set([1, count, current - 1, current, current + 1].filter((p) => p >= 1 && p <= count));
+  // A gap of exactly one page shows that page instead of "…"
+  for (const p of [...pages]) {
+    if (pages.has(p + 2) && !pages.has(p + 1)) pages.add(p + 1);
+  }
+  const sorted = [...pages].sort((a, b) => a - b);
+  const out: (number | "gap")[] = [];
+  sorted.forEach((p, i) => {
+    if (i > 0 && p - sorted[i - 1] > 1) out.push("gap");
+    out.push(p);
+  });
+  return out;
+}
+
+/** Every module that appears in the sessions, program order. */
+export function historyModules(rows: HistoryRow[]): HistoryModuleRef[] {
+  const modules = new Map<string, HistoryModuleRef>();
+  for (const row of rows) for (const m of row.modules) modules.set(m.id, m);
+  return [...modules.values()].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "fr"));
+}
+
+// ------------------------------------------------------------
+// Empty results
+// ------------------------------------------------------------
+
+export interface HistoryRelax {
+  label: string;
+  state: HistoryState;
+}
+
+/** Up to 2 one-tap fixes when nothing matches, each removing one filter, best first. */
+export function historyRelaxSuggestions(rows: HistoryRow[], state: HistoryState): HistoryRelax[] {
+  const base = { ...state, page: 1 };
+  const candidates: HistoryRelax[] = [];
+  if (state.query.trim()) candidates.push({ label: "Effacer la recherche", state: { ...base, query: "" } });
+  if (state.combos.length > 0) candidates.push({ label: "Retirer les combinaisons", state: { ...base, combos: [] } });
+  if (state.mix) candidates.push({ label: `Retirer « ${MIX_LABELS[state.mix]} »`, state: { ...base, mix: null, combos: [] } });
+  if (state.moduleIds.length > 0) candidates.push({ label: "Retirer les modules", state: { ...base, moduleIds: [], matchAll: false } });
+  if (state.statuses.length > 0) candidates.push({ label: "Retirer le statut", state: { ...base, statuses: [] } });
+
+  return candidates
+    .map((c) => ({ c, n: filterHistory(rows, c.state).length }))
+    .filter(({ n }) => n > 0)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 2)
+    .map(({ c }) => c);
+}

@@ -232,6 +232,7 @@ function PlayerScreen({ data }: { data: PlayerData }) {
               entries={state.map}
               totalTimeSec={session.totalTimeSec}
               yearSlug={session.year.slug}
+              byQcm={session.mode === "BY_QCM"}
               onReviewMistakes={() => {
                 dispatch({ type: "filter", filter: "WRONG" });
                 const firstWrong = state.map.find((e) => e.result === "wrong");

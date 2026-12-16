@@ -33,6 +33,8 @@ export interface NavItem {
   soon?: boolean;
   /** Accessible name when the label alone is ambiguous ("Nouvelle session" in both menus). */
   ariaLabel?: string;
+  /** Other pages (relative to the faculty) that also light the item, e.g. its sub-menu's pages. */
+  activeOn?: string[];
 }
 
 export const QUESTION_SESSIONS_NAV: NavItem[] = [
@@ -43,7 +45,13 @@ export const QUESTION_SESSIONS_NAV: NavItem[] = [
     iconClass: "text-qcm",
     ariaLabel: "Nouvelle session par questions",
   },
-  { label: "Anciennes sessions", href: "#question-sessions-history", icon: History, soon: true },
+  {
+    label: "Anciennes sessions",
+    href: "/sessions/qcm",
+    icon: History,
+    iconClass: "text-qcm",
+    ariaLabel: "Anciennes sessions par questions",
+  },
 ];
 
 export const EXAM_SESSIONS_NAV: NavItem[] = [
@@ -76,6 +84,7 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: ListChecks,
         iconClass: "text-qcm",
         children: QUESTION_SESSIONS_NAV,
+        activeOn: ["/sessions/qcm"],
       },
       {
         label: "Sessions par examen",
@@ -115,5 +124,5 @@ export function isActivePath(pathname: string, href: string): boolean {
 /** Whether a nav item is the current page: a "Bientôt" item never is. */
 export function isNavItemActive(pathname: string, item: NavItem, pathOf: (href: string) => string): boolean {
   if (item.soon) return false;
-  return isActivePath(pathname, pathOf(item.href));
+  return [item.href, ...(item.activeOn ?? [])].some((href) => isActivePath(pathname, pathOf(href)));
 }

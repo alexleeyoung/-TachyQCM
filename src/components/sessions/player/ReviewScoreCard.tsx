@@ -1,5 +1,6 @@
-import { CircleCheck, CircleX, Clock, Hourglass, LayoutDashboard, ListX, Minus, Plus } from "lucide-react";
+import { CircleCheck, CircleX, Clock, History, Hourglass, LayoutDashboard, ListX, Minus, Plus } from "lucide-react";
 import { FacultyLink } from "@/components/faculty/FacultyLink";
+import { HISTORY_PATH } from "@/lib/sessions/history";
 
 import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { Button } from "@/components/ui/button";
@@ -11,11 +12,13 @@ interface ReviewScoreCardProps {
   entries: MapEntry[];
   totalTimeSec: number;
   yearSlug: string;
+  /** Session par questions: links to its "Anciennes sessions" list. */
+  byQcm: boolean;
   onReviewMistakes: () => void;
 }
 
 /** Shown at the top of a finished session (review mode, spec P4). */
-export function ReviewScoreCard({ entries, totalTimeSec, yearSlug, onReviewMistakes }: ReviewScoreCardProps) {
+export function ReviewScoreCard({ entries, totalTimeSec, yearSlug, byQcm, onReviewMistakes }: ReviewScoreCardProps) {
   const correct = entries.filter((e) => e.result === "correct").length;
   const wrong = entries.filter((e) => e.result === "wrong").length;
   const pending = entries.filter((e) => e.result === "pending").length;
@@ -71,6 +74,16 @@ export function ReviewScoreCard({ entries, totalTimeSec, yearSlug, onReviewMista
             Tableau de bord
           </FacultyLink>
         </Button>
+        {byQcm && (
+          <Button asChild variant="outline">
+            <FacultyLink href={`${HISTORY_PATH}?year=${yearSlug}`}>
+              <LinkPendingIcon>
+                <History />
+              </LinkPendingIcon>
+              Voir mes anciennes sessions
+            </FacultyLink>
+          </Button>
+        )}
         <Button asChild>
           <FacultyLink href={`/sessions/new/qcm?year=${yearSlug}`}>
             <LinkPendingIcon>

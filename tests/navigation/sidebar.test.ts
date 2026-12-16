@@ -19,7 +19,7 @@ describe("student sidebar nav", () => {
     expect(MAIN_NAV.some((i) => i.href === "/sessions")).toBe(false);
   });
 
-  it("gives each menu a new session link and a 'Bientôt' history", () => {
+  it("gives each menu a new session link and a history", () => {
     expect(byLabel("Sessions par questions").children).toBe(QUESTION_SESSIONS_NAV);
     expect(byLabel("Sessions par examen").children).toBe(EXAM_SESSIONS_NAV);
     for (const [menu, href] of [
@@ -29,8 +29,12 @@ describe("student sidebar nav", () => {
       expect(menu[0]).toMatchObject({ label: "Nouvelle session", href });
       expect(menu[0].soon).toBeFalsy();
       expect(menu[0].ariaLabel).toBeTruthy();
-      expect(menu[1]).toMatchObject({ label: "Anciennes sessions", soon: true });
+      expect(menu[1].label).toBe("Anciennes sessions");
     }
+    // Questions history is built; the exam one is still "Bientôt"
+    expect(QUESTION_SESSIONS_NAV[1]).toMatchObject({ href: "/sessions/qcm" });
+    expect(QUESTION_SESSIONS_NAV[1].soon).toBeFalsy();
+    expect(EXAM_SESSIONS_NAV[1].soon).toBe(true);
     expect(QUESTION_SESSIONS_NAV[0].ariaLabel).not.toBe(EXAM_SESSIONS_NAV[0].ariaLabel);
     expect(byLabel("Flashcards").soon).toBe(true);
     expect(byLabel("ECOS").soon).toBe(true);
@@ -45,8 +49,15 @@ describe("student sidebar nav", () => {
     expect(isNavItemActive("/alger/sessions/new/exam", questions, pathOf)).toBe(false);
   });
 
+  it("lights 'Sessions par questions' and its history on the history page", () => {
+    expect(isNavItemActive("/alger/sessions/qcm", byLabel("Sessions par questions"), pathOf)).toBe(true);
+    expect(isNavItemActive("/alger/sessions/qcm", QUESTION_SESSIONS_NAV[1], pathOf)).toBe(true);
+    expect(isNavItemActive("/alger/sessions/qcm", QUESTION_SESSIONS_NAV[0], pathOf)).toBe(false);
+    expect(isNavItemActive("/alger/sessions/qcm", byLabel("Sessions par examen"), pathOf)).toBe(false);
+  });
+
   it("never lights a 'Bientôt' item", () => {
-    const soon = { ...QUESTION_SESSIONS_NAV[1], href: "/sessions/new/qcm" };
+    const soon = { ...EXAM_SESSIONS_NAV[1], href: "/sessions/new/qcm" };
     expect(isNavItemActive("/alger/sessions/new/qcm", soon, pathOf)).toBe(false);
   });
 });

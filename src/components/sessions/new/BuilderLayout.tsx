@@ -1,7 +1,11 @@
-import { FileText, ListChecks } from "lucide-react";
+import { FileText, History, ListChecks } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { FacultyLink } from "@/components/faculty/FacultyLink";
+import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { HISTORY_PATH } from "@/lib/sessions/history";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -26,10 +30,17 @@ const HEADER_VARIANTS = {
   },
 } as const;
 
-export function BuilderHeader({ yearName, variant = "qcm" }: { yearName?: string; variant?: keyof typeof HEADER_VARIANTS }) {
+interface BuilderHeaderProps {
+  yearName?: string;
+  variant?: keyof typeof HEADER_VARIANTS;
+  /** QCM builder: "Anciennes sessions" link for this year. */
+  historyYearSlug?: string;
+}
+
+export function BuilderHeader({ yearName, variant = "qcm", historyYearSlug }: BuilderHeaderProps) {
   const v = HEADER_VARIANTS[variant];
   return (
-    <header className="flex items-start gap-4 motion-safe:animate-rise-in">
+    <header className="flex flex-wrap items-start gap-4 motion-safe:animate-rise-in">
       <span className={cn("hidden size-12 shrink-0 items-center justify-center rounded-2xl ring-1 sm:flex", v.chip)}>
         <v.icon className="size-6" aria-hidden="true" />
       </span>
@@ -45,6 +56,16 @@ export function BuilderHeader({ yearName, variant = "qcm" }: { yearName?: string
         </h1>
         <p className="text-sm text-muted-foreground md:text-base">{v.description}</p>
       </div>
+      {historyYearSlug && (
+        <Button variant="ghost" size="sm" asChild className="ml-auto rounded-xl text-muted-foreground">
+          <FacultyLink href={`${HISTORY_PATH}?year=${historyYearSlug}`}>
+            <LinkPendingIcon>
+              <History />
+            </LinkPendingIcon>
+            Voir mes anciennes sessions
+          </FacultyLink>
+        </Button>
+      )}
     </header>
   );
 }

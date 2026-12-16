@@ -23,6 +23,7 @@ export interface MapEntry {
 export interface PlayerSessionInfo {
   id: string;
   name: string;
+  mode: "BY_QCM" | "BY_EXAM";
   timing: Timing;
   timeLimitMinutes: number | null;
   /** ISO dates. */

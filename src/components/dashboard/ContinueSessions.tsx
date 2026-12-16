@@ -20,7 +20,7 @@ export function ContinueSessions({ sessions, now }: ContinueSessionsProps) {
         <CardDescription>Là où tu t&apos;es arrêté</CardDescription>
         <CardAction>
           <Button variant="ghost" size="sm" asChild className="rounded-xl text-muted-foreground hover:text-foreground">
-            <FacultyLink href="/sessions">
+            <FacultyLink href="/sessions/qcm">
               Tout voir{" "}
               <LinkPendingIcon>
                 <ArrowRight />

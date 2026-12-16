@@ -43,6 +43,7 @@ function state(timing: "PRACTICE" | "EXAM", questions: PlayerQuestion[], complet
     session: {
       id: "s",
       name: "S",
+      mode: "BY_QCM",
       timing,
       timeLimitMinutes: null,
       deadline: null,

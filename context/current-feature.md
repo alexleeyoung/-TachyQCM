@@ -1,18 +1,30 @@
-# Current Feature
+# Current Feature: Anciennes sessions Part 1 – The list
 
-<!-- Feature name and a short description -->
+List of the student's past QCM sessions at `/<faculty>/sessions/qcm`, with search, module and "Mixtes" filters, and pagination (spec: @context/features/session-history-1-spec.md, roadmap: @context/features/session-history-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- L1: page `/<faculty>/sessions/qcm` (+ loading), session cards (type border and icons, name, modules or "Mixte · …", mode, status, filters summary, progress, score, dates), main button Commencer / Reprendre / Revoir / Renouveler; sidebar "Anciennes sessions" link active; `/sessions` redirects to `/sessions/qcm`
+- L2: server pagination, 20 per page, numbered on desktop, "Page n sur m" on phones, page past the end = last page
+- L3: search (name, modules, courses, accent-insensitive, `/`) and module chips (at least one / all chosen)
+- L4: "Mixtes" / "Un seul module" composition filter and the combination chips (exact module set)
+- L5: status filter, sort (récentes, anciennes, score bas, progression, nom); owner change: no mode filter
+- Owner change: search + sort first, "Filtres avancés" link opens / hides Modules, Composition and Statut (every width, no phone sheet)
+- L6: "Voir mes anciennes sessions" links from the player end screen and the builder
+- Faceted counts, active chips, "Tout effacer", empty states with relax suggestions
+- Vitest for the pure history rules; `npm run session-history:check` on the dev branch
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner decisions (recommended): H1 URL `/sessions/qcm`, H2 follows the year card + locked sessions of expired years, H3 numbered server pages of 20; L7 / L8 not built.
+- No migration. One SQL per list page; one facets query.
+- Exam sessions (`BY_EXAM`) not listed; their "Anciennes sessions" stays "Bientôt".
+- Stats button and ⋮ menu come in parts 2 and 3.
+
 ## History
 
 <!--keep this updated earliest to latest -->
