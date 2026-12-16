@@ -20,7 +20,7 @@ import {
  * the same rows as the top bar switcher, which only shows from 768px.
  */
 export function SidebarOtherFaculties() {
-  const { show, mine, visit, hrefFor, isCurrent } = useFacultyMenu();
+  const { show, mine, visit, hrefFor, isCurrent, travelOnClick } = useFacultyMenu();
   const { setOpenMobile } = useSidebar();
   if (!show) return null;
 
@@ -41,7 +41,11 @@ export function SidebarOtherFaculties() {
               return (
                 <SidebarMenuSubItem key={row.level.facultyYearId}>
                   <SidebarMenuSubButton asChild isActive={active} className="h-9 rounded-lg">
-                    <Link href={hrefFor(row)} aria-current={active ? "true" : undefined} onClick={() => setOpenMobile(false)}>
+                    <Link href={hrefFor(row)} aria-current={active ? "true" : undefined} onClick={(e) => {
+                        travelOnClick(row)(e);
+                        setOpenMobile(false);
+                      }}
+                    >
                       <FacultyMenuRowLabel row={row} />
                       {row.level.via === "visit" && <span className="text-[0.6875rem] text-muted-foreground">visite</span>}
                     </Link>

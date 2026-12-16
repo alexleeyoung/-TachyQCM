@@ -86,7 +86,7 @@ export function FacultySwitcher({ faculties }: { faculties: FacultyRef[] }) {
  * user menu (phones) both render them.
  */
 export function FacultyMenuItems() {
-  const { mine, visit, hrefFor, isCurrent } = useFacultyMenu();
+  const { mine, visit, hrefFor, isCurrent, travelOnClick } = useFacultyMenu();
   const groups = [
     { label: "Ma faculté", rows: mine },
     { label: "Visiter", rows: visit },
@@ -102,7 +102,7 @@ export function FacultyMenuItems() {
             const active = isCurrent(row);
             return (
               <DropdownMenuItem key={row.level.facultyYearId} asChild>
-                <Link href={hrefFor(row)} aria-current={active ? "true" : undefined}>
+                <Link href={hrefFor(row)} aria-current={active ? "true" : undefined} onClick={travelOnClick(row)}>
                   <FacultyMenuRowLabel row={row} />
                   {active && <Check className="text-primary" aria-hidden="true" />}
                 </Link>

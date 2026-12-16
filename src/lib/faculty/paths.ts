@@ -38,6 +38,11 @@ export function facultySlugOfPath(pathname: string): string | null {
   return slug && isValidFacultySlug(slug) ? slug : null;
 }
 
+/** The faculty travel splash is done waiting: the address is now a page of that faculty. */
+export function arrivedAt(pathname: string, slug: string): boolean {
+  return facultySlugOfPath(pathname) === slug;
+}
+
 /** Old student URLs from before faculty spaces (`/dashboard`, `/sessions/…`). */
 export function isLegacyStudentPath(pathname: string): boolean {
   const [first] = firstSegments(pathname);

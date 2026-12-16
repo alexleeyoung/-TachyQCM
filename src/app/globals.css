@@ -368,6 +368,162 @@
     --accent-foreground: #c3d8d0;
 }
 
+/*
+ * Faculty travel splash (spec: faculty-travel-splash-spec.md): a full-screen night sky (moon,
+ * twinkling stars) and a cartoon planet in toon-shaded 3D (lit and shaded faces, thick ink
+ * outlines, contact shadows). Its own palette, the same in light and dark mode; the houses take
+ * their faculty color (--faculty).
+ */
+.travel-scene {
+    --travel-ink: #14202a;
+    --travel-shadow: rgb(8 20 30 / 0.3);
+    --travel-glow: #7fd4ff;
+    --travel-ocean-hi: #8ad9ff;
+    --travel-ocean: #2f8fe0;
+    --travel-ocean-deep: #163f86;
+    --travel-land-hi: #a6e872;
+    --travel-land-shade: #2f7d3a;
+    --travel-wall: #fff3d6;
+    --travel-wall-side: #e6c48c;
+    --travel-window: #bfe9ff;
+    --travel-door: #6b3f22;
+    --travel-light: #ffd45e;
+    --travel-cat-hi: #6fe0b4;
+    --travel-cat: #2fb58a;
+    --travel-cat-shade: #1f7a5c;
+    --travel-cat-belly: #dcf8ec;
+    --travel-pink: #ff8fa3;
+    --travel-pack: #f59a3c;
+    --travel-pack-shade: #c7681f;
+    --travel-moon: #fff4c4;
+    --travel-moon-shade: #e6d38e;
+    --travel-star: #fff6bf;
+    background: radial-gradient(ellipse 120% 70% at 50% 100%, #1f4f6b 0%, #0e2847 45%, #060d22 100%);
+}
+
+.travel-ink { stroke: var(--travel-ink); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.travel-ink-thick { stroke: var(--travel-ink); stroke-width: 3; }
+.travel-ink-stroke { stroke: var(--travel-ink); }
+.travel-shadow { fill: var(--travel-shadow); }
+.travel-wall { fill: var(--travel-wall); }
+.travel-wall-side { fill: var(--travel-wall-side); }
+.travel-window { fill: var(--travel-window); }
+.travel-door { fill: var(--travel-door); }
+.travel-light { fill: var(--travel-light); }
+.travel-roof { fill: color-mix(in oklab, var(--faculty) 78%, black); }
+.travel-roof-trim { stroke: color-mix(in oklab, var(--faculty) 88%, white); }
+.travel-sign { fill: var(--faculty); }
+.travel-land { fill: url(#tq-travel-land); }
+.travel-star { fill: var(--travel-star); }
+.travel-moon { fill: url(#tq-travel-moon); }
+.travel-moon-shade { fill: var(--travel-moon-shade); }
+.travel-cat { fill: url(#tq-travel-cat); }
+.travel-cat-stroke { stroke: var(--travel-cat); }
+.travel-cat-shade-stroke { stroke: var(--travel-cat-shade); }
+.travel-cat-belly { fill: var(--travel-cat-belly); }
+.travel-pink { fill: var(--travel-pink); }
+.travel-eye { fill: var(--travel-ink); }
+.travel-pack { fill: var(--travel-pack); }
+.travel-pack-shade { fill: var(--travel-pack-shade); }
+.travel-label { fill: var(--faculty); stroke: var(--travel-ink); stroke-width: 1.6; }
+
+/* Gradient stops (stop-color is a CSS property) */
+.travel-stop-glow { stop-color: var(--travel-glow); }
+.travel-stop-ocean-hi { stop-color: var(--travel-ocean-hi); }
+.travel-stop-ocean { stop-color: var(--travel-ocean); }
+.travel-stop-ocean-deep { stop-color: var(--travel-ocean-deep); }
+.travel-stop-land-hi { stop-color: var(--travel-land-hi); }
+.travel-stop-land-shade { stop-color: var(--travel-land-shade); }
+.travel-stop-ink { stop-color: var(--travel-ink); }
+.travel-stop-cat-hi { stop-color: var(--travel-cat-hi); }
+.travel-stop-cat { stop-color: var(--travel-cat); }
+.travel-stop-moon { stop-color: var(--travel-moon); }
+.travel-stop-moon-shade { stop-color: var(--travel-moon-shade); }
+.travel-stop-white { stop-color: #ffffff; }
+
+/* Movement (2.2 s walk). Elements moved by CSS never carry an SVG transform attribute. */
+/* HTML layers (composited): origins = the planet's center (200, 270) and top (200, 130) in 400 × 440 */
+.travel-orbit {
+    transform-origin: 50% 61.364%;
+    will-change: transform;
+    animation: travel-walk 2.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) 0.15s both;
+}
+.travel-cat-appear {
+    transform-origin: 50% 29.545%;
+    will-change: transform, opacity;
+    animation: travel-appear 2.2s linear 0.15s both;
+}
+.travel-bob { animation: travel-bob 0.22s ease-in-out infinite alternate; }
+.travel-leg {
+    transform-box: fill-box;
+    transform-origin: 50% 0;
+    animation: travel-step 0.22s ease-in-out infinite alternate;
+}
+.travel-leg-alt { animation-direction: alternate-reverse; }
+.travel-tail {
+    transform-box: fill-box;
+    transform-origin: 100% 0;
+    animation: travel-wag 0.44s ease-in-out infinite alternate;
+}
+.travel-door-light { opacity: 0; animation: travel-fade-in 0.3s ease-out 2.2s both; }
+.travel-pop {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: travel-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) 2.25s both;
+}
+.travel-twinkle { animation: travel-twinkle 1.4s ease-in-out infinite alternate; }
+.travel-twinkle-late { animation-delay: 0.7s; }
+.travel-float { animation: travel-float 3s ease-in-out infinite alternate; }
+
+/* Skipped or reduced motion: the cat stands at the destination door, the door is lit */
+.travel-scene[data-static="true"] * { animation: none !important; }
+.travel-scene[data-static="true"] .travel-orbit { transform: rotate(40deg); }
+.travel-scene[data-static="true"] .travel-door-light { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+    .travel-scene * { animation: none !important; }
+    .travel-scene .travel-orbit { transform: rotate(40deg); }
+    .travel-scene .travel-door-light { opacity: 1; }
+}
+
+@keyframes travel-walk {
+    from { transform: rotate(-40deg); }
+    to { transform: rotate(40deg); }
+}
+@keyframes travel-appear {
+    0% { opacity: 0; transform: scale(0.4); }
+    8% { opacity: 1; transform: scale(1); }
+    88% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(0.3); }
+}
+@keyframes travel-bob {
+    to { transform: translateY(-1.4px); }
+}
+@keyframes travel-step {
+    from { transform: rotate(-24deg); }
+    to { transform: rotate(24deg); }
+}
+@keyframes travel-wag {
+    from { transform: rotate(-10deg); }
+    to { transform: rotate(8deg); }
+}
+@keyframes travel-fade-in {
+    to { opacity: 1; }
+}
+@keyframes travel-pop {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.1, 0.94); }
+    100% { transform: scale(1); }
+}
+@keyframes travel-twinkle {
+    from { opacity: 0.25; }
+    to { opacity: 1; }
+}
+@keyframes travel-float {
+    from { transform: translateY(-4px); }
+    to { transform: translateY(4px); }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
