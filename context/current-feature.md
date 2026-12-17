@@ -1,18 +1,31 @@
-# Current Feature
+# Current Feature: Faculty picker footer (social links)
 
-<!-- Feature name and a short description -->
+A transparent footer at the bottom of the faculty picker page (`/`), below the main content: the TachyQCM logo, our social media accounts (Facebook, WhatsApp, Instagram, Telegram) as beautiful icons, and a warm tagline such as "Fait par des étudiants, pour des étudiants, avec ❤️".
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- New `SiteFooter` component rendered at the bottom of `src/app/page.tsx`, after `<main>`, pushed to the bottom of the screen on short pages (`mt-auto`, the page is already `flex min-h-svh flex-col`)
+- Transparent background (no card fill): the page background shows through; only a hairline top border (`border-border`) or a soft fade separates it from the content
+- Brand block: the small cat badge logo with "TachyQCM by OFOG" (OFOG = One Family One Goal, our company, in an `abbr` tooltip); owner: keep it simple and compact (slim two-line footer, plain icons, no glow / big blocks)
+- Social row: Facebook, WhatsApp, Instagram and Telegram as round icon buttons with their real brand glyphs (inline SVG paths, since lucide has no brand icons), in a neutral color at rest and the brand's color on hover / focus, with a smooth 150–200 ms transition and a small lift
+- Each icon is an external link (`target="_blank"`, `rel="noopener noreferrer"`) with an `aria-label` ("TachyQCM sur Instagram") and a tooltip
+- Tagline "Fait par des étudiants, pour des étudiants, avec ❤️" (heart in the danger / brand color, `aria-label` on the heart) and "© 2026 TachyQCM"
+- Responsive: stacked and centered at 375px; from 768px one row with the brand on the left, the icons on the right, the tagline and copyright on a second line; no horizontal overflow at 320px
+- Accessible: 44 × 44 px touch targets on phones, visible focus ring, WCAG AA contrast in light (Warm Linen) and dark (Deep Spruce)
+- Social URLs in one constant (`src/lib/constants/social.ts`, `SOCIAL_LINKS`), so they are changed in one place; a link without a URL is not shown
 
 ## Notes
 
-<!-- any extra notes-->
+- Scope: only the faculty picker page (`/`) for now; the component should be reusable later (faculty landing, auth pages) but is not added there in this feature.
+- Real account URLs are not known yet: placeholders until the owner gives them (to ask before `start`). WhatsApp can be a `https://wa.me/<number>` link or a channel / group link; Telegram a `https://t.me/<name>` link.
+- Server component, no client JS needed except the shadcn `Tooltip` (already in the root layout's `TooltipProvider`); no data fetching, so it stays in the static shell.
+- Use the theme tokens (`text-muted-foreground`, `hover:text-foreground`, `--brand`), not hard-coded grays; brand colors only on hover (Facebook `#1877F2`, WhatsApp `#25D366`, Instagram gradient, Telegram `#26A5E4`), checked for contrast against both backgrounds or used as icon fill on a tinted circle.
+- No new dependency (no icon library for brands): inline SVG paths from the official brand marks (Simple Icons paths, CC0).
+- No server, action or migration change; tests only if a pure helper is added (e.g. filtering empty links).
 
 ## History
 

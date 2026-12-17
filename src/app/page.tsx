@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { FacultyPicker } from "@/components/faculty/FacultyPicker";
 import { Logo } from "@/components/layout/Logo";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { FACULTY_COOKIE } from "@/lib/faculty/paths";
 import { PICKER_DESCRIPTION, PICKER_TITLE, siteUrl } from "@/lib/site";
@@ -42,6 +43,7 @@ export default async function FacultyPickerPage() {
           <PersonalPicker faculties={faculties} />
         </Suspense>
       </main>
+      <SiteFooter />
     </div>
   );
 }
