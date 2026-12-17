@@ -1,8 +1,9 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
-import { rateOf, shapeModuleStats, type CourseCounts } from "@/lib/statistics";
+import { mergeCoverage, rateOf, shapeModuleStats, type CourseCounts, type CourseCoverage } from "@/lib/statistics";
 import { getStreakDays } from "@/server/dashboard";
+import { latestAnswerWrong, PUBLISHED, seenByUser } from "@/server/session-questions";
 import { getYearModules } from "@/server/structure";
 import type { ShellModule } from "@/types/dashboard";
 import type { ModuleStatistics, StatisticsSummary } from "@/types/statistics";
@@ -15,9 +16,9 @@ export interface StatisticsData {
 }
 
 /**
- * Everything the statistics page shows for one year, in 4 parallel queries whatever the
+ * Everything the statistics page shows for one year, in 5 parallel queries whatever the
  * number of courses: the year structure (cached, shared by every user), the student's course
- * counters, the session counts and the global streak. Scripts pass `loadYearModules`
+ * counters, the session counts, the global streak and the bank coverage. Scripts pass `loadYearModules`
  * (`getYearModules` only works inside Next).
  */
 export async function getStatistics(
@@ -26,7 +27,7 @@ export async function getStatistics(
   loadModules: (yearId: string) => Promise<ShellModule[]> = getYearModules,
 ): Promise<StatisticsData> {
   const now = new Date();
-  const [structure, counters, sessions, streakDays] = await Promise.all([
+  const [structure, counters, sessions, streakDays, coverage] = await Promise.all([
     loadModules(yearId),
     prisma.userCourseStat.findMany({
       where: { userId, course: { module: { facultyYearId: yearId } } },
@@ -34,10 +35,11 @@ export async function getStatistics(
     }),
     countSessions(userId, yearId),
     getStreakDays(userId, now),
+    getCoverageStats(userId, yearId),
   ]);
 
   const counts: CourseCounts[] = counters.map((c) => ({ courseId: c.courseId, answered: c.answeredCount, correct: c.correctCount }));
-  const modules = shapeModuleStats(structure, counts);
+  const modules = mergeCoverage(shapeModuleStats(structure, counts), coverage);
   return {
     summary: {
       answered: modules.answered,
@@ -45,9 +47,28 @@ export async function getStatistics(
       rate: rateOf(modules.correct, modules.answered),
       ...sessions,
       streakDays,
+      coverage: modules.coverage,
     },
     modules,
   };
+}
+
+/**
+ * Per course of the year: published questions, those the student answered at least once and
+ * those whose latest answer is wrong. Same SQL fragments as the builder's UNSEEN / MISTAKES
+ * pools, so "à revoir" here equals what the builder matches (before completing clinical cases).
+ */
+export async function getCoverageStats(userId: string, yearId: string): Promise<CourseCoverage[]> {
+  return prisma.$queryRaw<CourseCoverage[]>`
+    SELECT q.course_id AS "courseId",
+           COUNT(*)::int AS "total",
+           COUNT(*) FILTER (WHERE ${seenByUser(userId)})::int AS "seen",
+           COUNT(*) FILTER (WHERE ${latestAnswerWrong(userId)})::int AS "wrong"
+    FROM questions q
+    JOIN courses c ON c.id = q.course_id
+    JOIN modules m ON m.id = c.module_id
+    WHERE m.faculty_year_id = ${yearId} AND ${PUBLISHED}
+    GROUP BY q.course_id`;
 }
 
 /** Finished sessions (the dashboard's count) and started, unfinished ones of the year. */

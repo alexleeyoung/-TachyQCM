@@ -10,7 +10,8 @@ import type { DrawQuestion } from "@/lib/sessions/draw";
 // preview AND by session creation, so the counter and the created session can
 // never disagree (overview, Business Rule 4).
 
-const PUBLISHED = Prisma.sql`q.status = 'PUBLISHED' AND q.deleted_at IS NULL`;
+/** Published, not deleted (alias `q`). Shared with the statistics page. */
+export const PUBLISHED = Prisma.sql`q.status = 'PUBLISHED' AND q.deleted_at IS NULL`;
 
 /** The student's latest answer to q (correct or not). */
 const latestAnswer = (userId: string) => Prisma.sql`(
@@ -19,13 +20,17 @@ const latestAnswer = (userId: string) => Prisma.sql`(
   WHERE s.user_id = ${userId} AND sq.question_id = q.id AND sq.answered_at IS NOT NULL
   ORDER BY sq.answered_at DESC LIMIT 1)`;
 
+/** q was answered at least once by the student, in any session (NOT = the UNSEEN pool). */
+export const seenByUser = (userId: string) => Prisma.sql`EXISTS (
+  SELECT 1 FROM session_questions sq JOIN study_sessions s ON s.id = sq.session_id
+  WHERE s.user_id = ${userId} AND sq.question_id = q.id AND sq.answered_at IS NOT NULL)`;
+
+/** The student's latest answer to q is wrong: the MISTAKES pool ("Mes erreurs"). */
+export const latestAnswerWrong = (userId: string) => Prisma.sql`${latestAnswer(userId)} = false`;
+
 function poolCondition(userId: string, pool: QuestionFilters["pool"]): Prisma.Sql {
-  if (pool === "UNSEEN") {
-    return Prisma.sql`NOT EXISTS (
-      SELECT 1 FROM session_questions sq JOIN study_sessions s ON s.id = sq.session_id
-      WHERE s.user_id = ${userId} AND sq.question_id = q.id AND sq.answered_at IS NOT NULL)`;
-  }
-  if (pool === "MISTAKES") return Prisma.sql`${latestAnswer(userId)} = false`;
+  if (pool === "UNSEEN") return Prisma.sql`NOT ${seenByUser(userId)}`;
+  if (pool === "MISTAKES") return latestAnswerWrong(userId);
   if (pool === "FAVORITES") {
     return Prisma.sql`EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = ${userId} AND f.question_id = q.id)`;
   }
@@ -130,7 +135,7 @@ export async function listExamMistakeQuestionIds(userId: string, examId: string)
     WITH wrong AS (
       SELECT q.id, q.clinical_case_id
       FROM questions q
-      WHERE q.exam_id = ${examId} AND ${PUBLISHED} AND ${latestAnswer(userId)} = false
+      WHERE q.exam_id = ${examId} AND ${PUBLISHED} AND ${latestAnswerWrong(userId)}
     )
     SELECT q.id
     FROM questions q

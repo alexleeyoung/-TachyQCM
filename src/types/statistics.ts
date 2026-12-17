@@ -1,5 +1,15 @@
+/** Questions of the bank seen by the student (statistics part 2). */
+export interface Coverage {
+  /** Distinct published questions answered at least once. */
+  seen: number;
+  /** Published, non-deleted questions. */
+  total: number;
+  /** "Mes erreurs": questions whose latest answer is wrong (the builder's MISTAKES pool). */
+  wrong: number;
+}
+
 /** One course of the "Par module" list (statistics part 1). */
-export interface CourseStat {
+export interface CourseStat extends Coverage {
   id: string;
   name: string;
   moduleName: string;
@@ -12,7 +22,7 @@ export interface CourseStat {
   fewAnswers: boolean;
 }
 
-export interface ModuleStat {
+export interface ModuleStat extends Coverage {
   id: string;
   name: string;
   answered: number;
@@ -23,15 +33,25 @@ export interface ModuleStat {
   courses: CourseStat[];
 }
 
+export interface UntouchedModule {
+  id: string;
+  name: string;
+  courseIds: string[];
+  /** Published questions of the module. */
+  total: number;
+}
+
 export interface ModuleStatistics {
   /** Modules with at least one answer, weakest first. */
   modules: ModuleStat[];
   /** Modules without any answer, in programme order ("Pas encore travaillé"). */
-  untouched: { id: string; name: string; courseIds: string[] }[];
+  untouched: UntouchedModule[];
   /** "À retravailler en priorité": up to 3 weakest courses with enough answers. */
   priority: CourseStat[];
   answered: number;
   correct: number;
+  /** The whole year, untouched modules included. */
+  coverage: Coverage;
 }
 
 export interface StatisticsSummary {
@@ -41,4 +61,5 @@ export interface StatisticsSummary {
   completedSessions: number;
   inProgressSessions: number;
   streakDays: number;
+  coverage: Coverage;
 }

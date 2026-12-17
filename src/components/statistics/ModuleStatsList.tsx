@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { CourseStatRow, rateText } from "@/components/statistics/CourseStatRow";
+import { CoverageLine } from "@/components/statistics/CoverageLine";
 import { RateBar } from "@/components/statistics/RateBar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { plural } from "@/lib/format";
@@ -41,7 +42,8 @@ export function ModuleStatsList({ stats, yearSlug }: { stats: ModuleStatistics; 
                 aria-label={`S'entraîner sur ${m.name}`}
               >
                 {m.name}
-              </FacultyLink>
+              </FacultyLink>{" "}
+              ({plural(m.total, "question")})
             </span>
           ))}
         </p>
@@ -64,6 +66,7 @@ function ModuleRow({ module, yearSlug }: { module: ModuleStat; yearSlug: string 
               {plural(module.answered, "réponse")} · {module.courses.length} cours
               {module.fewAnswers && <span className="text-qroc"> · peu de réponses</span>}
             </span>
+            <CoverageLine seen={module.seen} total={module.total} className="mt-0.5" />
             <span className="sr-only">{rateText(module.answered, module.rate, module.fewAnswers)}</span>
           </span>
           <RateBar rate={module.rate} fewAnswers={module.fewAnswers} className="col-span-2 row-start-2 sm:col-span-1 sm:col-start-2 sm:row-start-1" />

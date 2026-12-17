@@ -60,7 +60,7 @@ async function StatisticsContent({ params, searchParams }: Pick<Props, "params" 
         <StatisticsEmpty yearName={year.name} yearSlug={year.slug} />
       ) : (
         <>
-          <StatisticsTiles summary={summary} />
+          <StatisticsTiles summary={summary} yearSlug={year.slug} />
           <PriorityCourses courses={modules.priority} yearSlug={year.slug} />
           <ModuleStatsList stats={modules} yearSlug={year.slug} />
         </>
