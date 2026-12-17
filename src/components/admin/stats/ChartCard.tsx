@@ -7,15 +7,17 @@ interface ChartCardProps {
   /** The chart's numbers for screen readers (a hidden table). */
   table?: { caption: string; columns: [string, string]; rows: [string, string][] };
   children: React.ReactNode;
+  /** Heading level of the title (h3 inside the admin blocks, h2 for a page section). */
+  heading?: "h2" | "h3";
 }
 
 /** A chart block: title, one-line subtitle, the chart, and its data as a hidden table. */
-export function ChartCard({ title, subtitle, action, table, children }: ChartCardProps) {
+export function ChartCard({ title, subtitle, action, table, children, heading: Heading = "h3" }: ChartCardProps) {
   return (
     <Card className="min-w-0 gap-3 px-4 py-4 sm:px-5">
       <div className="flex items-start justify-between gap-3">
         <div className="grid gap-0.5">
-          <h3 className="font-semibold">{title}</h3>
+          <Heading className="font-semibold">{title}</Heading>
           {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
         </div>
         {action}

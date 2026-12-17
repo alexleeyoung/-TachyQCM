@@ -7,7 +7,7 @@ import { visitOf, visitSubscriptions } from "@/lib/faculty/visits";
 import { prisma } from "@/lib/prisma";
 import { publicObjectUrl } from "@/lib/profile/identity";
 import { countTypes, type TypeGroup } from "@/lib/question-types";
-import { computeStreakFromDays } from "@/lib/streak";
+import { computeStreakFromDays, longestStreak } from "@/lib/streak";
 import { getAccessibleFacultyYearIds } from "@/server/access";
 import { commentsEnabledFor } from "@/server/comments";
 import { getVisitableFaculties } from "@/server/visits";
@@ -209,6 +209,12 @@ async function getAnswerDays(userId: string, since: Date): Promise<string[]> {
 export async function getStreakDays(userId: string, now = new Date()): Promise<number> {
   const days = await getAnswerDays(userId, new Date(now.getTime() - STREAK_WINDOW_DAYS * DAY_MS));
   return computeStreakFromDays(days, now);
+}
+
+/** The global streak and the longest one over the last 365 days, from one query (statistics page). */
+export async function getStreakRecord(userId: string, now = new Date()): Promise<{ current: number; record: number }> {
+  const days = await getAnswerDays(userId, new Date(now.getTime() - STREAK_WINDOW_DAYS * DAY_MS));
+  return { current: computeStreakFromDays(days, now), record: longestStreak(days) };
 }
 
 /** Stats of the selected year; the streak covers every year. */

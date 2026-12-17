@@ -7,9 +7,11 @@
 
 import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL on import
 
+import { shiftDay } from "@/lib/admin/stats";
 import { prisma } from "@/lib/prisma";
 import { EMPTY_FILTERS } from "@/lib/sessions/filters";
-import { FEW_ANSWERS } from "@/lib/statistics";
+import { FEW_ANSWERS, weekStart } from "@/lib/statistics";
+import { algiersDay } from "@/lib/streak";
 import { getDashboardStats } from "@/server/dashboard";
 import { countSelectedQuestions } from "@/server/session-questions";
 import { getStatistics } from "@/server/statistics";
@@ -119,6 +121,7 @@ async function main() {
     expect("no answer → nothing seen, year total counted", empty.summary.coverage.seen === 0 && empty.summary.coverage.total > 0);
 
     await checkCoverage(student.id, other.id, alger3a.id, oran?.id ?? null, [c1.id, c2.id, c3.id]);
+    await checkActivity(alger3a.id, c1.id);
   } finally {
     // Counters, sessions and answers go with the accounts (Cascade); then the temporary questions
     await prisma.user.deleteMany({ where: { email: { startsWith: `${PREFIX}-` } } });
@@ -266,6 +269,52 @@ async function checkCoverage(userId: string, otherId: string, yearId: string, or
   const untouchedTotal = modules.untouched.reduce((n, m) => n + m.total, 0);
   const touchedTotal = modules.modules.reduce((n, m) => n + m.total, 0);
   expect("untouched modules carry their totals", untouchedTotal + touchedTotal === yearTotal && modules.untouched.every((m) => m.total >= 0));
+}
+
+/**
+ * Régularité (part 3): a fresh student answers in Alger 3A on three Algiers days (one answer at
+ * 23:30 UTC, i.e. the next Algiers day) and in another year on a fourth day: that one is left out
+ * of the chart but kept in the streak.
+ */
+async function checkActivity(yearId: string, courseId: string) {
+  console.log("Régularité");
+  const [q1, q2, q3, q4] = await standalone(courseId, 4);
+  if (!q4) throw new Error("Seed: four standalone published questions needed in one course");
+  const otherYear = await prisma.facultyYear.findFirstOrThrow({ where: { id: { not: yearId } }, select: { id: true } });
+
+  const now = new Date();
+  const today = algiersDay(now);
+  const d = (n: number) => shiftDay(today, -n);
+  const user = await tempUser("activity");
+  const s = await session(user.id, yearId, "régularité", "started");
+  const at = (day: string, time: string) => new Date(`${day}T${time}Z`);
+  await prisma.sessionQuestion.createMany({
+    data: [
+      { questionId: q1.id, isCorrect: true, answeredAt: at(d(5), "10:00:00"), timeSpentSec: 40 },
+      { questionId: q2.id, isCorrect: false, answeredAt: at(d(5), "10:05:00"), timeSpentSec: 20 },
+      // 23:30 UTC the day before d(2) = 00:30 in Algiers on d(2)
+      { questionId: q3.id, isCorrect: false, answeredAt: at(d(3), "23:30:00"), timeSpentSec: null },
+      { questionId: q4.id, isCorrect: true, answeredAt: at(d(1), "10:00:00"), timeSpentSec: 60 },
+    ].map((a, i) => ({ ...a, sessionId: s.id, position: i, selectedOptions: [] })),
+  });
+  const other = await session(user.id, otherYear.id, "autre année", "started");
+  await answer(other.id, [{ questionId: q1.id, correct: true, at: at(d(3), "10:00:00") }]);
+
+  const { activity, summary } = await getStatistics(user.id, yearId, loadYearModules, now);
+  const bar = (day: string) => activity.days.find((x) => x.day === day);
+  expect("30 days, today last", activity.days.length === 30 && activity.days.at(-1)?.day === today);
+  expect("two answers on d-5, one right", bar(d(5))?.answered === 2 && bar(d(5))?.correct === 1 && bar(d(5))?.rate === 50);
+  expect("23:30 UTC counted on the next Algiers day", bar(d(2))?.answered === 1 && (bar(d(3))?.answered ?? 0) === 0);
+  expect("yesterday's answer", bar(d(1))?.answered === 1 && bar(d(1))?.rate === 100);
+  expect("other year left out of the chart", activity.answered === 4, String(activity.answered));
+
+  const monday = weekStart(today);
+  const weekDays = [d(5), d(2), d(1)].filter((x) => x >= monday);
+  const weekAnswers = weekDays.reduce((n, x) => n + (bar(x)?.answered ?? 0), 0);
+  expect("week numbers from Monday", activity.week.activeDays === weekDays.length && activity.week.answered === weekAnswers, JSON.stringify(activity.week));
+  expect("average time over recorded times only", activity.averageSeconds === 40, String(activity.averageSeconds));
+  expect("streak keeps the other year (d-3, d-2, d-1)", activity.streak === 3 && summary.streakDays === 3, String(activity.streak));
+  expect("record = longest run", activity.record === 3, String(activity.record));
 }
 
 main()

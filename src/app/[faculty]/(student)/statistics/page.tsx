@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { NoActiveYearCard } from "@/components/dashboard/NoActiveYearCard";
 import { ModuleStatsList } from "@/components/statistics/ModuleStatsList";
 import { PriorityCourses } from "@/components/statistics/PriorityCourses";
+import { RegularityCard } from "@/components/statistics/RegularityCard";
 import { StatisticsEmpty } from "@/components/statistics/StatisticsEmpty";
 import { StatisticsSkeleton } from "@/components/statistics/StatisticsSkeleton";
 import { StatisticsTiles } from "@/components/statistics/StatisticsTiles";
@@ -52,7 +53,7 @@ async function StatisticsContent({ params, searchParams }: Pick<Props, "params" 
   const year = resolveYear(shell.years, typeof query.year === "string" ? query.year : undefined);
   if (!year) return <NoActiveYearCard />;
 
-  const { summary, modules } = await getStatistics(user.id, year.id);
+  const { summary, modules, activity } = await getStatistics(user.id, year.id);
   return (
     <>
       <StatisticsHeader eyebrow={`${year.name} · ${faculty.name}`} />
@@ -63,6 +64,7 @@ async function StatisticsContent({ params, searchParams }: Pick<Props, "params" 
           <StatisticsTiles summary={summary} yearSlug={year.slug} />
           <PriorityCourses courses={modules.priority} yearSlug={year.slug} />
           <ModuleStatsList stats={modules} yearSlug={year.slug} />
+          <RegularityCard activity={activity} yearSlug={year.slug} />
         </>
       )}
     </>

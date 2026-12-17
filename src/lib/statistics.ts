@@ -1,7 +1,8 @@
-// Student statistics page (statistics parts 1–2): pure shaping of the year's course counters
-// and of the bank coverage.
+// Student statistics page (statistics parts 1–3): pure shaping of the year's course counters,
+// of the bank coverage and of the daily activity.
 
-import type { Coverage, CourseStat, ModuleStat, ModuleStatistics } from "@/types/statistics";
+import { algiersDay } from "@/lib/streak";
+import type { Activity, ActivityDay, Coverage, CourseStat, ModuleStat, ModuleStatistics } from "@/types/statistics";
 
 /** Under this many answers a rate is greyed "peu de réponses" (the dashboard's weak-course rule). */
 export const FEW_ANSWERS = 10;
@@ -136,6 +137,90 @@ export function coveragePercent(seen: number, total: number): number | null {
   if (seen > 0 && pct === 0) return 1;
   if (seen < total && pct === 100) return 99;
   return pct;
+}
+
+// ------------------------------------------------------------
+// Régularité (part 3)
+// ------------------------------------------------------------
+
+/** Days of the "Régularité" chart, today included. */
+export const ACTIVITY_WINDOW_DAYS = 30;
+
+/** One row of the activity query: graded answers of one Algiers day. */
+export interface ActivityRow {
+  day: string;
+  answered: number;
+  correct: number;
+  /** Sum and count of the recorded `time_spent_sec`. */
+  timeSum: number;
+  timeCount: number;
+}
+
+function shiftDay(day: string, delta: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
+}
+
+/** The first Algiers day of the chart (29 days before today). */
+export function activityFirstDay(now: Date): string {
+  return shiftDay(algiersDay(now), -(ACTIVITY_WINDOW_DAYS - 1));
+}
+
+/** Monday of the Algiers week holding `day`. */
+export function weekStart(day: string): string {
+  const weekday = new Date(`${day}T12:00:00Z`).getUTCDay(); // 0 = Sunday
+  return shiftDay(day, -((weekday + 6) % 7));
+}
+
+/** The 30 days filled (zeros included), this week's numbers and the average time. */
+export function shapeActivity(rows: ActivityRow[], now: Date, streak: { current: number; record: number }): Activity {
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  const first = activityFirstDay(now);
+  const days: ActivityDay[] = Array.from({ length: ACTIVITY_WINDOW_DAYS }, (_, i) => {
+    const day = shiftDay(first, i);
+    const row = byDay.get(day);
+    const answered = row?.answered ?? 0;
+    const correct = row?.correct ?? 0;
+    return { day, answered, correct, rate: rateOf(correct, answered) };
+  });
+
+  const monday = weekStart(algiersDay(now));
+  const week = days.filter((d) => d.day >= monday && d.answered > 0);
+  const inWindow = rows.filter((r) => r.day >= first);
+  const timeCount = inWindow.reduce((n, r) => n + r.timeCount, 0);
+  const timeSum = inWindow.reduce((n, r) => n + r.timeSum, 0);
+
+  return {
+    days,
+    answered: days.reduce((n, d) => n + d.answered, 0),
+    week: { activeDays: week.length, answered: week.reduce((n, d) => n + d.answered, 0) },
+    averageSeconds: timeCount > 0 ? Math.round(timeSum / timeCount) : null,
+    streak: streak.current,
+    record: Math.max(streak.record, streak.current),
+  };
+}
+
+const DAY_SHORT = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** "Lun. 14 déc." (chart tooltip). */
+export function activityDayLabel(day: string): string {
+  const text = DAY_SHORT.format(new Date(`${day}T12:00:00Z`));
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "42 réponses · 71 %", "Aucune réponse". */
+export function activityValueText(d: ActivityDay): string {
+  if (d.answered === 0) return "Aucune réponse";
+  const answers = `${d.answered.toLocaleString("fr-FR")} réponse${d.answered > 1 ? "s" : ""}`;
+  return d.rate === null ? answers : `${answers} · ${d.rate} %`;
+}
+
+/** "48 s", "1 min", "1 min 12 s". */
+export function formatSeconds(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
 }
 
 /** QCM builder link with a pool ("Jamais vues", "Mes erreurs"), on one course or none. */

@@ -54,6 +54,32 @@ export interface ModuleStatistics {
   coverage: Coverage;
 }
 
+/** One Algiers day of the "Régularité" chart (statistics part 3). */
+export interface ActivityDay {
+  /** "2026-12-14" */
+  day: string;
+  /** Graded answers of the selected year that day. */
+  answered: number;
+  correct: number;
+  /** Rounded %, null without answers. */
+  rate: number | null;
+}
+
+export interface Activity {
+  /** The last 30 Algiers days, oldest first, today last (zeros included). */
+  days: ActivityDay[];
+  /** Answers over the 30 days. */
+  answered: number;
+  /** Monday-based week of today, Algiers time. */
+  week: { activeDays: number; answered: number };
+  /** Average `time_spent_sec` over the 30 days, rounded; null when no time was recorded. */
+  averageSeconds: number | null;
+  /** Global streak (every year and faculty), the same as the tile. */
+  streak: number;
+  /** Longest global streak over the last 365 days. */
+  record: number;
+}
+
 export interface StatisticsSummary {
   answered: number;
   correct: number;

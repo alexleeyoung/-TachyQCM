@@ -1,3 +1,4 @@
+import { RegularityCardSkeleton } from "@/components/statistics/RegularityCard";
 import { StatisticsTilesSkeleton } from "@/components/statistics/StatisticsTiles";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -16,6 +17,7 @@ export function StatisticsSkeleton() {
           </div>
         ))}
       </div>
+      <RegularityCardSkeleton />
     </div>
   );
 }

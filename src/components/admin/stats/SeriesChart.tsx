@@ -14,6 +14,8 @@ export interface ChartPoint {
   tick: string;
   /** Tooltip / announcement label ("décembre 2026", "mardi 9 décembre"). */
   label: string;
+  /** Tooltip / announcement text instead of the formatted value ("42 réponses · 71 %"). */
+  valueText?: string;
 }
 
 interface SeriesChartProps {
@@ -66,6 +68,7 @@ function SeriesChart({ points, label, unit, kind }: SeriesChartProps & { kind: K
   const every = Math.max(1, Math.ceil((n * TICK_SPACING) / Math.max(1, plotW)));
   const showTick = (i: number) => (n - 1 - i) % every === 0;
   const current = active === null ? null : points[active];
+  const currentText = current ? (current.valueText ?? format(current.value)) : "";
 
   function onKeyDown(event: React.KeyboardEvent) {
     if (n === 0) return;
@@ -127,13 +130,13 @@ function SeriesChart({ points, label, unit, kind }: SeriesChartProps & { kind: K
               {kind === "line" && (
                 <line x1={xOf(active)} x2={xOf(active)} y1={TOP} y2={base} className="stroke-muted-foreground/50" strokeWidth={1} aria-hidden="true" />
               )}
-              <ChartTooltip x={xOf(active)} y={yOf(current.value)} chartWidth={width} value={format(current.value)} label={current.label} />
+              <ChartTooltip x={xOf(active)} y={yOf(current.value)} chartWidth={width} value={currentText} label={current.label} />
             </>
           )}
         </svg>
       )}
       <span className="sr-only" aria-live="polite">
-        {current ? `${current.label} : ${format(current.value)}` : ""}
+        {current ? `${current.label} : ${currentText}` : ""}
       </span>
     </div>
   );
