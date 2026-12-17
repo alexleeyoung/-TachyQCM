@@ -1,5 +1,7 @@
 import type { TypeCounts } from "@/lib/question-types";
 
+/** Which list: sessions par questions (`/sessions/qcm`) or par examen (`/sessions/exam`). */
+export type HistoryMode = "qcm" | "exam";
 export type HistoryStatus = "todo" | "started" | "done" | "locked";
 export type HistoryTiming = "PRACTICE" | "EXAM";
 export type HistoryMix = "single" | "mixed";
@@ -25,9 +27,16 @@ export interface HistoryModuleRef {
   sort: number;
 }
 
-/** One QCM session of the student, light enough to filter every session of the year in memory. */
+/** One exam of an exam session, with the catalog's label ("Cardiologie 2024 · P2 · Externat"). */
+export interface HistoryExamRef {
+  id: string;
+  label: string;
+}
+
+/** One session of the student, light enough to filter every session of the year in memory. */
 export interface HistoryRow {
   id: string;
+  mode: HistoryMode;
   name: string;
   timing: HistoryTiming;
   timeLimitMinutes: number | null;
@@ -36,8 +45,10 @@ export interface HistoryRow {
   examYearTo: number | null;
   typeFilters: string[];
   kindFilters: string[];
-  /** Modules of the chosen courses, program order. */
+  /** Modules of the chosen courses (exam sessions: of the chosen exams), program order. */
   modules: HistoryModuleRef[];
+  /** Exam sessions: the exams in the student's chosen order; empty for QCM sessions. */
+  exams: HistoryExamRef[];
   questionsCount: number;
   answered: number;
   correct: number;

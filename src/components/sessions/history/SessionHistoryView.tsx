@@ -22,18 +22,18 @@ import { plural } from "@/lib/format";
 import { searchTerms } from "@/lib/sessions/exam-filters";
 import { cn } from "@/lib/utils";
 import {
-  HISTORY_PATH,
   HISTORY_SEARCH_MAX,
   HISTORY_SORTS,
-  MIX_LABELS,
   SORT_LABELS,
   STATUS_FILTER_LABELS,
   clearHistoryFilters,
+  historyPath,
   historyStateToSearch,
   isHistoryFiltered,
+  mixLabels,
   type HistoryRelax,
 } from "@/lib/sessions/history";
-import type { HistoryPage, HistorySession, HistorySort, HistoryState } from "@/types/session-history";
+import type { HistoryMode, HistoryPage, HistorySession, HistorySort, HistoryState } from "@/types/session-history";
 
 type CardChange = { type: "rename"; id: string; name: string } | { type: "remove"; id: string };
 
@@ -43,6 +43,8 @@ function applyChange(sessions: HistorySession[], change: CardChange): HistorySes
 }
 
 interface SessionHistoryViewProps {
+  /** Sessions par questions (default) or par examen. */
+  mode?: HistoryMode;
   data: HistoryPage;
   state: HistoryState;
   relax: HistoryRelax[];
@@ -52,7 +54,7 @@ interface SessionHistoryViewProps {
 }
 
 /** "Anciennes sessions": filters in the URL, read by the server; the list dims while the next page loads. */
-export function SessionHistoryView({ data, state, relax, yearSlug, now }: SessionHistoryViewProps) {
+export function SessionHistoryView({ mode = "qcm", data, state, relax, yearSlug, now }: SessionHistoryViewProps) {
   const router = useRouter();
   const path = useFacultyPath();
   const { slug } = useFaculty();
@@ -66,7 +68,7 @@ export function SessionHistoryView({ data, state, relax, yearSlug, now }: Sessio
   // Modules, composition and status stay folded unless one of them is already chosen
   const [advanced, setAdvanced] = useState(() => activeCount(state) > 0);
 
-  const hrefOf = (next: HistoryState) => path(`${HISTORY_PATH}${historyStateToSearch(yearSlug, next)}`);
+  const hrefOf = (next: HistoryState) => path(`${historyPath(mode)}${historyStateToSearch(yearSlug, next, mode)}`);
 
   function go(next: HistoryState) {
     startTransition(() => {
@@ -120,16 +122,16 @@ export function SessionHistoryView({ data, state, relax, yearSlug, now }: Sessio
     });
   }
 
-  if (data.totalAll === 0) return <HistoryEmpty yearSlug={yearSlug} />;
+  if (data.totalAll === 0) return <HistoryEmpty mode={mode} yearSlug={yearSlug} />;
 
   const filtered = isHistoryFiltered(state);
-  const rowsProps = { state: shown, facets: data.facets, modules: data.modules, onChange: change };
+  const rowsProps = { mode, state: shown, facets: data.facets, modules: data.modules, onChange: change };
 
   return (
     <div className="grid min-w-0 gap-5">
       <section aria-label="Filtrer les sessions" className="grid gap-4 rounded-2xl border bg-card p-4 shadow-card">
         <div className="flex gap-2">
-          <SearchField value={query} onChange={setQuery} />
+          <SearchField mode={mode} value={query} onChange={setQuery} />
           <SortSelect value={shown.sort} onChange={(sort) => change({ sort })} />
         </div>
         <div className="grid gap-3">
@@ -160,6 +162,7 @@ export function SessionHistoryView({ data, state, relax, yearSlug, now }: Sessio
       </section>
 
       <ActiveChips
+        mode={mode}
         state={shown}
         modules={data.modules}
         combos={data.facets.combos}
@@ -180,6 +183,7 @@ export function SessionHistoryView({ data, state, relax, yearSlug, now }: Sessio
               session={session}
               terms={terms}
               now={now}
+              yearSlug={yearSlug}
               onRename={(name) => rename(session, name)}
               onDelete={() => remove(session)}
             />
@@ -197,6 +201,7 @@ function activeCount(state: HistoryState): number {
 }
 
 interface ActiveChipsProps {
+  mode: HistoryMode;
   state: HistoryState;
   modules: HistoryPage["modules"];
   combos: HistoryPage["facets"]["combos"];
@@ -208,7 +213,7 @@ interface ActiveChipsProps {
 }
 
 /** "42 sessions" and one removable chip per active filter, then "Tout effacer". */
-function ActiveChips({ state, modules, combos, total, filtered, onChange, onClearQuery, onClear }: ActiveChipsProps) {
+function ActiveChips({ mode, state, modules, combos, total, filtered, onChange, onClearQuery, onClear }: ActiveChipsProps) {
   const chips: { key: string; label: string; remove: () => void }[] = [];
   const query = state.query.trim();
   if (query) chips.push({ key: "q", label: `Recherche : ${query}`, remove: onClearQuery });
@@ -216,7 +221,7 @@ function ActiveChips({ state, modules, combos, total, filtered, onChange, onClea
     const name = modules.find((m) => m.id === id)?.name ?? id;
     chips.push({ key: `m-${id}`, label: name, remove: () => onChange({ moduleIds: state.moduleIds.filter((m) => m !== id) }) });
   }
-  if (state.mix) chips.push({ key: "mix", label: MIX_LABELS[state.mix], remove: () => onChange({ mix: null, combos: [] }) });
+  if (state.mix) chips.push({ key: "mix", label: mixLabels(mode)[state.mix], remove: () => onChange({ mix: null, combos: [] }) });
   for (const key of state.combos) {
     const label = combos.find((c) => c.key === key)?.label ?? key;
     chips.push({ key: `c-${key}`, label, remove: () => onChange({ combos: state.combos.filter((c) => c !== key) }) });
@@ -270,7 +275,7 @@ function SortSelect({ value, onChange }: { value: HistorySort; onChange: (sort: 
   );
 }
 
-function SearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function SearchField({ mode, value, onChange }: { mode: HistoryMode; value: string; onChange: (value: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
 
   // "/" focuses the search, unless the student is already typing somewhere
@@ -297,7 +302,11 @@ function SearchField({ value, onChange }: { value: string; onChange: (value: str
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === "Escape" && onChange("")}
         placeholder="Rechercher…"
-        aria-label="Rechercher une session (nom, module, cours)"
+        aria-label={
+          mode === "exam"
+            ? "Rechercher une session (nom, module, année, période)"
+            : "Rechercher une session (nom, module, cours)"
+        }
         enterKeyHint="search"
         className="h-10 rounded-xl bg-card pr-10 pl-9"
       />
@@ -328,17 +337,33 @@ function NoMatch({ relax, onRelax, onClear }: { relax: HistoryRelax[]; onRelax: 
   );
 }
 
-export function HistoryEmpty({ yearSlug }: { yearSlug: string | null }) {
+const EMPTY_TEXT: Record<HistoryMode, { title: string; text: string; button: string; builder: string; icon: string }> = {
+  qcm: {
+    title: "Tu n'as pas encore de session par questions",
+    text: "Choisis tes modules et tes cours : tes sessions apparaîtront ici pour les reprendre ou les revoir.",
+    button: "Créer une session",
+    builder: "/sessions/new/qcm",
+    icon: "text-qcm",
+  },
+  exam: {
+    title: "Tu n'as pas encore de session par examen",
+    text: "Choisis un ou plusieurs examens : tes sessions apparaîtront ici pour les reprendre ou les revoir.",
+    button: "Choisir des examens",
+    builder: "/sessions/new/exam",
+    icon: "text-qcs",
+  },
+};
+
+export function HistoryEmpty({ mode = "qcm", yearSlug }: { mode?: HistoryMode; yearSlug: string | null }) {
+  const t = EMPTY_TEXT[mode];
   return (
     <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed px-6 py-12 text-center">
-      <History className="size-8 text-qcm" aria-hidden="true" />
-      <h2 className="text-lg font-semibold">Tu n&apos;as pas encore de session par questions</h2>
-      <p className="max-w-sm text-sm text-pretty text-muted-foreground">
-        Choisis tes modules et tes cours : tes sessions apparaîtront ici pour les reprendre ou les revoir.
-      </p>
+      <History className={cn("size-8", t.icon)} aria-hidden="true" />
+      <h2 className="text-lg font-semibold">{t.title}</h2>
+      <p className="max-w-sm text-sm text-pretty text-muted-foreground">{t.text}</p>
       <Button asChild className="rounded-xl">
-        <FacultyLink href={`/sessions/new/qcm${yearSlug ? `?year=${yearSlug}` : ""}`}>
-          <Plus aria-hidden="true" /> Créer une session
+        <FacultyLink href={`${t.builder}${yearSlug ? `?year=${yearSlug}` : ""}`}>
+          <Plus aria-hidden="true" /> {t.button}
         </FacultyLink>
       </Button>
     </div>

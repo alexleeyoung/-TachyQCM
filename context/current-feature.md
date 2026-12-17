@@ -1,18 +1,26 @@
-# Current Feature
+# Current Feature: Anciennes sessions par examen Part 1 – The list
 
-<!-- Feature name and a short description -->
+Past `BY_EXAM` sessions at `/<faculty>/sessions/exam` (spec: @context/features/exam-session-history-1-spec.md, roadmap @context/features/exam-session-history-roadmap.md).
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- L1: page `/<faculty>/sessions/exam` (+ loading), cards listing the session's exams in chosen order ("3 examens" + first label + "+2", full list in a tooltip), main button by status, sidebar "Sessions par examen → Anciennes sessions" active, links from the exam builder header and the player end screen of exam sessions
+- L2: search (name, module, exam year, period, accent-insensitive), module chips (any / all), "Un seul examen / Plusieurs examens" (`mix=multi`, no combinations), statut, sort, 20 per page on the server, empty states
+- L3: each exam label opens the catalog with that exam ticked
+- `loadHistoryRows` / history helpers take a mode; the QCM page behaves exactly as before
+- Tests: Vitest for the exam URL state and `examsSummary`; `npm run exam-session-history:check` on the dev branch; `session-history:check` still passes
 
 ## Notes
 
-<!-- any extra notes-->
+- Owner ran `start` without choosing: L1–L3 as recommended, L4 (period / year filter) not built. No migration.
+- Rename / delete / restart / stats buttons on exam cards come in parts 2–3 (exam cards show only the main button: `HistoryCardActions mainOnly`).
+- Built: `HistoryMode` ("qcm" | "exam"); `HistoryRow` gets `mode` and `exams` (id + `examLabel`, chosen order = order of each exam's first question); `loadHistoryRows(…, mode)` (modules from `session_exams` for exams, search on name / module / exam year / period / kind); `getExamHistory` next to `getQcmHistory` (both on one `getHistory`); pure `historyPath`, `EXAM_HISTORY_PATH`, `mixLabels` / `EXAM_MIX_LABELS`, `isMultiple`, `examsSummary`; URL `mix=multi` for exams, `combo=` ignored there. UI: page `sessions/exam` (+ loading), `SessionHistoryView` / `HistoryFilterRows` / `HistoryCard` take the mode, new `ExamChips` (one exam = link to the catalog; several = "n examens" + popover with the ordered list, each a catalog link; no links on a locked card), `ModulesLine` extracted from `HistoryCard`. Sidebar "Sessions par examen → Anciennes sessions" active; links from the exam builder header and from the player's end screen of exam sessions (the stats link stays QCM-only).
+- Checks: 940 Vitest tests (exam URL state, `examsSummary`, multi-exam facets, sidebar), `npm run exam-session-history:check` passes on the dev branch (after one fix in the script itself: a shared exam year spread the matches over two pages), `session-history:check` still passes; type-check, lint (old `sLate` warning only) and build pass.
+- Not checked yet: the browser (owner's dev server).
 ## History
 
 <!--keep this updated earliest to latest -->

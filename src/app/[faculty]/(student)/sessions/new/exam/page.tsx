@@ -52,7 +52,7 @@ async function loadYear(input: Input) {
 
 async function Header(input: Input) {
   const { year } = await loadYear(input);
-  return <BuilderHeader variant="exam" yearName={year?.name} />;
+  return <BuilderHeader variant="exam" yearName={year?.name} historyYearSlug={year?.slug} />;
 }
 
 async function Builder(input: Input) {

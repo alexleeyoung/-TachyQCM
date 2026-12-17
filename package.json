@@ -47,6 +47,7 @@
     "comments-6:check": "tsx --conditions=react-server script/check-comments-6.ts",
     "favorites:check": "tsx --conditions=react-server script/check-favorites.ts",
     "session-history:check": "tsx --conditions=react-server script/check-session-history.ts",
+    "exam-session-history:check": "tsx --conditions=react-server script/check-exam-session-history.ts",
     "cross-faculty:check": "tsx --conditions=react-server script/check-cross-faculty.ts",
     "verification:check": "tsx --conditions=react-server script/check-email-verification.ts",
     "password-reset:check": "tsx --conditions=react-server script/check-password-reset.ts",

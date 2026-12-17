@@ -39,6 +39,7 @@ import {
 import { canOpenFacultyYear, getAccessibleFacultyYearIds } from "@/server/access";
 import { uniqueName } from "@/server/sessions";
 import type {
+  HistoryMode,
   HistoryModuleRef,
   HistoryPage,
   HistoryRow,
@@ -62,6 +63,7 @@ interface RawRow {
   typeFilters: string[];
   kindFilters: string[];
   modules: HistoryModuleRef[];
+  exams: RawExam[];
   questionsCount: number;
   answered: number;
   correct: number;
@@ -73,26 +75,58 @@ interface RawRow {
   matches: boolean;
 }
 
-/** Every word in the session name, a chosen course or its module (accent- and case-insensitive). */
-function searchCondition(query: string): Prisma.Sql {
+interface RawExam {
+  id: string;
+  moduleName: string;
+  examYear: number;
+  period: string;
+  kind: string;
+}
+
+/**
+ * Every word in the session name, or (QCM) a chosen course or its module, or (exam) a chosen
+ * exam's module, year, period or kind; accent- and case-insensitive.
+ */
+function searchCondition(query: string, mode: HistoryMode): Prisma.Sql {
   const terms = searchTerms(query);
   if (terms.length === 0) return Prisma.sql`TRUE`;
   return Prisma.join(
     terms.map((term) => {
       const pattern = Prisma.sql`unaccent(${likeContains(term)})`;
-      return Prisma.sql`(unaccent(lower(s.name)) LIKE ${pattern}
-        OR EXISTS (SELECT 1 FROM session_courses sc JOIN courses c ON c.id = sc.course_id JOIN modules m ON m.id = c.module_id
+      const inside =
+        mode === "exam"
+          ? Prisma.sql`EXISTS (SELECT 1 FROM session_exams sx JOIN exams e ON e.id = sx.exam_id JOIN modules m ON m.id = e.module_id
+                   WHERE sx.session_id = s.id
+                     AND (unaccent(lower(m.name)) LIKE ${pattern} OR e.exam_year::text LIKE ${pattern}
+                          OR lower(e.period::text) LIKE ${pattern} OR lower(e.kind::text) LIKE ${pattern}))`
+          : Prisma.sql`EXISTS (SELECT 1 FROM session_courses sc JOIN courses c ON c.id = sc.course_id JOIN modules m ON m.id = c.module_id
                    WHERE sc.session_id = s.id
-                     AND (unaccent(lower(c.name)) LIKE ${pattern} OR unaccent(lower(m.name)) LIKE ${pattern})))`;
+                     AND (unaccent(lower(c.name)) LIKE ${pattern} OR unaccent(lower(m.name)) LIKE ${pattern}))`;
+      return Prisma.sql`(unaccent(lower(s.name)) LIKE ${pattern} OR ${inside})`;
     }),
     " AND ",
   );
 }
 
+/** (session, module) pairs: QCM from the chosen courses (else the questions), exam from the chosen exams. */
+function sessionModulePairs(mode: HistoryMode): Prisma.Sql {
+  if (mode === "exam") {
+    return Prisma.sql`SELECT DISTINCT sx.session_id, e.module_id
+        FROM s JOIN session_exams sx ON sx.session_id = s.id JOIN exams e ON e.id = sx.exam_id`;
+  }
+  return Prisma.sql`SELECT DISTINCT sc.session_id, c.module_id
+        FROM s JOIN session_courses sc ON sc.session_id = s.id JOIN courses c ON c.id = sc.course_id
+        UNION
+        SELECT DISTINCT sq.session_id, c.module_id
+        FROM s JOIN session_questions sq ON sq.session_id = s.id
+        JOIN questions q ON q.id = sq.question_id JOIN courses c ON c.id = q.course_id
+        WHERE NOT EXISTS (SELECT 1 FROM session_courses sc2 WHERE sc2.session_id = s.id)`;
+}
+
 /**
- * The student's QCM sessions of this faculty: the selected year's, plus the locked ones of
+ * The student's sessions of one mode in this faculty: the selected year's, plus the locked ones of
  * expired years (decision H2: the year card only offers open years). Light rows, one query.
- * Modules come from the chosen courses; a session without course rows falls back to its questions.
+ * Exam sessions carry their exams in the chosen order (the order of each exam's first question).
  */
 export async function loadHistoryRows(
   userId: string,
@@ -100,27 +134,35 @@ export async function loadHistoryRows(
   yearId: string | null,
   accessibleYearIds: string[],
   query: string,
+  mode: HistoryMode = "qcm",
 ): Promise<HistoryRow[]> {
+  const sessionMode = mode === "exam" ? "BY_EXAM" : "BY_QCM";
   const rows = await prisma.$queryRaw<RawRow[]>`
     WITH s AS (
       SELECT ss.* FROM study_sessions ss
       JOIN faculty_years fy ON fy.id = ss.faculty_year_id AND fy.faculty_id = ${facultyId}
-      WHERE ss.user_id = ${userId} AND ss.mode = 'BY_QCM'
+      WHERE ss.user_id = ${userId} AND ss.mode = ${sessionMode}::"SessionMode"
         AND (ss.faculty_year_id = ${yearId}::text OR ss.faculty_year_id <> ALL(${accessibleYearIds}::text[]))
     ),
     sm AS (
       SELECT x.session_id,
              json_agg(json_build_object('id', m.id, 'name', m.name, 'sort', m.sort_order) ORDER BY m.sort_order, m.name) AS modules
-      FROM (
-        SELECT DISTINCT sc.session_id, c.module_id
-        FROM s JOIN session_courses sc ON sc.session_id = s.id JOIN courses c ON c.id = sc.course_id
-        UNION
-        SELECT DISTINCT sq.session_id, c.module_id
-        FROM s JOIN session_questions sq ON sq.session_id = s.id
-        JOIN questions q ON q.id = sq.question_id JOIN courses c ON c.id = q.course_id
-        WHERE NOT EXISTS (SELECT 1 FROM session_courses sc2 WHERE sc2.session_id = s.id)
-      ) x
+      FROM (${sessionModulePairs(mode)}) x
       JOIN modules m ON m.id = x.module_id
+      GROUP BY x.session_id
+    ),
+    se AS (
+      SELECT x.session_id,
+             json_agg(json_build_object('id', e.id, 'moduleName', m.name, 'examYear', e.exam_year, 'period', e.period, 'kind', e.kind)
+                      ORDER BY x.first_position NULLS LAST, e.id) AS exams
+      FROM (
+        SELECT sx.session_id, sx.exam_id, MIN(sq.position) AS first_position
+        FROM s JOIN session_exams sx ON sx.session_id = s.id
+        LEFT JOIN (session_questions sq JOIN questions q ON q.id = sq.question_id)
+          ON sq.session_id = sx.session_id AND q.exam_id = sx.exam_id
+        GROUP BY sx.session_id, sx.exam_id
+      ) x
+      JOIN exams e ON e.id = x.exam_id JOIN modules m ON m.id = e.module_id
       GROUP BY x.session_id
     ),
     sa AS (
@@ -133,12 +175,14 @@ export async function loadHistoryRows(
            COALESCE(s.type_filters::text[], '{}') AS "typeFilters",
            COALESCE(s.kind_filters::text[], '{}') AS "kindFilters",
            COALESCE(sm.modules, '[]'::json) AS "modules",
+           COALESCE(se.exams, '[]'::json) AS "exams",
            s.questions_count AS "questionsCount", COALESCE(sa.answered, 0) AS "answered", s.correct_count AS "correct",
            s.completed_at AS "completedAt", s.created_at AS "createdAt", s.updated_at AS "updatedAt",
            s.faculty_year_id AS "facultyYearId", COALESCE(at.attempt, 1) AS "attempt",
-           (${searchCondition(query)}) AS "matches"
+           (${searchCondition(query, mode)}) AS "matches"
     FROM s
     LEFT JOIN sm ON sm.session_id = s.id
+    LEFT JOIN se ON se.session_id = s.id
     LEFT JOIN sa ON sa.session_id = s.id
     LEFT JOIN LATERAL (
       WITH RECURSIVE chain(id, retry_of_id, depth) AS (
@@ -154,6 +198,7 @@ export async function loadHistoryRows(
   const accessible = new Set(accessibleYearIds);
   return rows.map((r) => ({
     id: r.id,
+    mode,
     name: r.name,
     timing: r.timing,
     timeLimitMinutes: r.timeLimitMinutes,
@@ -163,6 +208,7 @@ export async function loadHistoryRows(
     typeFilters: r.typeFilters ?? [],
     kindFilters: r.kindFilters ?? [],
     modules: r.modules,
+    exams: r.exams.map((e) => ({ id: e.id, label: examLabel(e) })),
     questionsCount: r.questionsCount,
     answered: r.answered,
     correct: r.correct,
@@ -188,19 +234,46 @@ async function loadTypeGroups(sessionIds: string[]): Promise<Map<string, TypeGro
   return groups;
 }
 
-/** One page of "Anciennes sessions" with its facets; the state is the URL validated against the sessions. */
-export async function getQcmHistory(
+export type HistoryLoad = { page: HistoryPage; state: HistoryState; relax: HistoryRelax[] };
+
+/** One page of "Anciennes sessions" (sessions par questions). */
+export function getQcmHistory(
   userId: string,
   facultyId: string,
   yearId: string | null,
   accessibleYearIds: string[],
   params: Params,
-): Promise<{ page: HistoryPage; state: HistoryState; relax: HistoryRelax[] }> {
+): Promise<HistoryLoad> {
+  return getHistory("qcm", userId, facultyId, yearId, accessibleYearIds, params);
+}
+
+/** One page of "Anciennes sessions" (sessions par examen). */
+export function getExamHistory(
+  userId: string,
+  facultyId: string,
+  yearId: string | null,
+  accessibleYearIds: string[],
+  params: Params,
+): Promise<HistoryLoad> {
+  return getHistory("exam", userId, facultyId, yearId, accessibleYearIds, params);
+}
+
+/** One page with its facets; the state is the URL validated against the sessions. */
+async function getHistory(
+  mode: HistoryMode,
+  userId: string,
+  facultyId: string,
+  yearId: string | null,
+  accessibleYearIds: string[],
+  params: Params,
+): Promise<HistoryLoad> {
   const query = (first(params.q) ?? "").slice(0, HISTORY_SEARCH_MAX);
-  const rows = await loadHistoryRows(userId, facultyId, yearId, accessibleYearIds, query);
+  const rows = await loadHistoryRows(userId, facultyId, yearId, accessibleYearIds, query, mode);
   const modules = historyModules(rows);
-  const combos = new Set(rows.filter((r) => r.modules.length >= 2).map((r) => comboKey(r.modules.map((m) => m.id))));
-  const state = historyStateFromParams(params, { moduleIds: new Set(modules.map((m) => m.id)), combos });
+  const combos = new Set(
+    rows.filter((r) => r.mode === "qcm" && r.modules.length >= 2).map((r) => comboKey(r.modules.map((m) => m.id))),
+  );
+  const state = historyStateFromParams(params, { moduleIds: new Set(modules.map((m) => m.id)), combos }, mode);
 
   const matching = sortHistory(filterHistory(rows, state), state.sort);
   const { items, page, pageCount } = historyPage(matching, state.page);
@@ -558,6 +631,7 @@ export async function getSessionStats(userId: string, facultySlug: string, sessi
 
   const row: HistoryRow = {
     id: s.id,
+    mode: "qcm",
     name: s.name,
     timing: s.timing,
     timeLimitMinutes: s.timeLimitMinutes,
@@ -567,6 +641,7 @@ export async function getSessionStats(userId: string, facultySlug: string, sessi
     typeFilters: s.typeFilters ?? [],
     kindFilters: s.kindFilters ?? [],
     modules: [...modules.values()].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "fr")),
+    exams: [],
     questionsCount: s.questionsCount,
     answered: totals.answered,
     correct: totals.correct,

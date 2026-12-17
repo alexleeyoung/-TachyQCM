@@ -31,10 +31,12 @@ describe("student sidebar nav", () => {
       expect(menu[0].ariaLabel).toBeTruthy();
       expect(menu[1].label).toBe("Anciennes sessions");
     }
-    // Questions history is built; the exam one is still "Bientôt"
+    // Both histories are built
     expect(QUESTION_SESSIONS_NAV[1]).toMatchObject({ href: "/sessions/qcm" });
     expect(QUESTION_SESSIONS_NAV[1].soon).toBeFalsy();
-    expect(EXAM_SESSIONS_NAV[1].soon).toBe(true);
+    expect(EXAM_SESSIONS_NAV[1]).toMatchObject({ href: "/sessions/exam" });
+    expect(EXAM_SESSIONS_NAV[1].soon).toBeFalsy();
+    expect(QUESTION_SESSIONS_NAV[1].ariaLabel).not.toBe(EXAM_SESSIONS_NAV[1].ariaLabel);
     expect(QUESTION_SESSIONS_NAV[0].ariaLabel).not.toBe(EXAM_SESSIONS_NAV[0].ariaLabel);
     expect(byLabel("Flashcards").soon).toBe(true);
     expect(byLabel("ECOS").soon).toBe(true);
@@ -56,8 +58,15 @@ describe("student sidebar nav", () => {
     expect(isNavItemActive("/alger/sessions/qcm", byLabel("Sessions par examen"), pathOf)).toBe(false);
   });
 
+  it("lights 'Sessions par examen' and its history on the exam history page", () => {
+    expect(isNavItemActive("/alger/sessions/exam", byLabel("Sessions par examen"), pathOf)).toBe(true);
+    expect(isNavItemActive("/alger/sessions/exam", EXAM_SESSIONS_NAV[1], pathOf)).toBe(true);
+    expect(isNavItemActive("/alger/sessions/exam", EXAM_SESSIONS_NAV[0], pathOf)).toBe(false);
+    expect(isNavItemActive("/alger/sessions/exam", byLabel("Sessions par questions"), pathOf)).toBe(false);
+  });
+
   it("never lights a 'Bientôt' item", () => {
-    const soon = { ...EXAM_SESSIONS_NAV[1], href: "/sessions/new/qcm" };
+    const soon = { ...byLabel("Flashcards"), href: "/sessions/new/qcm" };
     expect(isNavItemActive("/alger/sessions/new/qcm", soon, pathOf)).toBe(false);
   });
 });

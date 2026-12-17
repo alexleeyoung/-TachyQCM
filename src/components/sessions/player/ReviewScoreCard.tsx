@@ -1,6 +1,6 @@
 import { BarChart3, CircleCheck, CircleX, Clock, History, Hourglass, LayoutDashboard, ListX, Minus, Plus } from "lucide-react";
 import { FacultyLink } from "@/components/faculty/FacultyLink";
-import { HISTORY_PATH } from "@/lib/sessions/history";
+import { EXAM_HISTORY_PATH, HISTORY_PATH } from "@/lib/sessions/history";
 
 import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ interface ReviewScoreCardProps {
   entries: MapEntry[];
   totalTimeSec: number;
   yearSlug: string;
-  /** Session par questions: links to its "Anciennes sessions" list. */
+  /** Session par questions: its statistics page; the "Anciennes sessions" link goes to its own list. */
   byQcm: boolean;
   onReviewMistakes: () => void;
 }
@@ -85,16 +85,14 @@ export function ReviewScoreCard({ sessionId, entries, totalTimeSec, yearSlug, by
             </FacultyLink>
           </Button>
         )}
-        {byQcm && (
-          <Button asChild variant="outline">
-            <FacultyLink href={`${HISTORY_PATH}?year=${yearSlug}`}>
-              <LinkPendingIcon>
-                <History />
-              </LinkPendingIcon>
-              Voir mes anciennes sessions
-            </FacultyLink>
-          </Button>
-        )}
+        <Button asChild variant="outline">
+          <FacultyLink href={`${byQcm ? HISTORY_PATH : EXAM_HISTORY_PATH}?year=${yearSlug}`}>
+            <LinkPendingIcon>
+              <History />
+            </LinkPendingIcon>
+            Voir mes anciennes sessions
+          </FacultyLink>
+        </Button>
         <Button asChild>
           <FacultyLink href={`/sessions/new/qcm?year=${yearSlug}`}>
             <LinkPendingIcon>

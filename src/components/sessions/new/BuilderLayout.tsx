@@ -5,7 +5,7 @@ import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { LinkPendingIcon } from "@/components/shared/LinkPending";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { HISTORY_PATH } from "@/lib/sessions/history";
+import { EXAM_HISTORY_PATH, HISTORY_PATH } from "@/lib/sessions/history";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -33,12 +33,13 @@ const HEADER_VARIANTS = {
 interface BuilderHeaderProps {
   yearName?: string;
   variant?: keyof typeof HEADER_VARIANTS;
-  /** QCM builder: "Anciennes sessions" link for this year. */
+  /** "Anciennes sessions" link (of this variant's list) for this year. */
   historyYearSlug?: string;
 }
 
 export function BuilderHeader({ yearName, variant = "qcm", historyYearSlug }: BuilderHeaderProps) {
   const v = HEADER_VARIANTS[variant];
+  const historyHref = variant === "exam" ? EXAM_HISTORY_PATH : HISTORY_PATH;
   return (
     <header className="flex flex-wrap items-start gap-4 motion-safe:animate-rise-in">
       <span className={cn("hidden size-12 shrink-0 items-center justify-center rounded-2xl ring-1 sm:flex", v.chip)}>
@@ -58,7 +59,7 @@ export function BuilderHeader({ yearName, variant = "qcm", historyYearSlug }: Bu
       </div>
       {historyYearSlug && (
         <Button variant="ghost" size="sm" asChild className="ml-auto rounded-xl text-muted-foreground">
-          <FacultyLink href={`${HISTORY_PATH}?year=${historyYearSlug}`}>
+          <FacultyLink href={`${historyHref}?year=${historyYearSlug}`}>
             <LinkPendingIcon>
               <History />
             </LinkPendingIcon>

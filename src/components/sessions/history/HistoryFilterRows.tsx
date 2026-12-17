@@ -10,12 +10,13 @@ import {
   HISTORY_COMBOS_SHOWN,
   HISTORY_MIXES,
   HISTORY_STATUSES,
-  MIX_LABELS,
   STATUS_FILTER_LABELS,
+  mixLabels,
 } from "@/lib/sessions/history";
-import type { HistoryFacets, HistoryModuleRef, HistoryState } from "@/types/session-history";
+import type { HistoryFacets, HistoryMode, HistoryModuleRef, HistoryState } from "@/types/session-history";
 
 export interface HistoryFilterRowsProps {
+  mode: HistoryMode;
   state: HistoryState;
   facets: HistoryFacets;
   modules: HistoryModuleRef[];
@@ -26,10 +27,11 @@ function toggle<T>(values: T[], value: T): T[] {
   return values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
 }
 
-/** Modules, composition (+ combinations of the mixed sessions) and status chips. */
-export function HistoryFilterRows({ state, facets, modules, onChange }: HistoryFilterRowsProps) {
+/** Modules, composition (+ combinations of the mixed QCM sessions) and status chips. */
+export function HistoryFilterRows({ mode, state, facets, modules, onChange }: HistoryFilterRowsProps) {
   const [allCombos, setAllCombos] = useState(false);
-  const showCombos = (state.mix === "mixed" || state.combos.length > 0) && facets.combos.length > 0;
+  const labels = mixLabels(mode);
+  const showCombos = mode === "qcm" && (state.mix === "mixed" || state.combos.length > 0) && facets.combos.length > 0;
   // Selected combinations always show, even past the first 8
   const combos = allCombos
     ? facets.combos
@@ -76,7 +78,7 @@ export function HistoryFilterRows({ state, facets, modules, onChange }: HistoryF
             // One choice; "Un seul module" drops the combinations, which are mixed by definition
             onClick={() => onChange({ mix: state.mix === mix ? null : mix, combos: mix === "single" || state.mix === mix ? [] : state.combos })}
           >
-            {MIX_LABELS[mix]}
+            {labels[mix]}
           </FacetChip>
         ))}
       </Row>

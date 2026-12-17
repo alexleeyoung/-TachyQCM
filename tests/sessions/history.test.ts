@@ -5,6 +5,7 @@ import {
   comboKey,
   comboLabel,
   computeHistoryFacets,
+  examsSummary,
   filterHistory,
   filterSummary,
   historyPage,
@@ -26,6 +27,7 @@ const NEPHRO = { id: "nephro", name: "Néphrologie", sort: 3 };
 function row(over: Partial<HistoryRow> = {}): HistoryRow {
   return {
     id: "s1",
+    mode: "qcm",
     name: "Session",
     timing: "PRACTICE",
     timeLimitMinutes: null,
@@ -35,6 +37,7 @@ function row(over: Partial<HistoryRow> = {}): HistoryRow {
     typeFilters: [],
     kindFilters: [],
     modules: [CARDIO],
+    exams: [],
     questionsCount: 10,
     answered: 0,
     correct: 0,
@@ -160,6 +163,48 @@ describe("filters and facets", () => {
     // Removing the status gives back 2 sessions (a, e), removing "Un seul module" only 1 (b)
     expect(relax.map((r) => r.label)).toEqual(["Retirer le statut", "Retirer « Un seul module »"]);
     expect(filterHistory(rows, relax[0].state).length).toBeGreaterThan(0);
+  });
+});
+
+describe("exam sessions (par examen)", () => {
+  const E1 = { id: "e1", label: "Cardiologie 2024 · P2 · Externat" };
+  const E2 = { id: "e2", label: "Pneumologie 2023 · P1 · Externat" };
+  const E3 = { id: "e3", label: "Cardiologie 2022 · Rattrapage · Externat" };
+  const exam = (over: Partial<HistoryRow>) => row({ mode: "exam", ...over });
+  const known = { moduleIds: new Set(["cardio", "pneumo"]), combos: new Set<string>() };
+
+  it("summarizes the exams in the chosen order", () => {
+    expect(examsSummary([])).toBe("Aucun examen");
+    expect(examsSummary([E1.label])).toBe(E1.label);
+    expect(examsSummary([E2.label, E1.label, E3.label])).toBe(`${E2.label} +2`);
+  });
+
+  it("writes and reads mix=multi, and never combinations", () => {
+    const s = state({ moduleIds: ["cardio"], mix: "mixed", statuses: ["done"] });
+    const search = historyStateToSearch("3a", { ...s, combos: ["cardio+pneumo"] }, "exam");
+    expect(search).toBe("?year=3a&modules=cardio&mix=multi&status=done");
+    const params = Object.fromEntries(new URLSearchParams(search));
+    expect(historyStateFromParams(params, known, "exam")).toEqual(s);
+    // The QCM value and combinations are not exam values
+    expect(historyStateFromParams({ mix: "mixed", combo: "cardio+pneumo" }, known, "exam")).toMatchObject({ mix: null, combos: [] });
+    expect(historyStateFromParams({ mix: "multi" }, known, "qcm").mix).toBeNull();
+  });
+
+  it("counts several exams as multiple, whatever the modules", () => {
+    const rows = [
+      exam({ id: "one", exams: [E1], modules: [CARDIO] }),
+      exam({ id: "same-module", exams: [E1, E3], modules: [CARDIO] }),
+      exam({ id: "two-modules", exams: [E1, E2], modules: [CARDIO, PNEUMO] }),
+    ];
+    expect(filterHistory(rows, state({ mix: "mixed" })).map((r) => r.id)).toEqual(["same-module", "two-modules"]);
+    expect(filterHistory(rows, state({ mix: "single" })).map((r) => r.id)).toEqual(["one"]);
+    const facets = computeHistoryFacets(rows, state());
+    expect(facets.byMix).toEqual({ single: 1, mixed: 2 });
+    expect(facets.combos).toEqual([]);
+    expect(historyRelaxSuggestions(rows, state({ mix: "mixed", statuses: ["locked"] })).map((r) => r.label)).toEqual([
+      "Retirer le statut",
+    ]);
+    expect(historyRelaxSuggestions(rows, state({ mix: "single", moduleIds: ["pneumo"] }))[0].label).toBe("Retirer « Un seul examen »");
   });
 });
 

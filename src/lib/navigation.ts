@@ -62,7 +62,13 @@ export const EXAM_SESSIONS_NAV: NavItem[] = [
     iconClass: "text-qcs",
     ariaLabel: "Nouvelle session par examen",
   },
-  { label: "Anciennes sessions", href: "#exam-sessions-history", icon: History, soon: true },
+  {
+    label: "Anciennes sessions",
+    href: "/sessions/exam",
+    icon: History,
+    iconClass: "text-qcs",
+    ariaLabel: "Anciennes sessions par examen",
+  },
 ];
 
 export interface NavSection {
@@ -92,6 +98,7 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: FileText,
         iconClass: "text-qcs",
         children: EXAM_SESSIONS_NAV,
+        activeOn: ["/sessions/exam"],
       },
       { label: "ECOS", href: "#ecos", icon: ClipboardCheck, soon: true },
       { label: "Flashcards", href: "#flashcards", icon: Layers, soon: true },

@@ -4,6 +4,7 @@ import { CheckCircle2, Lock, RotateCcw, Shuffle, Timer } from "lucide-react";
 
 import { SessionTypeIcons } from "@/components/dashboard/SessionTypeIcons";
 import { Highlight } from "@/components/sessions/exam/Highlight";
+import { ExamChips } from "@/components/sessions/history/ExamChips";
 import { HistoryCardActions } from "@/components/sessions/history/HistoryCardActions";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -30,19 +31,19 @@ interface HistoryCardProps {
   terms: string[];
   /** Server time (relative dates). */
   now: number;
+  /** Year of the exam catalog links (exam sessions). */
+  yearSlug: string | null;
   onRename: (name: string) => void;
   onDelete: () => void;
 }
 
-/** One past QCM session: modules, mode, status, progress, score and its 4 actions. */
-export function HistoryCard({ session, terms, now, onRename, onDelete }: HistoryCardProps) {
-  const { name, modules, status, score, answered, questionsCount, typeCounts } = session;
+/** One past session: modules (QCM) or exams, mode, status, progress, score and its actions. */
+export function HistoryCard({ session, terms, now, yearSlug, onRename, onDelete }: HistoryCardProps) {
+  const { name, status, score, answered, questionsCount, typeCounts } = session;
   const locked = status === "locked";
   const dominant = getDominantType(typeCounts);
   const border = locked || !dominant ? "border-l-border" : TYPE_FILTER_META[dominant].border;
   const percent = questionsCount > 0 ? Math.round((answered / questionsCount) * 100) : 0;
-  const mixed = modules.length >= 2;
-  const names = modules.map((m) => m.name);
   const filters = filterSummary(session);
   const attempt = attemptLabel(session.attempt);
 
@@ -57,24 +58,11 @@ export function HistoryCard({ session, terms, now, onRename, onDelete }: History
         </div>
 
         <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-          {mixed && (
-            <Badge variant="secondary" className="shrink-0 bg-cas-clinique/10 text-cas-clinique">
-              Mixte
-            </Badge>
-          )}
-          {mixed && names.length > 2 ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button type="button" className="min-w-0 truncate text-left underline-offset-2 hover:underline">
-                  <Highlight text={moduleSummary(names)} terms={terms} />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-72">{names.join(", ")}</TooltipContent>
-            </Tooltip>
+          {session.mode === "exam" ? (
+            // A locked session's year isn't the selected one: no catalog links
+            <ExamChips exams={session.exams} terms={terms} catalogYearSlug={locked ? null : yearSlug} />
           ) : (
-            <span className="min-w-0 truncate">
-              <Highlight text={moduleSummary(names)} terms={terms} />
-            </span>
+            <ModulesLine names={session.modules.map((m) => m.name)} terms={terms} />
           )}
         </p>
 
@@ -119,8 +107,37 @@ export function HistoryCard({ session, terms, now, onRename, onDelete }: History
         </p>
       </div>
 
-      <HistoryCardActions session={session} onRename={onRename} onDelete={onDelete} />
+      {/* Exam sessions get their other buttons in part 2 (and statistics in part 3) */}
+      <HistoryCardActions session={session} onRename={onRename} onDelete={onDelete} mainOnly={session.mode === "exam"} />
     </li>
+  );
+}
+
+/** QCM sessions: "Cardiologie" or "Mixte" + "Cardiologie, Pneumologie +2" (full list in a tooltip). */
+function ModulesLine({ names, terms }: { names: string[]; terms: string[] }) {
+  const mixed = names.length >= 2;
+  return (
+    <>
+      {mixed && (
+        <Badge variant="secondary" className="shrink-0 bg-cas-clinique/10 text-cas-clinique">
+          Mixte
+        </Badge>
+      )}
+      {mixed && names.length > 2 ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" className="min-w-0 truncate text-left underline-offset-2 hover:underline">
+              <Highlight text={moduleSummary(names)} terms={terms} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-72">{names.join(", ")}</TooltipContent>
+        </Tooltip>
+      ) : (
+        <span className="min-w-0 truncate">
+          <Highlight text={moduleSummary(names)} terms={terms} />
+        </span>
+      )}
+    </>
   );
 }
 

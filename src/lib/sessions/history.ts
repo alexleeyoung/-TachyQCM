@@ -11,6 +11,7 @@ import type {
   HistoryCombo,
   HistoryFacets,
   HistoryMix,
+  HistoryMode,
   HistoryModuleRef,
   HistoryRow,
   HistorySort,
@@ -23,6 +24,12 @@ import type {
 
 /** Page of the list, relative to the faculty. */
 export const HISTORY_PATH = "/sessions/qcm";
+export const EXAM_HISTORY_PATH = "/sessions/exam";
+
+/** List page of a mode, relative to the faculty. */
+export function historyPath(mode: HistoryMode): string {
+  return mode === "exam" ? EXAM_HISTORY_PATH : HISTORY_PATH;
+}
 export const HISTORY_PAGE_SIZE = 20;
 export const HISTORY_SEARCH_MAX = 80;
 /** Combination chips shown before "Plus". */
@@ -47,6 +54,22 @@ export const STATUS_FILTER_LABELS: Record<HistoryStatus, string> = {
 };
 export const TIMING_LABELS: Record<HistoryTiming, string> = { PRACTICE: "Entraînement", EXAM: "Examen" };
 export const MIX_LABELS: Record<HistoryMix, string> = { single: "Un seul module", mixed: "Mixtes" };
+export const EXAM_MIX_LABELS: Record<HistoryMix, string> = { single: "Un seul examen", mixed: "Plusieurs examens" };
+
+export function mixLabels(mode: HistoryMode): Record<HistoryMix, string> {
+  return mode === "exam" ? EXAM_MIX_LABELS : MIX_LABELS;
+}
+
+/** URL value of a composition chip: exam lists say `mix=multi` (no combinations there). */
+const MIX_PARAM: Record<HistoryMode, Record<HistoryMix, string>> = {
+  qcm: { single: "single", mixed: "mixed" },
+  exam: { single: "single", mixed: "multi" },
+};
+
+/** Several modules (QCM) or several exams (exam sessions). */
+export function isMultiple(row: Pick<HistoryRow, "mode" | "modules" | "exams">): boolean {
+  return (row.mode === "exam" ? row.exams.length : row.modules.length) >= 2;
+}
 export const SORT_LABELS: Record<HistorySort, string> = {
   recent: "Plus récentes",
   oldest: "Plus anciennes",
@@ -95,6 +118,12 @@ export function moduleSummary(names: string[], shown = 2): string {
   return `${names.slice(0, shown).join(", ")} +${names.length - shown}`;
 }
 
+/** "Cardiologie 2024 · P2 · Externat" · "Cardiologie 2024 · P2 · Externat +2" (chosen order). */
+export function examsSummary(labels: string[]): string {
+  if (labels.length === 0) return "Aucun examen";
+  return labels.length === 1 ? labels[0] : `${labels[0]} +${labels.length - 1}`;
+}
+
 /** Same key whatever the order of the modules. */
 export function comboKey(moduleIds: string[]): string {
   return [...new Set(moduleIds)].sort().join("+");
@@ -132,14 +161,15 @@ function pageOf(value: string | string[] | undefined): number {
   return Math.max(1, Number(raw));
 }
 
-/** Filters from the URL; unknown modules, combinations and values dropped. */
-export function historyStateFromParams(params: Params, known: HistoryKnown): HistoryState {
+/** Filters from the URL; unknown modules, combinations and values dropped. Exam lists have no combinations. */
+export function historyStateFromParams(params: Params, known: HistoryKnown, mode: HistoryMode = "qcm"): HistoryState {
+  const mixParam = first(params.mix) ?? "";
   return {
     query: (first(params.q) ?? "").slice(0, HISTORY_SEARCH_MAX),
     moduleIds: [...new Set(list(params.modules))].filter((id) => known.moduleIds.has(id)),
     matchAll: first(params.match) === "all",
-    mix: oneOf(HISTORY_MIXES, [first(params.mix) ?? ""])[0] ?? null,
-    combos: [...new Set(list(params.combo))].filter((key) => known.combos.has(key)),
+    mix: HISTORY_MIXES.find((mix) => MIX_PARAM[mode][mix] === mixParam) ?? null,
+    combos: mode === "exam" ? [] : [...new Set(list(params.combo))].filter((key) => known.combos.has(key)),
     statuses: oneOf(HISTORY_STATUSES, list(params.status)),
     sort: oneOf(HISTORY_SORTS, [first(params.sort) ?? ""])[0] ?? "recent",
     page: pageOf(params.page),
@@ -147,15 +177,15 @@ export function historyStateFromParams(params: Params, known: HistoryKnown): His
 }
 
 /** Query string of the state (defaults left out), keeping the year. */
-export function historyStateToSearch(yearSlug: string | null, state: HistoryState): string {
+export function historyStateToSearch(yearSlug: string | null, state: HistoryState, mode: HistoryMode = "qcm"): string {
   const params = new URLSearchParams();
   if (yearSlug) params.set("year", yearSlug);
   const query = state.query.trim();
   if (query) params.set("q", query);
   if (state.moduleIds.length > 0) params.set("modules", state.moduleIds.join(","));
   if (state.matchAll && state.moduleIds.length > 1) params.set("match", "all");
-  if (state.mix) params.set("mix", state.mix);
-  if (state.combos.length > 0) params.set("combo", state.combos.join(","));
+  if (state.mix) params.set("mix", MIX_PARAM[mode][state.mix]);
+  if (state.combos.length > 0 && mode === "qcm") params.set("combo", state.combos.join(","));
   if (state.statuses.length > 0) params.set("status", state.statuses.join(","));
   if (state.sort !== "recent") params.set("sort", state.sort);
   if (state.page > 1) params.set("page", String(state.page));
@@ -192,7 +222,7 @@ function rowMatches(row: HistoryRow, state: HistoryState, skip?: Dimension): boo
     const has = (id: string) => ids.includes(id);
     if (state.matchAll ? !state.moduleIds.every(has) : !state.moduleIds.some(has)) return false;
   }
-  const mixed = ids.length >= 2;
+  const mixed = isMultiple(row);
   if (skip !== "mix" && skip !== "combos" && state.mix !== null && mixed !== (state.mix === "mixed")) return false;
   if (skip !== "combos" && state.combos.length > 0 && !state.combos.includes(comboKey(ids))) return false;
   if (skip !== "statuses" && state.statuses.length > 0 && !state.statuses.includes(sessionStatus(row))) return false;
@@ -212,7 +242,7 @@ export function computeHistoryFacets(rows: HistoryRow[], state: HistoryState): H
   }
 
   const byMix: Record<HistoryMix, number> = { single: 0, mixed: 0 };
-  for (const row of rows) if (rowMatches(row, state, "combos")) byMix[row.modules.length >= 2 ? "mixed" : "single"]++;
+  for (const row of rows) if (rowMatches(row, state, "combos")) byMix[isMultiple(row) ? "mixed" : "single"]++;
 
   const byStatus: Record<HistoryStatus, number> = { todo: 0, started: 0, done: 0, locked: 0 };
   for (const row of rows) if (rowMatches(row, state, "statuses")) byStatus[sessionStatus(row)]++;
@@ -224,7 +254,7 @@ export function computeHistoryFacets(rows: HistoryRow[], state: HistoryState): H
 function comboFacets(rows: HistoryRow[], state: HistoryState): HistoryCombo[] {
   const combos = new Map<string, HistoryCombo>();
   for (const row of rows) {
-    if (row.modules.length < 2) continue;
+    if (row.mode === "exam" || row.modules.length < 2) continue;
     const key = comboKey(row.modules.map((m) => m.id));
     const entry = combos.get(key) ?? { key, label: comboLabel(row.modules), count: 0 };
     if (rowMatches(row, state, "combos")) entry.count++;
@@ -304,7 +334,8 @@ export function historyRelaxSuggestions(rows: HistoryRow[], state: HistoryState)
   const candidates: HistoryRelax[] = [];
   if (state.query.trim()) candidates.push({ label: "Effacer la recherche", state: { ...base, query: "" } });
   if (state.combos.length > 0) candidates.push({ label: "Retirer les combinaisons", state: { ...base, combos: [] } });
-  if (state.mix) candidates.push({ label: `Retirer « ${MIX_LABELS[state.mix]} »`, state: { ...base, mix: null, combos: [] } });
+  const labels = mixLabels(rows[0]?.mode ?? "qcm");
+  if (state.mix) candidates.push({ label: `Retirer « ${labels[state.mix]} »`, state: { ...base, mix: null, combos: [] } });
   if (state.moduleIds.length > 0) candidates.push({ label: "Retirer les modules", state: { ...base, moduleIds: [], matchAll: false } });
   if (state.statuses.length > 0) candidates.push({ label: "Retirer le statut", state: { ...base, statuses: [] } });
 
