@@ -148,6 +148,7 @@ export async function getSubscriptionPageData(
       renewed: coverageEnd.getTime() > current.expiresAt.getTime(),
       daysLeft: daysLeft(coverageEnd, now),
       sourceLabel: SOURCE_LABELS[current.source],
+      trial: current.source === "TRIAL",
     };
   });
   rows.sort((a, b) => b.coverageEnd.localeCompare(a.coverageEnd));
@@ -172,6 +173,8 @@ export async function getSubscriptionPageData(
         launchLabel: price.promoEndsAt ? launchPriceLabel(price.promoEndsAt, now) : null,
         unlocksAllYears: y.studyYear.unlocksAllYears,
         coverageEnd: row && row.status !== "expired" ? row.coverageEnd : null,
+        // T7: buying during the trial starts at its end ("Acheter" + note, not "Renouveler")
+        duringTrial: !!row && row.trial && row.status !== "expired" && !row.renewed,
         pendingProof: proofs.some((p) => p.facultyYearId === y.id && p.status === "PENDING"),
         includedBy: included.get(y.id) ?? null,
       };

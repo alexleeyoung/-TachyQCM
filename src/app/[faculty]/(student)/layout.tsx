@@ -11,6 +11,7 @@ import { PendingContent, PendingProvider } from "@/components/shared/PendingProv
 import { RememberFaculty } from "@/components/faculty/FacultyColor";
 import { TopBar } from "@/components/layout/TopBar";
 import { ActivationPopupHost } from "@/components/subscription/activation/ActivationPopupHost";
+import { TrialPopupProvider } from "@/components/trial/TrialPopupProvider";
 import { isStaff } from "@/lib/auth/roles";
 import { ADMIN_FACULTY_COOKIE, adminSwitchTarget, facultyPath } from "@/lib/faculty/paths";
 import { accountGone, requireUser } from "@/server/auth";
@@ -82,19 +83,22 @@ async function StudentShell({ children, params }: { children: ReactNode; params:
       <RememberFaculty slug={faculty.slug} />
       {/* Payment success: never in the player (other layout), never for staff (count 0) */}
       <ActivationPopupHost />
-      <PendingProvider>
-        <SidebarProvider defaultOpen={defaultOpen}>
-          <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-0.5 bg-faculty" />
-          <AppSidebar />
-          <SidebarInset>
-            <TopBar viewSwitch={viewSwitch} faculties={faculties} />
-            <PendingContent className="flex-1 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 md:pb-10">
-              {children}
-            </PendingContent>
-            <BottomNav />
-          </SidebarInset>
-        </SidebarProvider>
-      </PendingProvider>
+      {/* Free trial popups (welcome, running, ended); staff get no trial view */}
+      <TrialPopupProvider>
+        <PendingProvider>
+          <SidebarProvider defaultOpen={defaultOpen}>
+            <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-0.5 bg-faculty" />
+            <AppSidebar />
+            <SidebarInset>
+              <TopBar viewSwitch={viewSwitch} faculties={faculties} />
+              <PendingContent className="flex-1 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 md:pb-10">
+                {children}
+              </PendingContent>
+              <BottomNav />
+            </SidebarInset>
+          </SidebarProvider>
+        </PendingProvider>
+      </TrialPopupProvider>
     </DashboardShellProvider>
   );
 }

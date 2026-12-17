@@ -9,6 +9,7 @@ import { LinkPendingIcon, LinkPendingLabel } from "@/components/shared/LinkPendi
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cardActions, historyPath } from "@/lib/sessions/history";
+import { TRIAL_LOCKED_TEXT } from "@/lib/subscriptions/trial";
 import { cn } from "@/lib/utils";
 import type { CardActions, HistorySession } from "@/types/session-history";
 
@@ -128,10 +129,12 @@ function IconAction({ label, ariaLabel, disabled, className, onClick, children }
 function MainButton({ session, kind, label }: { session: HistorySession; kind: CardActions["resume"]["kind"]; label: string }) {
   const className = "h-10 rounded-xl px-4";
   if (kind === "renew") {
+    // Free trial part 2: a session of the trial's year is "activated", not renewed
+    const text = session.fromTrial ? "Activer" : label;
     return (
       <Button variant="outline" asChild className={className}>
-        <FacultyLink href="/subscription">
-          <LinkPendingLabel>{label}</LinkPendingLabel>
+        <FacultyLink href="/subscription" title={session.fromTrial ? TRIAL_LOCKED_TEXT : undefined}>
+          <LinkPendingLabel>{text}</LinkPendingLabel>
         </FacultyLink>
       </Button>
     );

@@ -25,6 +25,7 @@ import {
   UNREAD_EVENT,
   type SessionStatusResponse,
 } from "@/lib/auth/session";
+import { clearTrialPopupKeys } from "@/lib/subscriptions/trial-popup";
 
 /**
  * One device at a time: checks that this login still holds the account when the tab becomes
@@ -83,7 +84,7 @@ export function SessionWatch() {
 
   return (
     <AlertDialog open={ended !== null}>
-      <AlertDialogContent onEscapeKeyDown={(e) => e.preventDefault()}>
+      <AlertDialogContent onEscapeKeyDown={(e) => e.preventDefault()} data-blocking-dialog="">
         <AlertDialogHeader>
           <AlertDialogTitle>{ended === "gone" ? DELETED_TITLE : REPLACED_TITLE}</AlertDialogTitle>
           <AlertDialogDescription>{ended === "gone" ? DELETED_MESSAGE : REPLACED_MESSAGE}</AlertDialogDescription>
@@ -95,7 +96,7 @@ export function SessionWatch() {
               <a href={ACCOUNT_GONE_PATH}>Retour à la connexion</a>
             </Button>
           ) : (
-            <form action={endReplacedSessionAction} className="w-full sm:w-auto">
+            <form action={endReplacedSessionAction} onSubmit={() => clearTrialPopupKeys(window.sessionStorage)} className="w-full sm:w-auto">
               <SubmitButton className="w-full">Se reconnecter</SubmitButton>
             </form>
           )}

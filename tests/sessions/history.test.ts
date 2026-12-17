@@ -28,6 +28,7 @@ function row(over: Partial<HistoryRow> = {}): HistoryRow {
   return {
     id: "s1",
     mode: "qcm",
+    facultyYearId: "fy-3a",
     name: "Session",
     timing: "PRACTICE",
     timeLimitMinutes: null,

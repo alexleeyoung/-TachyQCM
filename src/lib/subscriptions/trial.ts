@@ -101,6 +101,30 @@ export function timeLeftText(left: TimeLeft): string {
   return "moins d'une minute";
 }
 
+/** Compact time left for badges: "2 j 5 h", "5 h 12 min", "12 min", "< 1 min". */
+export function shortTimeLeft(left: TimeLeft): string {
+  if (left.days > 0) return left.hours > 0 ? `${left.days} j ${left.hours} h` : `${left.days} j`;
+  if (left.hours > 0) return left.minutes > 0 ? `${left.hours} h ${left.minutes} min` : `${left.hours} h`;
+  if (left.minutes > 0) return `${left.minutes} min`;
+  return "< 1 min";
+}
+
+export type TrialBadgeTone = "normal" | "warning" | "ended";
+
+/** Sidebar year card line (T15): "Essai gratuit · 2 j 5 h", warning in the last 24 h, then "Essai terminé". */
+export function trialBadgeText(expiresAt: Date, now: Date, prefix = "Essai gratuit"): { text: string; tone: TrialBadgeTone } {
+  if (expiresAt.getTime() <= now.getTime()) return { text: "Essai terminé", tone: "ended" };
+  const left = timeLeft(expiresAt, now);
+  return { text: `${prefix} · ${shortTimeLeft(left)}`, tone: left.lastDay ? "warning" : "normal" };
+}
+
+/** Share of the trial already used, 0–100 (the running popup's bar). */
+export function trialUsedPercent(startsAt: Date, expiresAt: Date, now: Date): number {
+  const total = expiresAt.getTime() - startsAt.getTime();
+  if (total <= 0) return 100;
+  return Math.min(100, Math.max(0, ((now.getTime() - startsAt.getTime()) / total) * 100));
+}
+
 const END_DAY_FORMAT = new Intl.DateTimeFormat("fr-FR", {
   weekday: "long",
   day: "numeric",
@@ -108,10 +132,18 @@ const END_DAY_FORMAT = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "Africa/Algiers",
 });
 
+/** "vendredi 18 déc. à 14:05" (Algiers time). */
+export function trialMoment(date: Date): string {
+  return `${END_DAY_FORMAT.format(date)} à ${formatTime(date.toISOString())}`;
+}
+
 /** "jusqu'au vendredi 18 déc. à 14:05" (Algiers time). */
 export function trialEndText(expiresAt: Date): string {
-  return `jusqu'au ${END_DAY_FORMAT.format(expiresAt)} à ${formatTime(expiresAt.toISOString())}`;
+  return `jusqu'au ${trialMoment(expiresAt)}`;
 }
+
+/** A locked session whose year's only periods were trials (lock screen, history card). */
+export const TRIAL_LOCKED_TEXT = "Cette session vient de ton essai gratuit. Active ton abonnement pour la reprendre.";
 
 export type TrialRefusal = "off" | "not-student" | "unverified" | "already-used" | "has-subscription" | "not-on-sale";
 

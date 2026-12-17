@@ -40,6 +40,7 @@ import {
 } from "@/lib/sessions/session-stats";
 import { canOpenFacultyYear, getAccessibleFacultyYearIds } from "@/server/access";
 import { uniqueName } from "@/server/sessions";
+import { trialOnlyYearIds } from "@/server/trial";
 import type {
   HistoryMode,
   HistoryModuleRef,
@@ -218,6 +219,7 @@ export async function loadHistoryRows(
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
     locked: !accessible.has(r.facultyYearId),
+    facultyYearId: r.facultyYearId,
     attempt: r.attempt,
     matches: r.matches,
   }));
@@ -279,10 +281,13 @@ async function getHistory(
 
   const matching = sortHistory(filterHistory(rows, state), state.sort);
   const { items, page, pageCount } = historyPage(matching, state.page);
-  const types = await loadTypeGroups(items.map((r) => r.id));
+  const lockedYears = [...new Set(items.filter((r) => r.locked).map((r) => r.facultyYearId))];
+  const [types, trialYears] = await Promise.all([loadTypeGroups(items.map((r) => r.id)), trialOnlyYearIds(userId, lockedYears)]);
 
   const sessions = items.map((row) => ({
     ...row,
+    // Free trial part 2: "Activer" instead of "Renouveler" on a session of the trial's year
+    fromTrial: row.locked && trialYears.has(row.facultyYearId),
     status: sessionStatus(row),
     score: sessionScore(row),
     typeCounts: countTypes(types.get(row.id) ?? []),
@@ -675,6 +680,7 @@ export async function getSessionStats(userId: string, facultySlug: string, sessi
     createdAt: s.createdAt.toISOString(),
     updatedAt: s.updatedAt.toISOString(),
     locked: !accessible.includes(s.facultyYearId),
+    facultyYearId: s.facultyYearId,
     // Same count as the list: this session's depth from its first attempt, + 1
     attempt: (chain.find((c) => c.id === s.id)?.depth ?? 0) + 1,
     matches: true,

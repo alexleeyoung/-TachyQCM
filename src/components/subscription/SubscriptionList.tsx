@@ -1,6 +1,7 @@
-import { CalendarX, CircleCheck, CircleX, CreditCard, Crown, Gift, KeyRound, Receipt, RefreshCw, TriangleAlert } from "lucide-react";
+import { CalendarX, CircleCheck, CircleX, CreditCard, Crown, Gift, KeyRound, Receipt, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 
 import { ProgressRing } from "@/components/subscription/ProgressRing";
+import { TrialCountdown } from "@/components/trial/TrialCountdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +29,7 @@ const STATUS: Record<CoverageStatus, { label: string; icon: typeof CircleCheck; 
 };
 
 const SOURCE_ICONS: Record<string, typeof KeyRound> = {
+  "Essai gratuit": Sparkles,
   Code: KeyRound,
   Reçu: Receipt,
   Offert: Gift,
@@ -51,9 +53,17 @@ function currentShare(row: SubscriptionYearRow, now: number): number {
   return total <= 0 ? 100 : Math.max(5, Math.min(95, ((end - now) / total) * 100));
 }
 
+/** Free trial row (part 2): "Essai gratuit" with its countdown, then "Essai terminé". */
+const TRIAL_STATUS = {
+  running: { label: "Essai gratuit", icon: Sparkles, badge: "border-primary/30 bg-accent-soft text-accent-soft-foreground", ring: "text-primary" },
+  ended: { label: "Essai terminé", icon: CircleX, badge: STATUS.expired.badge, ring: STATUS.expired.ring },
+};
+
 function YearCard({ row, now, facultyName }: { row: SubscriptionYearRow; now: number; facultyName: string }) {
-  const status = STATUS[row.status];
+  const expired = row.status === "expired";
+  const status = row.trial ? TRIAL_STATUS[expired ? "ended" : "running"] : STATUS[row.status];
   const SourceIcon = SOURCE_ICONS[row.sourceLabel] ?? KeyRound;
+  const trialRunning = row.trial && !expired;
   const periodDaysLeft = Math.max(0, Math.ceil((new Date(row.periodEnd).getTime() - now) / DAY_MS));
 
   return (
@@ -79,9 +89,15 @@ function YearCard({ row, now, facultyName }: { row: SubscriptionYearRow; now: nu
             <status.icon aria-hidden="true" /> {status.label}
           </Badge>
         </div>
-        <p className="text-sm text-muted-foreground">
-          {row.status === "expired" ? `Expiré le ${formatDate(row.coverageEnd)}` : `Jusqu'au ${formatDate(row.periodEnd)}`}
-        </p>
+        {trialRunning && !row.renewed ? (
+          <p className="text-sm">
+            <TrialCountdown expiresAt={row.periodEnd} />
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {expired ? `${row.trial ? "Terminé" : "Expiré"} le ${formatDate(row.coverageEnd)}` : `Jusqu'au ${formatDate(row.periodEnd)}`}
+          </p>
+        )}
         {row.unlocksAllYears && <p className="text-xs text-warning">Toutes les années {deName(facultyName)} incluses (1ère à 6ème)</p>}
 
         {row.renewed && (
@@ -107,9 +123,9 @@ function YearCard({ row, now, facultyName }: { row: SubscriptionYearRow; now: nu
           <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
             <SourceIcon className="size-3" aria-hidden="true" /> {row.sourceLabel}
           </span>
-          {row.status !== "expired" && (
+          {(!expired || row.trial) && !(row.trial && row.renewed) && (
             <a href={`#year-${row.slug}`} className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline-offset-4 hover:underline">
-              <RefreshCw className="size-3.5" aria-hidden="true" /> Renouveler
+              <RefreshCw className="size-3.5" aria-hidden="true" /> {row.trial ? "Activer" : "Renouveler"}
             </a>
           )}
         </div>

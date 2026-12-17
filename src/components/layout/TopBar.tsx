@@ -4,6 +4,7 @@ import { FacultySwitcher, StudentFacultySwitcher } from "@/components/faculty/Fa
 import { VisitChip } from "@/components/faculty/VisitChip";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { TrialChip } from "@/components/trial/TrialChip";
 import { UserMenu } from "@/components/layout/UserMenu";
 import { ViewSwitcher } from "@/components/layout/ViewSwitcher";
 import type { ViewSwitch } from "@/lib/view";
@@ -25,6 +26,8 @@ export function TopBar({ viewSwitch, faculties }: TopBarProps) {
       <FacultyLogo facultyFromSm={!!viewSwitch && faculties.length > 1} />
       <VisitChip />
       <div className="ml-auto flex items-center gap-1.5 max-[359px]:gap-1 sm:gap-2">
+        {/* Free trial countdown (students, from 640px; phones: in the user menu) */}
+        <TrialChip />
         {/* Staff on phones: the view switch and the theme move into the user menu (keeps 375px) */}
         {viewSwitch && (
           <div className="hidden sm:contents">

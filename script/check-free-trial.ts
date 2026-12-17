@@ -14,7 +14,7 @@ import { deleteReceipt } from "@/lib/r2";
 import { EMPTY_FILTERS } from "@/lib/sessions/filters";
 import { formatCode } from "@/lib/subscriptions/codes";
 import { trialDays } from "@/lib/subscriptions/trial";
-import { getFacultyAccess, getAccessibleFacultyYearIds } from "@/server/access";
+import { getFacultyAccess } from "@/server/access";
 import { getFacultyCards } from "@/server/admin/faculties";
 import { loadBusinessStats } from "@/server/admin/stats";
 import { previewTransfer, TRIAL_NOT_TRANSFERABLE } from "@/server/admin/subscriptions";
@@ -22,9 +22,12 @@ import { getUsersSummary } from "@/server/admin/users";
 import { submitAnswer } from "@/server/answers";
 import { redeemCode } from "@/server/codes";
 import { submitPaymentProof } from "@/server/payment-proofs";
-import { loadOwnedSession } from "@/server/player";
+import { getShellData } from "@/server/dashboard";
+import { getPlayerData, loadOwnedSession } from "@/server/player";
+import { getExamHistory } from "@/server/session-history";
 import { createExamSession, createQcmSession } from "@/server/sessions";
-import { getTrialState, startTrial } from "@/server/trial";
+import { getSubscriptionPageData } from "@/server/subscriptions";
+import { getTrialState, getTrialView, startTrial, trialOnlyYearIds } from "@/server/trial";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -103,6 +106,17 @@ async function main() {
 
   const student = await tempStudent("trial");
   expect("new student eligible", (await getTrialState(student.id, new Date(), days)).kind === "eligible");
+  // Part 2: the welcome popup's offers are this faculty's levels on sale
+  const welcome = await getTrialView(student.id, alger.id, true, new Date(), days);
+  const algerOnSale = await prisma.facultyYear.count({
+    where: { facultyId: alger.id, isActive: true, faculty: { isActive: true }, studyYear: { unlocksAllYears: false } },
+  });
+  expect(
+    "view: welcome with Alger's levels on sale, 3A also open elsewhere",
+    welcome?.kind === "welcome" && welcome.offers.length === algerOnSale && welcome.offers.some((o) => o.facultyYearId === alg3a.id && o.openElsewhere),
+    JSON.stringify(welcome),
+  );
+  expect("view: none while unverified", (await getTrialView(student.id, alger.id, false, new Date(), days)) === null);
   const started = new Date();
   const result = await startTrial(student.id, alger.id, alg3a.id, started, days);
   expect("trial started", result.ok && result.facultySlug === "alger" && result.levelSlug === "3a", JSON.stringify(result));
@@ -114,6 +128,23 @@ async function main() {
   expect("audit row with the faculty", audit?.action === "CREATE" && audit.facultyId === alger.id && audit.actorId === student.id);
   const running = await getTrialState(student.id, new Date(), days);
   expect("state running", running.kind === "running" && running.subscriptionId === trial.id);
+  const runningView = await getTrialView(student.id, oran.id, true, new Date(), days);
+  expect(
+    "view from Oran: running Alger trial, its labels and no paid period after",
+    runningView?.kind === "running" &&
+      runningView.subscriptionId === trial.id &&
+      runningView.levelLabel.endsWith("· Alger") &&
+      runningView.facultySlug === "alger" &&
+      runningView.levelSlug === "3a" &&
+      !runningView.paidNext,
+    JSON.stringify(runningView),
+  );
+  expect("result carries the subscription id", result.ok && result.subscriptionId === trial.id);
+  const trialPage = await getSubscriptionPageData(student.id, alger.id, new Date());
+  expect(
+    "subscription page: trial row, 3A offer kept as Acheter during the trial",
+    trialPage.subscriptions.some((r) => r.facultyYearId === alg3a.id && r.trial) && trialPage.years.find((y) => y.id === alg3a.id)?.duringTrial === true,
+  );
 
   console.log("2. One trial per account");
   const again = await startTrial(student.id, oran.id, ora3a.id, new Date(), days);
@@ -207,6 +238,15 @@ async function main() {
   expect("state ended", ended.kind === "ended" && ended.subscriptionId === trial.id);
   expect("state none 8 days after the end", (await getTrialState(student.id, new Date(Date.now() + 6 * DAY), days)).kind === "none");
   for (const id of sessions) expect("session locked", (await loadOwnedSession(student.id, id))?.locked === true);
+  const endedView = await getTrialView(student.id, alger.id, true, new Date(), days);
+  expect("view: ended", endedView?.kind === "ended" && endedView.subscriptionId === trial.id);
+  const trialYears = await trialOnlyYearIds(student.id, [alg3a.id, ora3a.id]);
+  expect("Alger 3A is a trial-only year (lock says Activer), Oran 3A not", trialYears.has(alg3a.id) && !trialYears.has(ora3a.id));
+  const algerSession = sessions[0];
+  const lockedLoad = await getPlayerData(student.id, "alger", algerSession, null);
+  expect("player lock screen from the trial", lockedLoad.status === "locked" && lockedLoad.fromTrial, JSON.stringify(lockedLoad));
+  const history = await getExamHistory(student.id, alger.id, null, [], {});
+  expect("history card from the trial", history.page.sessions.some((s) => s.id === algerSession && s.locked && s.fromTrial));
   if (answered) expect("answers kept", (await prisma.sessionQuestion.count({ where: { sessionId: answered.sessionId, answeredAt: { not: null } } })) === 1);
 
   console.log("8. Buying during the trial starts at its end");
@@ -221,19 +261,23 @@ async function main() {
     buyerRows.length === 2 && buyerRows[0].source === "TRIAL" && buyerRows[1].source === "CODE" && buyerRows[1].startsAt.getTime() === buyerRows[0].expiresAt.getTime(),
   );
   expect("state none once paid (after the trial)", (await getTrialState(buyer.id, new Date(Date.now() + 4 * DAY), days)).kind === "none");
+  const buyerView = await getTrialView(buyer.id, alger.id, true, new Date(), days);
+  expect("view during the trial: paid period next (no popup)", buyerView?.kind === "running" && buyerView.paidNext);
+  expect("a paid year is never trial-only", !(await trialOnlyYearIds(buyer.id, [alg3a.id])).has(alg3a.id));
+  const buyerShell = await getShellData(buyer.id, alger.id);
+  expect("shell data carries the trial view", buyerShell?.trial?.kind === "running");
+  const page = await getSubscriptionPageData(buyer.id, alger.id, new Date());
+  const offer3a = page.years.find((y) => y.id === alg3a.id);
+  expect("renewed trial: offer says Renouveler, not during trial", offer3a?.duringTrial === false && page.subscriptions.some((r) => r.trial));
 
-  console.log("9. Résidanat trial");
+  console.log("9. No Résidanat trial (1st to 6th year only)");
   const algRes = await yearOf("alger", "residanat");
-  const oraRes = await yearOf("oran", "residanat");
   if (algRes?.isActive) {
     const res = await tempStudent("residanat");
     const resTrial = await startTrial(res.id, alger.id, algRes.id, new Date(), days);
-    expect("Résidanat trial started", resTrial.ok);
-    const algerYears = await prisma.facultyYear.findMany({ where: { facultyId: alger.id, isActive: true }, select: { id: true } });
-    const open = await getAccessibleFacultyYearIds(res.id, alger.id);
-    expect("every active Alger year open", algerYears.every((y) => open.includes(y.id)));
-    const oranOpen = await getAccessibleFacultyYearIds(res.id, oran.id);
-    if (oraRes?.isActive) expect("Oran Résidanat open by visit, Oran 3A closed", oranOpen.includes(oraRes.id) && !oranOpen.includes(ora3a.id), JSON.stringify(oranOpen));
+    expect("Résidanat trial refused as not on sale", !resTrial.ok && resTrial.code === "not-on-sale", JSON.stringify(resTrial));
+    expect("Résidanat not in the welcome offers", !welcome || welcome.kind !== "welcome" || !welcome.offers.some((o) => o.facultyYearId === algRes.id));
+    expect("nothing created", (await prisma.subscription.count({ where: { userId: res.id } })) === 0);
   } else console.log("  – Alger Résidanat not open: skipped");
 
   console.log("10. Not on sale, staff and feature off");
@@ -252,6 +296,7 @@ async function main() {
   const staff = await startTrial(admin.id, alger.id, alg3a.id, new Date(), days);
   expect("staff refused not-student", !staff.ok && staff.code === "not-student");
   expect("staff: state off", (await getTrialState(admin.id, new Date(), days)).kind === "off");
+  expect("staff: no trial in the shell", (await getShellData(admin.id, alger.id))?.trial === null);
   const off = await startTrial(fresh.id, alger.id, alg3a.id, new Date(), 0);
   expect("FREE_TRIAL_DAYS=0: refused off", !off.ok && off.code === "off");
   expect("FREE_TRIAL_DAYS=0: state off", (await getTrialState(fresh.id, new Date(), trialDays({ FREE_TRIAL_DAYS: "0" }))).kind === "off");

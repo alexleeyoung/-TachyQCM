@@ -21,6 +21,9 @@ import { useSelectedYear } from "@/hooks/use-selected-year";
 import { facultyPath } from "@/lib/faculty/paths";
 import { cn } from "@/lib/utils";
 import { findYearSubscription, YEAR_WARNING_DAYS, yearCardLine, yearMenuLine } from "@/lib/years";
+import { TrialCountdown, useTrialCountdownText } from "@/components/trial/TrialCountdown";
+import { activateTrialHref, trialOpensYear } from "@/lib/subscriptions/trial-popup";
+import type { TrialPeriodView } from "@/types/trial";
 
 /**
  * The sidebar footer card: the selected year and its expiry, and (with several open years)
@@ -28,7 +31,7 @@ import { findYearSubscription, YEAR_WARNING_DAYS, yearCardLine, yearMenuLine } f
  */
 export function SidebarYearCard() {
   const { activeYears, year, setYear, withYear } = useSelectedYear();
-  const { subscriptions, user } = useShellData();
+  const { subscriptions, user, trial } = useShellData();
   const { state, isMobile } = useSidebar();
   const { isPending, startTransition } = usePendingTransition();
   // Shows the chosen year at once; the page keeps the old year (dimmed) until the new data arrives
@@ -44,7 +47,14 @@ export function SidebarYearCard() {
 
   const shown = activeYears.find((y) => y.slug === shownSlug) ?? year;
   const subscription = shown ? findYearSubscription(subscriptions, shown.id) : undefined;
-  const line = yearCardLine(subscription, user.role !== "USER");
+  // Free trial: "Essai gratuit · 2 j 5 h" (or "via essai · 3A Alger") instead of the expiry
+  const trialVia = trialOpensYear(trial, subscription);
+  const trialRunning = trial?.kind === "running" ? trial : null;
+  const countdown = useTrialCountdownText(trialVia && trialRunning ? trialRunning.expiresAt : null);
+  const line =
+    trialVia === "visit" && trialRunning
+      ? `via essai · ${trialRunning.levelShortLabel}`
+      : (countdown ?? yearCardLine(subscription, user.role !== "USER"));
   const canPick = activeYears.length > 1;
 
   const menu = (side: "top" | "right", trigger: ReactNode) => (
@@ -114,7 +124,11 @@ export function SidebarYearCard() {
         />
         {canPick && <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" aria-hidden="true" />}
       </span>
-      {line && <span className="mt-0.5 block text-muted-foreground">{line}</span>}
+      {trialVia === "direct" && trialRunning ? (
+        <TrialCountdown expiresAt={trialRunning.expiresAt} className="mt-0.5 block" />
+      ) : (
+        line && <span className="mt-0.5 block text-muted-foreground">{line}</span>
+      )}
     </>
   );
 
@@ -135,7 +149,26 @@ export function SidebarYearCard() {
       ) : (
         <div className="p-3.5">{head}</div>
       )}
-      <RenewRow yearSlug={shown.slug} subscription={subscription} withYear={withYear} />
+      {trialVia && trialRunning ? (
+        <TrialActivateRow trial={trialRunning} />
+      ) : (
+        <RenewRow yearSlug={shown.slug} subscription={subscription} withYear={withYear} />
+      )}
+    </div>
+  );
+}
+
+/** Under a year opened by the running trial: "Activer" (like "Renouveler"), to the trial's faculty. */
+function TrialActivateRow({ trial }: { trial: TrialPeriodView }) {
+  return (
+    <div className="-mt-1 flex items-center justify-between gap-2 px-3.5 pb-3.5">
+      <span className="text-muted-foreground">Abonne-toi pour garder l&apos;accès</span>
+      <Link
+        href={activateTrialHref(trial)}
+        className="rounded-sm font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <LinkPendingLabel>Activer</LinkPendingLabel>
+      </Link>
     </div>
   );
 }

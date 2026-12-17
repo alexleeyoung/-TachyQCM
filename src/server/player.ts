@@ -7,6 +7,7 @@ import { examDeadline, isPastDeadline } from "@/lib/sessions/time";
 import { examLabel } from "@/lib/sessions/exams";
 import { getAccessibleFacultyYearIds } from "@/server/access";
 import { commentCountsFor } from "@/server/comments";
+import { trialOnlyYearIds } from "@/server/trial";
 import type { Correction, MapEntry, OptionStats, PlayerData, PlayerLoad, PlayerQuestion } from "@/types/player";
 
 // Session player (overview, Business Rule 5). The student never receives
@@ -303,7 +304,10 @@ export async function getPlayerData(
   let { session } = owned;
   const sessionFaculty = session.facultyYear.faculty.slug;
   if (sessionFaculty !== facultySlug) return { status: "moved", facultySlug: sessionFaculty };
-  if (owned.locked) return { status: "locked", name: session.name, year: sessionYear(session) };
+  if (owned.locked) {
+    const fromTrial = (await trialOnlyYearIds(userId, [session.facultyYearId])).size > 0;
+    return { status: "locked", name: session.name, year: sessionYear(session), fromTrial };
+  }
 
   const now = new Date();
   if (!session.startedAt) {

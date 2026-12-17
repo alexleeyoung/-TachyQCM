@@ -123,7 +123,7 @@ export function ActivationDialog({ open, items, total, currentFacultySlug, onClo
   if (!desktop) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent className="max-h-[92dvh]">
+        <DrawerContent className="max-h-[92dvh]" data-blocking-dialog="">
           <div className="grid gap-4 overflow-y-auto px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-center">
             <Celebration />
             <div className="grid gap-1">
@@ -140,7 +140,7 @@ export function ActivationDialog({ open, items, total, currentFacultySlug, onClo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" data-blocking-dialog="">
         <div className="grid gap-4 text-center">
           <Celebration />
           <div className="grid gap-1">

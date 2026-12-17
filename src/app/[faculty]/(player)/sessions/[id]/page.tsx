@@ -35,7 +35,7 @@ async function Player({ params, searchParams }: Pick<Props, "params" | "searchPa
   if (load.status === "moved") {
     redirect(`${facultyPath(load.facultySlug, `/sessions/${id}`)}${position ? `?q=${position}` : ""}`);
   }
-  if (load.status === "locked") return <LockedSession name={load.name} year={load.year} />;
+  if (load.status === "locked") return <LockedSession name={load.name} year={load.year} fromTrial={load.fromTrial} />;
   // A new key when the session is finished: the player starts over in review mode
   return <SessionPlayer key={load.data.session.completedAt ?? "open"} data={load.data} />;
 }

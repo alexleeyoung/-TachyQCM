@@ -97,5 +97,6 @@ export type PlayerLoad =
   | { status: "not-found" }
   /** The URL faculty isn't the session's: the page redirects to the right URL. */
   | { status: "moved"; facultySlug: string }
-  | { status: "locked"; name: string; year: { name: string; slug: string } }
+  /** `fromTrial`: the year's only periods were free trials ("Activer" instead of "Renouveler"). */
+  | { status: "locked"; name: string; year: { name: string; slug: string }; fromTrial: boolean }
   | { status: "ok"; data: PlayerData };

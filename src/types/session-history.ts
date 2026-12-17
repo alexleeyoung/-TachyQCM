@@ -56,6 +56,7 @@ export interface HistoryRow {
   createdAt: string;
   updatedAt: string;
   locked: boolean;
+  facultyYearId: string;
   /** 1 for a first session, 2 for its "Nouvelle tentative"… (chain of retry_of_id, depth ≤ 20). */
   attempt: number;
   /** Matches the search (computed in SQL, accent-insensitive). */
@@ -68,6 +69,8 @@ export interface HistorySession extends HistoryRow {
   /** Rounded % of correct answers among the answered ones; null when it can't be shown yet. */
   score: number | null;
   typeCounts: TypeCounts;
+  /** Locked, and the year's only periods were free trials: "Activer" instead of "Renouveler". */
+  fromTrial?: boolean;
 }
 
 export interface HistoryCombo {

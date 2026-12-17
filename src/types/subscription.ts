@@ -17,6 +17,8 @@ export interface SubscriptionYearRow {
   renewed: boolean;
   daysLeft: number;
   sourceLabel: string;
+  /** The current (or last) period is the free trial (part 2): countdown, "Activer", "Essai terminé". */
+  trial: boolean;
 }
 
 /** A faculty year on sale: `id` is the FacultyYear id. */
@@ -34,6 +36,8 @@ export interface YearOffer {
   /** Coverage end when the year is active, else null. */
   coverageEnd: string | null;
   pendingProof: boolean;
+  /** The year runs on the free trial with nothing after it: "Acheter" + "commencera à la fin de ton essai" (T7). */
+  duringTrial: boolean;
   /**
    * Cross-faculty part 2 (V5): the same level bought in another faculty already opens it here:
    * the source faculty ("Alger"), its slug ("Gérer") and level slug. Null otherwise.

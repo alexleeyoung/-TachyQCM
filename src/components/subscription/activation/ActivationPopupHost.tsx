@@ -5,16 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { dismissActivationsAction, pendingActivationsAction } from "@/actions/subscription-notifications";
 import { useFaculty } from "@/components/faculty/FacultyProvider";
 import { useShellData } from "@/components/layout/DashboardShellProvider";
+import { OVERLAY_WAIT_MS, overlayOnScreen } from "@/components/shared/overlays";
 import { ActivationDialog } from "@/components/subscription/activation/ActivationDialog";
 import { ACTIVATION_EVENT, UNREAD_EVENT } from "@/lib/auth/session";
 import type { PendingActivations } from "@/types/activation";
 
-/** A splash (intro or faculty travel) is on screen: the popup waits for it to close. */
-function splashOnScreen(): boolean {
-  return [...document.querySelectorAll(".splash-scene")].some((el) => el.getClientRects().length > 0);
-}
-
-const SPLASH_WAIT_MS = 400;
 
 /**
  * Payment success: opens the success popup when an activation is waiting, on load (shell count)
@@ -56,8 +51,9 @@ export function ActivationPopupHost() {
     if (pending <= 0 || open) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tryOpen = () => {
-      if (splashOnScreen()) {
-        timer = setTimeout(tryOpen, SPLASH_WAIT_MS);
+      // A splash, the "déconnecté" dialog or a trial popup: wait for it to close
+      if (overlayOnScreen()) {
+        timer = setTimeout(tryOpen, OVERLAY_WAIT_MS);
         return;
       }
       void load();

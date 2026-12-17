@@ -37,7 +37,7 @@ describe("startTrialAction", () => {
   });
 
   it("checks the active session and limits per IP and per user", async () => {
-    startTrial.mockResolvedValueOnce({ ok: true, expiresAt: new Date(), facultySlug: "alger", levelSlug: "3a" });
+    startTrial.mockResolvedValueOnce({ ok: true, subscriptionId: "s1", expiresAt: new Date(), facultySlug: "alger", levelSlug: "3a" });
     await startTrialAction(input);
     expect(requireActiveUser).toHaveBeenCalled();
     expect(checkRateLimits).toHaveBeenCalledWith([
@@ -74,10 +74,14 @@ describe("startTrialAction", () => {
   });
 
   it("starts the trial in the URL's faculty and returns the dashboard of that level", async () => {
-    startTrial.mockResolvedValueOnce({ ok: true, expiresAt: new Date(), facultySlug: "alger", levelSlug: "3a" });
+    const expiresAt = new Date("2026-12-20T13:05:00Z");
+    startTrial.mockResolvedValueOnce({ ok: true, subscriptionId: "s1", expiresAt, facultySlug: "alger", levelSlug: "3a" });
     const result = await startTrialAction(input);
     expect(startTrial).toHaveBeenCalledWith("u1", "f-alger", "fy-3a");
     expect(refresh).toHaveBeenCalled();
-    expect(result).toEqual({ success: true, data: { dashboardHref: "/alger/dashboard?year=3a" } });
+    expect(result).toEqual({
+      success: true,
+      data: { dashboardHref: "/alger/dashboard?year=3a", subscriptionId: "s1", expiresAt: expiresAt.toISOString() },
+    });
   });
 });

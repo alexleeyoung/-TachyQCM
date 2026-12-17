@@ -1,5 +1,6 @@
 import type { TypeCounts } from "@/lib/question-types";
 import type { VisitableFaculty } from "@/types/faculty";
+import type { TrialView } from "@/types/trial";
 
 export type SessionModeLabel = "BY_QCM" | "BY_EXAM";
 
@@ -92,4 +93,6 @@ export interface ShellData {
   subscriptions: ShellSubscription[];
   /** Students: every visible faculty they can open and how ("Autres facultés"); empty for staff. */
   visits: VisitableFaculty[];
+  /** Free trial (part 2): welcome offers, the running trial or one that just ended; null otherwise and for staff. */
+  trial: TrialView | null;
 }

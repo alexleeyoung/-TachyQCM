@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { LayoutGrid, LogOut, Settings, UserRound } from "lucide-react";
 
 import { signOutAction } from "@/actions/auth";
@@ -8,6 +9,7 @@ import { FacultyMenuItems } from "@/components/faculty/FacultySwitcher";
 import { useFacultyMenu } from "@/components/faculty/use-faculty-menu";
 import { useShellData } from "@/components/layout/DashboardShellProvider";
 import { ThemeRadioItems } from "@/components/layout/ThemeToggle";
+import { TrialMenuItem } from "@/components/trial/TrialChip";
 import { VIEW_META, rememberLastPath, switchTarget } from "@/components/layout/ViewSwitcher";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +28,7 @@ import { avatarColor } from "@/lib/avatar";
 import { PICKER_PATH } from "@/lib/faculty/paths";
 import { NOTIFICATION_SETTINGS_PATH } from "@/lib/notifications/rules";
 import { PROFILE_SETTINGS_PATH } from "@/lib/profile/rules";
+import { clearTrialPopupKeys } from "@/lib/subscriptions/trial-popup";
 import type { ViewSwitch } from "@/lib/view";
 
 function initials(name: string) {
@@ -50,7 +53,9 @@ export interface MenuUser {
 export function UserMenu({ viewSwitch }: { viewSwitch?: ViewSwitch }) {
   const { user } = useShellData();
   // Staff in the student shell: on phones the view switch and the theme live in this menu
-  return <UserMenuView user={user} viewSwitch={viewSwitch} changeFaculty phoneExtras={!!viewSwitch} />;
+  return (
+    <UserMenuView user={user} viewSwitch={viewSwitch} changeFaculty phoneExtras={!!viewSwitch} topItems={<TrialMenuItem />} />
+  );
 }
 
 /**
@@ -76,9 +81,11 @@ interface UserMenuViewProps {
   changeFaculty?: boolean;
   /** Below 640px: theme choice in the menu and a dot on the avatar when the view badge is set. */
   phoneExtras?: boolean;
+  /** Student shell: items above the faculty entries (the trial countdown on phones). */
+  topItems?: ReactNode;
 }
 
-export function UserMenuView({ user, viewSwitch, changeFaculty = false, phoneExtras = false }: UserMenuViewProps) {
+export function UserMenuView({ user, viewSwitch, changeFaculty = false, phoneExtras = false, topItems }: UserMenuViewProps) {
   const staff = isStaff(user.role);
   const target = viewSwitch ? switchTarget(viewSwitch) : null;
   const TargetIcon = target ? VIEW_META[target.view].icon : null;
@@ -113,6 +120,7 @@ export function UserMenuView({ user, viewSwitch, changeFaculty = false, phoneExt
           <p className="truncate text-xs text-muted-foreground">{user.email}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {topItems}
         {changeFaculty && <PhoneFacultyMenu />}
         {changeFaculty && (
           <DropdownMenuItem asChild>
@@ -151,7 +159,8 @@ export function UserMenuView({ user, viewSwitch, changeFaculty = false, phoneExt
           </div>
         )}
         <DropdownMenuSeparator />
-        <form action={signOutAction}>
+        {/* Another account on this tab gets its own trial popup */}
+        <form action={signOutAction} onSubmit={() => clearTrialPopupKeys(window.sessionStorage)}>
           <DropdownMenuItem variant="destructive" asChild>
             <button type="submit" className="w-full">
               <LogOut /> Se déconnecter

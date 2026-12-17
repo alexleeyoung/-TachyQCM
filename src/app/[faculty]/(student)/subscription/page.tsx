@@ -7,6 +7,7 @@ import { ProofRequests } from "@/components/subscription/ProofRequests";
 import { PurchaseProvider } from "@/components/subscription/PurchaseProvider";
 import { SubscriptionHero } from "@/components/subscription/SubscriptionHero";
 import { SubscriptionList } from "@/components/subscription/SubscriptionList";
+import { TrialOfferCard } from "@/components/trial/TrialOfferCard";
 import { YearOffers } from "@/components/subscription/YearOffers";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,12 +22,13 @@ import { getVisitableFaculties } from "@/server/visits";
 export const generateMetadata = facultyMetadata("Abonnement");
 
 type Params = PageProps<"/[faculty]/subscription">["params"];
+type SearchParams = PageProps<"/[faculty]/subscription">["searchParams"];
 
-export default function SubscriptionPage({ params }: PageProps<"/[faculty]/subscription">) {
+export default function SubscriptionPage({ params, searchParams }: PageProps<"/[faculty]/subscription">) {
   return (
     <div className="mx-auto grid w-full max-w-5xl min-w-0 gap-6">
       <Suspense fallback={<SubscriptionSkeleton />}>
-        <SubscriptionContent params={params} />
+        <SubscriptionContent params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   );
@@ -43,8 +45,10 @@ async function loadPage(params: Params) {
   return { faculty, data, others: otherFaculties(visits, faculty.id), now: now.getTime() };
 }
 
-async function SubscriptionContent({ params }: { params: Params }) {
-  const { faculty, data, others, now } = await loadPage(params);
+async function SubscriptionContent({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
+  const [{ faculty, data, others, now }, query] = await Promise.all([loadPage(params), searchParams]);
+  // "Activer mon abonnement" of the trial popups: opens the drawer of that year
+  const buy = typeof query.buy === "string" && data.years.some((y) => y.id === query.buy) ? query.buy : null;
 
   return (
     <>
@@ -57,7 +61,10 @@ async function SubscriptionContent({ params }: { params: Params }) {
         canUpload={data.emailVerified}
         uploadAvailable={data.receiptUploadAvailable}
         showPaymentDetails={showPaymentDetails()}
+        initialYearId={buy}
       >
+        {/* Free trial (part 2): shown only to students who can still start it here */}
+        <TrialOfferCard />
         <YearOffers years={data.years} residanatActive={data.residanatActive} />
         <ProofRequests proofs={data.proofs} />
       </PurchaseProvider>

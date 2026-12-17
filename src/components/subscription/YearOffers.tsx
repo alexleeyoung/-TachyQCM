@@ -43,6 +43,13 @@ function OfferStatus({ year, state }: { year: YearOffer; state: OfferState }) {
       </p>
     );
   }
+  if (year.duringTrial) {
+    return (
+      <p className="flex items-start gap-1.5 text-xs font-medium text-success text-pretty">
+        <Sparkles className="mt-px size-3.5 shrink-0" aria-hidden="true" /> Ton abonnement commencera à la fin de ton essai : tu ne perds aucun jour
+      </p>
+    );
+  }
   if (year.coverageEnd) {
     return (
       <p className="flex items-center gap-1.5 text-xs font-medium text-success">
@@ -129,8 +136,12 @@ export function YearOffers({ years, residanatActive }: { years: YearOffer[]; res
                         </Button>
                       )}
                       {(state === "active" || state === "buy") && (
-                        <Button variant={year.coverageEnd ? "outline" : "default"} className="mt-auto w-full" onClick={() => open(year.id)}>
-                          {year.coverageEnd ? "Renouveler" : "Acheter"} <ArrowRight />
+                        <Button
+                          variant={year.coverageEnd && !year.duringTrial ? "outline" : "default"}
+                          className="mt-auto w-full"
+                          onClick={() => open(year.id)}
+                        >
+                          {year.coverageEnd && !year.duringTrial ? "Renouveler" : "Acheter"} <ArrowRight />
                         </Button>
                       )}
                     </div>

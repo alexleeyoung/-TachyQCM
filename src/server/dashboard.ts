@@ -14,6 +14,7 @@ import { getVisitableFaculties } from "@/server/visits";
 import { unreadCount } from "@/server/notifications";
 import { pendingActivationCount } from "@/server/subscription-notifications";
 import { getStaffCounts, staffBadge } from "@/server/staff";
+import { getTrialView } from "@/server/trial";
 import type {
   ContinueSession,
   DashboardStats,
@@ -80,7 +81,7 @@ export const getShellData = cache(
   });
   const yearIdsPromise = getAccessibleFacultyYearIds(userId, facultyId);
   const commentsPromise = commentsEnabledFor(userId);
-  const [user, yearRows, subscriptions, staffCounts, commentsEnabled, unread, visits, activations] = await Promise.all([
+  const [user, yearRows, subscriptions, staffCounts, commentsEnabled, unread, visits, activations, trial] = await Promise.all([
     userPromise,
     yearIdsPromise.then((yearIds) =>
       prisma.facultyYear.findMany({
@@ -96,6 +97,8 @@ export const getShellData = cache(
     unreadCount(userId),
     getVisitableFaculties(userId),
     userPromise.then((u) => (u?.role === "USER" ? pendingActivationCount(userId, now) : 0)),
+    // Free trial part 2: welcome / running / ended popups and the countdown (students only)
+    userPromise.then((u) => (u?.role === "USER" ? getTrialView(userId, facultyId, u.emailVerified !== null, now) : null)),
   ]);
   if (!user || !staffCounts) return null;
   // A visited year carries its source; a direct subscription of the same year wins (listed first)
@@ -121,6 +124,7 @@ export const getShellData = cache(
     years: yearRows.map((y) => ({ id: y.id, slug: y.studyYear.slug, name: y.studyYear.name, visitFrom: visitFrom.get(y.id) ?? null })),
     subscriptions: [...subscriptions, ...visitYears],
     visits,
+    trial,
   };
   },
 );

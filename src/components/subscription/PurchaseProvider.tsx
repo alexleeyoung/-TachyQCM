@@ -35,16 +35,30 @@ interface PurchaseProviderProps {
   canUpload: boolean;
   uploadAvailable: boolean;
   showPaymentDetails: boolean;
+  /** `?buy=<facultyYearId>` (the trial's "Activer mon abonnement"): the drawer opens on that year. */
+  initialYearId?: string | null;
   children: React.ReactNode;
 }
 
-export function PurchaseProvider({ years, canUpload, uploadAvailable, showPaymentDetails, children }: PurchaseProviderProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+/** Drops `?buy=` once the drawer closes, so a reload doesn't open it again. */
+function forgetBuyParam() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("buy")) return;
+  url.searchParams.delete("buy");
+  window.history.replaceState(window.history.state, "", url);
+}
+
+export function PurchaseProvider({ years, canUpload, uploadAvailable, showPaymentDetails, initialYearId = null, children }: PurchaseProviderProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(initialYearId);
   const isMobile = useIsMobile();
   // A level already open by a visit is never bought here (V5; the server refuses it too)
   const index = years.findIndex((y) => y.id === selectedId && !y.includedBy);
   const year = index >= 0 ? years[index] : null;
-  const onOpenChange = (open: boolean) => !open && setSelectedId(null);
+  const close = () => {
+    setSelectedId(null);
+    forgetBuyParam();
+  };
+  const onOpenChange = (open: boolean) => !open && close();
 
   const content = year && (
     // Keyed by year: switching years (or reopening) starts a fresh form
@@ -56,7 +70,7 @@ export function PurchaseProvider({ years, canUpload, uploadAvailable, showPaymen
       uploadAvailable={uploadAvailable}
       showPaymentDetails={showPaymentDetails}
       isMobile={isMobile}
-      onClose={() => setSelectedId(null)}
+      onClose={close}
     />
   );
 
@@ -118,7 +132,7 @@ function PaymentContent({ year, index, canUpload, uploadAvailable, showPaymentDe
           </span>
           <div className="min-w-0 flex-1">
             <Title className="text-lg font-semibold">
-              {year.coverageEnd ? "Renouveler" : "Acheter"} {year.name} · {faculty.name}
+              {year.coverageEnd && !year.duringTrial ? "Renouveler" : "Acheter"} {year.name} · {faculty.name}
             </Title>
             <Description className="text-sm text-muted-foreground">
               {year.launchLabel && (
