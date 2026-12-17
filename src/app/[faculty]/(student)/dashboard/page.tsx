@@ -10,6 +10,7 @@ import { SubscriptionsCard } from "@/components/dashboard/SubscriptionsCard";
 import { WeakestCourses } from "@/components/dashboard/WeakestCourses";
 import { NewExamsBanner } from "@/components/dashboard/NewExamsBanner";
 import { NoActiveYearCard } from "@/components/dashboard/NoActiveYearCard";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 import { shouldTouchVisit } from "@/lib/faculty/new-exams";
 import { resolveYear } from "@/lib/years";
 import { getAccessibleFacultyYearIds } from "@/server/access";
@@ -44,6 +45,7 @@ export default function DashboardPage({ params, searchParams }: Props) {
       <Suspense fallback={<DashboardBodySkeleton />}>
         <DashboardBody params={params} searchParams={searchParams} />
       </Suspense>
+      <SiteFooter className="max-w-none px-0" />
     </DashboardPageFrame>
   );
 }

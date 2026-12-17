@@ -6,13 +6,17 @@ import { LogoMark } from "@/components/brand/LogoMark";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { visibleSocialLinks, type SocialLink } from "@/lib/constants/social";
 import { PICKER_PATH } from "@/lib/faculty/paths";
+import { cn } from "@/lib/utils";
 
-/** Slim transparent footer: "TachyQCM by OFOG", social accounts, tagline (faculty picker). */
-export function SiteFooter() {
+/**
+ * Slim transparent footer: "TachyQCM by OFOG", social accounts, tagline.
+ * `className` sizes the inner container (inside a padded page, e.g. the dashboard: "max-w-none px-0").
+ */
+export function SiteFooter({ className }: { className?: string }) {
   const links = visibleSocialLinks();
   return (
     <footer className="mt-auto w-full">
-      <div className="mx-auto w-full max-w-5xl px-4 md:px-8">
+      <div className={cn("mx-auto w-full max-w-5xl px-4 md:px-8", className)}>
         <div aria-hidden="true" className="h-px bg-linear-to-r from-transparent via-border to-transparent" />
         <div className="flex flex-col items-center gap-4 py-6 md:flex-row md:justify-between">
           <Link
