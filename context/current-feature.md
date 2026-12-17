@@ -1,15 +1,12 @@
 # Current Feature
 
-Session limits: a session par questions holds at most 350 questions, a session par examen at most 6 exams.
+<!-- Feature name and a short description -->
 
 ## Status
 
-In Progress
+<!--Not Started | In Progress | Complete -->
 
 ## Goals
-
-- `MAX_SESSION_QUESTIONS = 350`: the QCM builder's slider and "Tout" stop at 350; above it, 350 questions are drawn at random (clinical cases whole); the server caps every by-QCM creation (favorites included) and Zod refuses a larger limit.
-- `MAX_SESSION_EXAMS` 10 → 6: catalog cards, tray, URL, quick picks and validation follow the constant; header text "jusqu'à 6 examens".
 
 <!-- Goals and requirements -->
 
@@ -133,3 +130,4 @@ In Progress
 - **2026-12-17 – Fix: Note badge in the player (completed)**: Owner request: when a question has a note, its note icon shows it. New `NoteIcon` (`src/components/sessions/player/`): the `NotebookPen` icon with a small red "1" badge (`bg-danger`) on its corner when the question has a note, `sr-only` "1 note enregistrée". Used in the question card header (icon shown only with a note, opens it), the "Ma note" button under the correction (`CorrectionPanel` gets `hasNote`), the top bar ⋯ menu (`PlayerTopBar` gets `hasNote`) and, for clinical cases, each row's note icon and ⋯ menu (`CaseQuestionItem`). Client only. 972 tests, type-check, lint and build pass. Browser: left to the owner.
 - **2026-12-17 – Fix: Favorite star in the player (completed)**: Owner request: a favorite question shows a filled orange star (`fill-qroc`, like the ⋯ menu). `QuestionCard` header: the star and the note icon sit together at the right, vertically centered (`flex h-5 items-center`, buttons `flex items-center`); the new optional `onFavorite` prop makes the star a "Retirer des favoris" button in the player (`SessionPlayer`), read-only uses of the card (favorites page, discussion) show a static star. Clinical case rows (`CaseQuestionItem`) show the star next to the flag and note icons, with ", favori" for screen readers. Client only. 972 tests, type-check, lint and build pass. Browser: left to the owner.
 - **2026-12-17 – Sidebar: Étude reordered (completed)**: Owner request to improve the "Étude" section of the student sidebar. Order now: Sessions par questions, Sessions par examen, Favoris, Statistiques (moved from "Autres"), then the "Bientôt" items ECOS and Flashcards last so the working links sit together; "Autres" keeps Mes commentaires, Abonnement and Autres facultés. A "Révision ciblée" group (Mes erreurs / Jamais vues shortcuts into the QCM builder with the selected year's counts from the shell data) was built and removed at the owner's request before commit; in-progress / favorites counts and a "Mes notes" page not built. Config only in `src/lib/navigation.ts`, no server or migration change. Sidebar tests updated (order, "Bientôt" last in each section, Statistiques lit on its page); 974 tests, type-check, lint (old `sLate` warning only) and build pass. Browser: left to the owner.
+- **2026-12-17 – Session limits: 350 questions and 6 exams (completed)**: Owner request. Session par questions: `MAX_SESSION_QUESTIONS = 350` and `questionCap` in `src/lib/sessions/filters.ts`; `effectiveLimit` never goes above it; the slider and the "Tout" button (labelled "350" when more match) stop there, with the line "350 questions maximum par session : elles seront tirées au hasard parmi les n." (random draw by units, clinical cases whole); `createQcmSessionSchema` refuses a limit above 350 and `createQcmSession` caps every creation (`Réviser mes favoris` included). Session par examen: `MAX_SESSION_EXAMS` 10 → 6 (cards, tray, URL, "Mêmes périodes" and validation follow it; header text built from the constant). Sessions created before keep their questions, and "Nouvelle tentative" copies them as they are. Overview updated. 3 new Vitest tests, 977 pass; type-check, lint (old `sLate` warning only) and build pass. Not checked in the browser.
