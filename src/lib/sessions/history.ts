@@ -2,6 +2,7 @@
 // QCM session of the year as light rows (search already decided in SQL), then filters, counts
 // the facets, sorts and pages them here, so the list and its counts always agree.
 
+import { plural } from "@/lib/format";
 import { first, list, oneOf, type Params } from "@/lib/sessions/url";
 import { kindLabel } from "@/lib/sessions/filters";
 import type { RandomFn } from "@/lib/sessions/draw";
@@ -435,16 +436,37 @@ export function restartVariantSummary(variant: Exclude<RestartVariant, "all">, c
   return `Une nouvelle session reprend ${what} (les cas cliniques restent entiers), dans le même mode. Cette session est conservée.`;
 }
 
-/** Text of the delete confirmation. */
-export function deleteSummary(answered: number): string {
+export const EXAM_PROGRESS_NOTE =
+  "Ta progression sur ces examens dans le catalogue (En cours / score) sera recalculée sans cette session.";
+
+/** Text of the delete confirmation; an exam session with answers adds the catalog progress line. */
+export function deleteSummary(answered: number, mode: HistoryMode = "qcm"): string {
   if (answered === 0) return "Cette session n'a pas encore été commencée.";
   const answers = answered === 1 ? "La réponse" : `Les ${answered} réponses`;
   const verb = answered === 1 ? "sera supprimée. Elle ne comptera" : "seront supprimées. Elles ne compteront";
-  return `${answers} de cette session ${verb} plus dans « Jamais vues », « Mes erreurs » et la progression des examens. Tes statistiques par cours sont conservées. Cette action est définitive.`;
+  const text = `${answers} de cette session ${verb} plus dans « Jamais vues », « Mes erreurs » et la progression des examens. Tes statistiques par cours sont conservées. Cette action est définitive.`;
+  return mode === "exam" ? `${text} ${EXAM_PROGRESS_NOTE}` : text;
 }
 
-/** Text of the restart confirmation. */
-export function restartSummary(s: Pick<HistoryRow, "questionsCount" | "answered"> & { score: number | null }): string {
+const RESTART_EXAMS_SHOWN = 3;
+
+/** "l'examen « A »" / "les 2 mêmes examens (« A », « B »)" / "… (« A », « B », « C » +2)". */
+function restartExamsText(labels: string[]): string {
+  if (labels.length === 1) return `l'examen « ${labels[0]} »`;
+  const shown = labels.slice(0, RESTART_EXAMS_SHOWN).map((l) => `« ${l} »`).join(", ");
+  const more = labels.length > RESTART_EXAMS_SHOWN ? ` +${labels.length - RESTART_EXAMS_SHOWN}` : "";
+  return `les ${labels.length} mêmes examens (${shown}${more})`;
+}
+
+/** Text of the restart confirmation; an exam session names its exams (same order, never shuffled). */
+export function restartSummary(
+  s: Pick<HistoryRow, "questionsCount" | "answered"> & { score: number | null; mode?: HistoryMode; exams?: { label: string }[] },
+): string {
   const current = `${s.answered}/${s.questionsCount}${s.score !== null ? ` · ${s.score} %` : ""}`;
-  return `Une nouvelle session avec les mêmes ${s.questionsCount} questions va commencer à la question 1. Ta tentative actuelle (${current}) est conservée dans tes anciennes sessions.`;
+  const kept = `Ta tentative actuelle (${current}) est conservée dans tes anciennes sessions.`;
+  const questions = plural(s.questionsCount, "question");
+  if (s.mode === "exam" && s.exams && s.exams.length > 0) {
+    return `Une nouvelle session reprend ${restartExamsText(s.exams.map((e) => e.label))}, ${questions}, dans le même ordre, et va commencer à la question 1. ${kept}`;
+  }
+  return `Une nouvelle session avec les mêmes ${s.questionsCount} questions va commencer à la question 1. ${kept}`;
 }

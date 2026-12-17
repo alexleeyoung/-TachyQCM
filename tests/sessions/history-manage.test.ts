@@ -64,6 +64,24 @@ describe("names and texts", () => {
     expect(restartSummary({ questionsCount: 80, answered: 34, score: 62 })).toContain("(34/80 · 62 %)");
     expect(restartSummary({ questionsCount: 80, answered: 34, score: null })).toContain("(34/80)");
   });
+
+  it("names the exams of an exam session in the restart text, in their order", () => {
+    const one = restartSummary({ questionsCount: 1, answered: 0, score: null, mode: "exam", exams: [{ label: "Cardiologie 2024 · P2 · Externat" }] });
+    expect(one).toContain("l'examen « Cardiologie 2024 · P2 · Externat », 1 question, dans le même ordre");
+    const two = restartSummary({ questionsCount: 48, answered: 48, score: 75, mode: "exam", exams: [{ label: "B" }, { label: "A" }] });
+    expect(two).toContain("les 2 mêmes examens (« B », « A »), 48 questions");
+    expect(two).toContain("(48/48 · 75 %)");
+    const five = restartSummary({ questionsCount: 90, answered: 0, score: null, mode: "exam", exams: ["A", "B", "C", "D", "E"].map((label) => ({ label })) });
+    expect(five).toContain("les 5 mêmes examens (« A », « B », « C » +2)");
+    // A QCM session (or an exam session without labels) keeps the QCM text
+    expect(restartSummary({ questionsCount: 10, answered: 0, score: null, mode: "exam", exams: [] })).toContain("mêmes 10 questions");
+  });
+
+  it("adds the catalog progress line to the delete text of an answered exam session only", () => {
+    expect(deleteSummary(3, "exam")).toMatch(/Cette action est définitive\. Ta progression sur ces examens dans le catalogue .* recalculée sans cette session\.$/);
+    expect(deleteSummary(3)).not.toContain("catalogue");
+    expect(deleteSummary(0, "exam")).toBe("Cette session n'a pas encore été commencée.");
+  });
 });
 
 describe("restartQuestionIds", () => {

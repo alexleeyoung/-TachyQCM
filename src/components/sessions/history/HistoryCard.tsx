@@ -107,8 +107,7 @@ export function HistoryCard({ session, terms, now, yearSlug, onRename, onDelete 
         </p>
       </div>
 
-      {/* Exam sessions get their other buttons in part 2 (and statistics in part 3) */}
-      <HistoryCardActions session={session} onRename={onRename} onDelete={onDelete} mainOnly={session.mode === "exam"} />
+      <HistoryCardActions session={session} onRename={onRename} onDelete={onDelete} />
     </li>
   );
 }

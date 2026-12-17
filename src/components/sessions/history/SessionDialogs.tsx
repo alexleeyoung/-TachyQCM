@@ -67,7 +67,7 @@ export function DeleteSessionDialog({ session, open, onOpenChange, onConfirm }: 
       open={open}
       onOpenChange={onOpenChange}
       title={`Supprimer « ${session.name} » ?`}
-      description={deleteSummary(session.answered)}
+      description={deleteSummary(session.answered, session.mode)}
       confirm={
         <Button className="h-10 bg-danger text-danger-foreground hover:bg-danger/90 md:h-8" onClick={onConfirm}>
           <Trash2 aria-hidden="true" /> Supprimer

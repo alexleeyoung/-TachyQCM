@@ -18,32 +18,24 @@ interface HistoryCardActionsProps {
   onDelete: () => void;
   /** On the statistics page itself: no "Statistiques" button, no top border. */
   onStatsPage?: boolean;
-  /** Only the main button (exam sessions until their other buttons ship). */
-  mainOnly?: boolean;
 }
 
 type Open = "restart" | "rename" | "delete" | null;
 
 /** Reprendre · Statistiques · Nouvelle tentative · Renommer · Supprimer (no ⋮ menu). */
-export function HistoryCardActions({ session, onRename, onDelete, onStatsPage, mainOnly }: HistoryCardActionsProps) {
+export function HistoryCardActions({ session, onRename, onDelete, onStatsPage }: HistoryCardActionsProps) {
   const [open, setOpen] = useState<Open>(null);
   const actions = cardActions(session);
   const quoted = `« ${session.name} »`;
   const onOpenChange = (next: boolean) => !next && setOpen(null);
-
-  if (mainOnly) {
-    return (
-      <div className="flex items-center gap-1 border-t pt-3">
-        <MainButton session={session} kind={actions.resume.kind} label={actions.resume.label} />
-      </div>
-    );
-  }
+  // Exam sessions get their statistics page in part 3
+  const showStats = !onStatsPage && session.mode === "qcm";
 
   return (
     <div className={cn("flex items-center gap-1", !onStatsPage && "border-t pt-3")}>
       <MainButton session={session} kind={actions.resume.kind} label={actions.resume.label} />
       <div className="ml-auto flex items-center gap-0.5">
-        {!onStatsPage && (
+        {showStats && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button variant="ghost" size="icon" className={ICON_CLASS} asChild>

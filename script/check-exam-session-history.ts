@@ -3,7 +3,8 @@
 // Calls the real service against the seeded dev branch (dev branch only). A temporary student
 // subscribed to Alger 3A gets ~30 exam sessions (one exam or several, in a chosen order, answered
 // or not), a few QCM sessions, one Oran exam session and one in an Alger year they don't have
-// (locked); another temporary student gets one exam session. Everything is deleted at the end.
+// (locked); another temporary student gets one exam session. Part 2: rename, restart and delete
+// on those sessions, plus a third student and a draft question. Everything is deleted at the end.
 // Runs tsx with `--conditions=react-server` (see check-dashboard.ts).
 
 import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL on import
@@ -13,7 +14,8 @@ import { examLabel } from "@/lib/sessions/exams";
 import { HISTORY_PAGE_SIZE } from "@/lib/sessions/history";
 import type { Params } from "@/lib/sessions/url";
 import { getAccessibleFacultyYearIds } from "@/server/access";
-import { getExamHistory, getQcmHistory } from "@/server/session-history";
+import { deleteSession, getExamHistory, getQcmHistory, renameSession, restartSession } from "@/server/session-history";
+import { getExamProgress } from "@/server/sessions";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -246,11 +248,119 @@ async function main() {
   expect("name A → Z", names.every((n, i) => i === 0 || names[i - 1].localeCompare(n, "fr", { sensitivity: "base" }) <= 0));
   const score = await history({ sort: "score" });
   expect("lowest score first: started ones first", score.page.sessions.slice(0, 6).every((s) => singles.slice(0, 6).includes(s.id)));
+
+  await cardActions({ studentId: student.id, otherId: other.id, facultyId: alger.id, yearId: year.id, X, Y, three, locked, taken: `${PREFIX} examen 1`, renamed: zThenX[1] });
+}
+
+interface CardActionsFixture {
+  studentId: string;
+  otherId: string;
+  facultyId: string;
+  yearId: string;
+  X: FixtureExam;
+  Y: FixtureExam;
+  three: string;
+  locked: string;
+  /** A name the student already uses, and a session to rename to it. */
+  taken: string;
+  renamed: string;
+}
+
+/** Part 2: rename, delete and restart on exam sessions. */
+async function cardActions(f: CardActionsFixture) {
+  const oranFaculty = await prisma.faculty.findUnique({ where: { slug: "oran" }, select: { id: true } });
+
+  console.log("Renommer");
+  const renamedFrom = (await prisma.studySession.findUniqueOrThrow({ where: { id: f.renamed }, select: { name: true } })).name;
+  const rename = await renameSession(f.studentId, f.facultyId, f.renamed, f.taken, renamedFrom);
+  expect("taken name deduped", rename.ok && rename.name === `${f.taken} (2)`, JSON.stringify(rename));
+  const stale = await renameSession(f.studentId, f.facultyId, f.renamed, "Autre nom", renamedFrom);
+  expect("stale name refused", !stale.ok && stale.reason === "stale");
+  const lockedName = (await prisma.studySession.findUniqueOrThrow({ where: { id: f.locked }, select: { name: true } })).name;
+  const lockedRename = await renameSession(f.studentId, f.facultyId, f.locked, `${PREFIX} verrouillée`, lockedName);
+  expect("locked session renamed", lockedRename.ok);
+  const otherRename = await renameSession(f.otherId, f.facultyId, f.three, "Volée", `${PREFIX} Révision générale`);
+  expect("another student: not found", !otherRename.ok && otherRename.reason === "not-found");
+
+  console.log("Nouvelle tentative");
+  const before = await prisma.sessionQuestion.findMany({ where: { sessionId: f.three }, orderBy: { position: "asc" }, select: { questionId: true } });
+  const restart = await restartSession(f.studentId, f.facultyId, f.three);
+  expect("restart created", restart.ok, JSON.stringify(restart));
+  if (restart.ok) {
+    const created = await prisma.studySession.findUniqueOrThrow({
+      where: { id: restart.sessionId },
+      select: {
+        name: true,
+        mode: true,
+        shuffle: true,
+        retryOfId: true,
+        exams: { select: { examId: true } },
+        questions: { orderBy: { position: "asc" }, select: { questionId: true, answeredAt: true } },
+      },
+    });
+    const oldExams = await prisma.sessionExam.findMany({ where: { sessionId: f.three }, select: { examId: true } });
+    expect("same exams (SessionExam rows)", created.exams.map((e) => e.examId).sort().join() === oldExams.map((e) => e.examId).sort().join());
+    expect("same questions, same order", created.questions.map((q) => q.questionId).join() === before.map((q) => q.questionId).join());
+    expect("no answers copied", created.questions.every((q) => q.answeredAt === null));
+    expect("BY_EXAM, never shuffled", created.mode === "BY_EXAM" && !created.shuffle);
+    expect("linked by retry_of_id", created.retryOfId === f.three);
+    expect("name deduped", created.name === `${PREFIX} Révision générale (2)`, created.name);
+    const accessible = await getAccessibleFacultyYearIds(f.studentId, f.facultyId);
+    const listed = (await getExamHistory(f.studentId, f.facultyId, f.yearId, accessible, { q: "revision generale" })).page.sessions;
+    expect("listed as the 2nd attempt", listed.find((s) => s.id === restart.sessionId)?.attempt === 2);
+
+    const del = await deleteSession(f.studentId, f.facultyId, f.three);
+    expect("first attempt deleted", del.ok);
+    const kept = await prisma.studySession.findUnique({ where: { id: restart.sessionId }, select: { retryOfId: true } });
+    expect("the retry keeps working (retry_of_id NULL)", kept !== null && kept.retryOfId === null);
+  }
+  const lockedRestart = await restartSession(f.studentId, f.facultyId, f.locked);
+  expect("locked session: restart refused", !lockedRestart.ok && lockedRestart.reason === "locked", JSON.stringify(lockedRestart));
+  const otherRestart = await restartSession(f.otherId, f.facultyId, f.renamed);
+  expect("another student: not found", !otherRestart.ok && otherRestart.reason === "not-found");
+  if (oranFaculty) {
+    const wrongFaculty = await restartSession(f.studentId, oranFaculty.id, f.renamed);
+    expect("another faculty's URL: not found", !wrongFaculty.ok && wrongFaculty.reason === "not-found");
+    const wrongDelete = await deleteSession(f.studentId, oranFaculty.id, f.renamed);
+    expect("delete from another faculty: not found", !wrongDelete.ok);
+  }
+
+  // Every question unpublished since: a draft question of the exam, alone in a session
+  const courseId = (await prisma.question.findUniqueOrThrow({ where: { id: f.X.questionIds[0] }, select: { courseId: true } })).courseId;
+  const draft = await prisma.question.create({
+    data: { examId: f.X.id, courseId, questionType: "QROC", position: 9999, statement: `${PREFIX} brouillon`, answerText: "x", status: "DRAFT" },
+    select: { id: true },
+  });
+  const emptyId = await session({ userId: f.studentId, facultyYearId: f.yearId, name: `${PREFIX} vide`, minutesAgo: 1, exams: [{ ...f.X, questionIds: [draft.id] }] });
+  const empty = await restartSession(f.studentId, f.facultyId, emptyId);
+  expect("all questions removed: nothing created", !empty.ok && empty.reason === "empty");
+  expect("…and no new session", (await prisma.studySession.count({ where: { userId: f.studentId, retryOfId: emptyId } })) === 0);
+
+  console.log("Supprimer");
+  const third = await tempUser("third");
+  const now = Date.now();
+  await prisma.subscription.create({
+    data: { userId: third.id, facultyYearId: f.yearId, source: "ADMIN_GRANT", startsAt: new Date(now - 86_400_000), expiresAt: new Date(now + 300 * 86_400_000) },
+  });
+  const wrongOne = await session({ userId: third.id, facultyYearId: f.yearId, name: `${PREFIX} une erreur`, minutesAgo: 1, exams: [f.Y], answered: 1, correct: 0 });
+  const yCourse = (await prisma.question.findUniqueOrThrow({ where: { id: f.Y.questionIds[0] }, select: { courseId: true } })).courseId;
+  await prisma.userCourseStat.create({ data: { userId: third.id, courseId: yCourse, answeredCount: 1, correctCount: 0 } });
+  const progressOf = async () => (await getExamProgress(third.id, f.yearId)).find((p) => p.examId === f.Y.id);
+  const pBefore = await progressOf();
+  expect("catalog progress counts the session", pBefore?.answered === 1 && pBefore.wrong === 1, JSON.stringify(pBefore));
+  expect("another student can't delete it", !(await deleteSession(f.studentId, f.facultyId, wrongOne)).ok);
+  expect("deleted", (await deleteSession(third.id, f.facultyId, wrongOne)).ok);
+  const pAfter = await progressOf();
+  expect("catalog progress / « Mes erreurs » no longer count it", !pAfter || (pAfter.answered === 0 && pAfter.wrong === 0), JSON.stringify(pAfter));
+  const stat = await prisma.userCourseStat.findUnique({ where: { userId_courseId: { userId: third.id, courseId: yCourse } } });
+  expect("course statistics kept", stat?.answeredCount === 1);
+  expect("deleting twice: not found", !(await deleteSession(third.id, f.facultyId, wrongOne)).ok);
 }
 
 async function cleanup() {
-  // Users cascade to their subscriptions, sessions, exam rows and answers
+  // Users cascade to their subscriptions, sessions, exam rows and answers; then the draft question
   await prisma.user.deleteMany({ where: { email: { startsWith: `${PREFIX}-` } } });
+  await prisma.question.deleteMany({ where: { statement: `${PREFIX} brouillon` } });
 }
 
 main()
