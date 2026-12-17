@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Pencil, Play, RotateCcw, Trash2 } from "lucide-react";
+import { BarChart3, Eye, Pencil, Play, RotateCcw, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { FacultyLink } from "@/components/faculty/FacultyLink";
@@ -8,7 +8,7 @@ import { DeleteSessionDialog, RenameSessionDialog, RestartSessionDialog } from "
 import { LinkPendingIcon, LinkPendingLabel } from "@/components/shared/LinkPending";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cardActions } from "@/lib/sessions/history";
+import { HISTORY_PATH, cardActions } from "@/lib/sessions/history";
 import { cn } from "@/lib/utils";
 import type { CardActions, HistorySession } from "@/types/session-history";
 
@@ -16,21 +16,37 @@ interface HistoryCardActionsProps {
   session: HistorySession;
   onRename: (name: string) => void;
   onDelete: () => void;
+  /** On the statistics page itself: no "Statistiques" button, no top border. */
+  onStatsPage?: boolean;
 }
 
 type Open = "restart" | "rename" | "delete" | null;
 
-/** Reprendre · Nouvelle tentative · Renommer · Supprimer, all on the list page (no ⋮ menu). */
-export function HistoryCardActions({ session, onRename, onDelete }: HistoryCardActionsProps) {
+/** Reprendre · Statistiques · Nouvelle tentative · Renommer · Supprimer (no ⋮ menu). */
+export function HistoryCardActions({ session, onRename, onDelete, onStatsPage }: HistoryCardActionsProps) {
   const [open, setOpen] = useState<Open>(null);
   const actions = cardActions(session);
   const quoted = `« ${session.name} »`;
   const onOpenChange = (next: boolean) => !next && setOpen(null);
 
   return (
-    <div className="flex items-center gap-1 border-t pt-3">
+    <div className={cn("flex items-center gap-1", !onStatsPage && "border-t pt-3")}>
       <MainButton session={session} kind={actions.resume.kind} label={actions.resume.label} />
       <div className="ml-auto flex items-center gap-0.5">
+        {!onStatsPage && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon" className={ICON_CLASS} asChild>
+                <FacultyLink href={`${HISTORY_PATH}/${session.id}`} aria-label={`Statistiques de ${quoted}`}>
+                  <LinkPendingIcon>
+                    <BarChart3 />
+                  </LinkPendingIcon>
+                </FacultyLink>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Statistiques</TooltipContent>
+          </Tooltip>
+        )}
         <IconAction
           label={actions.restart.enabled ? "Nouvelle tentative" : actions.restart.reason}
           ariaLabel={`Nouvelle tentative de ${quoted}${actions.restart.enabled ? "" : ` : ${actions.restart.reason}`}`}
@@ -84,6 +100,8 @@ interface IconActionProps {
   children: ReactNode;
 }
 
+const ICON_CLASS = "size-10 rounded-xl text-muted-foreground [&_svg]:size-[1.125rem]";
+
 /** 40 × 40 icon button with a tooltip; a disabled one stays focusable so its reason can be read. */
 function IconAction({ label, ariaLabel, disabled, className, onClick, children }: IconActionProps) {
   return (
@@ -92,7 +110,7 @@ function IconAction({ label, ariaLabel, disabled, className, onClick, children }
         <Button
           variant="ghost"
           size="icon"
-          className={cn("size-10 rounded-xl text-muted-foreground [&_svg]:size-[1.125rem]", disabled ? "cursor-not-allowed opacity-50 hover:bg-transparent" : className)}
+          className={cn(ICON_CLASS, disabled ? "cursor-not-allowed opacity-50 hover:bg-transparent" : className)}
           aria-label={ariaLabel}
           aria-disabled={disabled || undefined}
           onClick={disabled ? undefined : onClick}

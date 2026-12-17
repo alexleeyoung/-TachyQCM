@@ -14,7 +14,7 @@ import { EMPTY_FILTERS } from "@/lib/sessions/filters";
 import { renameSessionSchema } from "@/lib/validations/session-history";
 import type { Params } from "@/lib/sessions/url";
 import { getAccessibleFacultyYearIds } from "@/server/access";
-import { deleteSession, getQcmHistory, renameSession, restartSession } from "@/server/session-history";
+import { deleteSession, getQcmHistory, getSessionStats, renameSession, restartSession } from "@/server/session-history";
 import { countSelectedQuestions } from "@/server/session-questions";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
@@ -256,8 +256,139 @@ async function main() {
   const none = await history({ status: "locked", mix: "mixed" });
   expect("no match gives relax suggestions", none.page.total === 0 && none.relax.length > 0);
 
+  await statsChecks({ student, other, year, locked, examB, examMode, A, C });
   await cardActions({ student, other, alger, year, locked, others, A, C, history });
 }
+
+type StatsCtx = {
+  student: { id: string };
+  other: { id: string };
+  year: { id: string };
+  locked: string;
+  examB: string;
+  examMode: string;
+  A: { course: { id: string; questions: { id: string }[] } };
+  C: { course: { id: string; questions: { id: string }[] } };
+};
+
+async function statsOf(userId: string, sessionId: string, facultySlug = "alger") {
+  return getSessionStats(userId, facultySlug, sessionId);
+}
+
+/** Part 3: the statistics page equals direct counts, hides what must stay hidden, follows the chain. */
+async function statsChecks({ student, other, year, locked, examB, examMode, A, C }: StatsCtx) {
+  console.log("Statistics");
+  const questionIds = [...A.course.questions, ...C.course.questions].map((q) => q.id);
+  const answers = questionIds.map((_, i) => ({
+    answered: i < questionIds.length - 1, // the last one stays unanswered
+    correct: i % 2 === 0,
+    flagged: i % 3 === 0,
+    confidence: i === 0 ? ("SURE" as const) : i === 1 ? ("SURE" as const) : null,
+    time: 30 + i,
+  }));
+  const created = await prisma.studySession.create({
+    data: {
+      userId: student.id,
+      facultyYearId: year.id,
+      name: `${PREFIX} stats`,
+      mode: "BY_QCM",
+      questionsCount: questionIds.length,
+      correctCount: answers.filter((a) => a.answered && a.correct).length,
+      courses: { create: [{ courseId: A.course.id }, { courseId: C.course.id }] },
+      questions: {
+        create: questionIds.map((questionId, i) => ({
+          questionId,
+          position: i + 1,
+          isFlagged: answers[i].flagged,
+          ...(answers[i].answered
+            ? { answeredAt: new Date(), selectedOptions: ["A"], isCorrect: answers[i].correct, timeSpentSec: answers[i].time, confidence: answers[i].confidence }
+            : {}),
+        })),
+      },
+    },
+    select: { id: true },
+  });
+  const load = await statsOf(student.id, created.id);
+  if (load.status !== "ok") return expect("stats of an own session", false, load.status);
+  const { stats } = load;
+  const rows = await prisma.sessionQuestion.findMany({ where: { sessionId: created.id }, select: { answeredAt: true, isCorrect: true, isFlagged: true, timeSpentSec: true, questionId: true } });
+  const answered = rows.filter((r) => r.answeredAt);
+  expect(
+    "totals = direct counts",
+    stats.totals.total === rows.length &&
+      stats.totals.answered === answered.length &&
+      stats.totals.correct === answered.filter((r) => r.isCorrect).length &&
+      stats.totals.wrong === answered.filter((r) => r.isCorrect === false).length &&
+      stats.totals.flagged === rows.filter((r) => r.isFlagged).length &&
+      stats.totals.timeSec === answered.reduce((n, r) => n + (r.timeSpentSec ?? 0), 0),
+    JSON.stringify(stats.totals),
+  );
+  const sum = (items: { total: number; correct: number }[]) => [items.reduce((n, i) => n + i.total, 0), items.reduce((n, i) => n + i.correct, 0)].join();
+  expect("courses and types add up", sum(stats.breakdowns.courses) === `${stats.totals.total},${stats.totals.correct}` && sum(stats.breakdowns.types) === sum(stats.breakdowns.courses));
+  expect("mixed session: per module breakdown", stats.breakdowns.modules.length === 2);
+  expect("weakest course first", stats.breakdowns.courses.every((c, i, all) => i === 0 || (all[i - 1].score ?? 101) <= (c.score ?? 101)));
+  expect("sure but wrong counted", stats.confidence?.sureButWrong === 1, JSON.stringify(stats.confidence));
+  const correctOptions = await prisma.option.findMany({ where: { questionId: { in: questionIds }, isCorrect: true }, select: { questionId: true, label: true } });
+  const byPosition = new Map(rows.map((r) => [r.questionId, r]));
+  const reviewOk = stats.review.every((row, i) => {
+    const qid = questionIds[i];
+    const expected = correctOptions.filter((o) => o.questionId === qid).map((o) => o.label).sort().join();
+    return byPosition.get(qid)?.answeredAt ? row.correctLabels?.join() === expected : row.correctLabels === null;
+  });
+  expect("review: correct labels for answered rows only (practice)", reviewOk && stats.review.length === questionIds.length);
+
+  const exam = await statsOf(student.id, examB);
+  if (exam.status !== "ok") return expect("stats of the unfinished exam", false);
+  expect("unfinished exam: score hidden", !exam.stats.scoreVisible && exam.stats.totals.correct === 0 && exam.stats.session.score === null && exam.stats.confidence === null);
+  expect("unfinished exam: no correct label anywhere", exam.stats.review.every((r) => r.correctLabels === null && r.result !== "correct" && r.result !== "wrong"));
+  const examRestart = await restartSession(student.id, (await alger()).id, examB, "wrong");
+  expect("unfinished exam: 'refaire mes erreurs' has nothing", !examRestart.ok && examRestart.reason === "empty");
+
+  expect("another student's id: not found", (await statsOf(other.id, created.id)).status === "not-found");
+  expect("an exam session: not found", (await statsOf(student.id, examMode)).status === "not-found");
+  const moved = await statsOf(student.id, created.id, "oran");
+  expect("another faculty's URL: moved to its own", moved.status === "moved" && moved.facultySlug === "alger");
+  const lockedStats = await statsOf(student.id, locked);
+  expect("locked session readable", lockedStats.status === "ok" && lockedStats.stats.session.status === "locked");
+
+  console.log("Subset restarts and attempts");
+  const facultyId = (await alger()).id;
+  const wrong = await restartSession(student.id, facultyId, created.id, "wrong");
+  const wrongIds = rows.filter((r) => r.answeredAt && r.isCorrect === false).map((r) => r.questionId);
+  if (!wrong.ok) return expect("wrong-only restart", false, wrong.reason);
+  const wrongSession = await sessionIdsOf(wrong.sessionId);
+  // A wrong question in a clinical case brings its whole case; standalone ones come alone
+  expect("wrong-only restart keeps the wrong questions", wrongIds.every((id) => wrongSession.includes(id)), `${wrongSession.length} vs ${wrongIds.length}`);
+  expect("wrong-only restart named after its variant", (await nameOf(wrong.sessionId)) === `${PREFIX} stats · erreurs`);
+  const flagged = await restartSession(student.id, facultyId, created.id, "flagged");
+  const flaggedIds = rows.filter((r) => r.isFlagged).map((r) => r.questionId);
+  const flaggedSession = flagged.ok ? await sessionIdsOf(flagged.sessionId) : [];
+  expect("flagged-only restart keeps the flagged questions", flagged.ok && flaggedIds.every((id) => flaggedSession.includes(id)));
+
+  // Answer the wrong-only attempt right, then restart it again: a chain of 3
+  await prisma.sessionQuestion.updateMany({ where: { sessionId: wrong.sessionId }, data: { answeredAt: new Date(), isCorrect: true, selectedOptions: ["A"] } });
+  const third = await restartSession(student.id, facultyId, wrong.sessionId);
+  if (!third.ok) return expect("third attempt", false);
+  const second = await statsOf(student.id, wrong.sessionId);
+  expect(
+    "progress against the previous attempt, on shared questions",
+    second.status === "ok" && second.stats.progress?.after === 100 && second.stats.progress.shared > 0 && second.stats.progress.before < 100,
+    second.status === "ok" ? JSON.stringify(second.stats.progress) : second.status,
+  );
+  const thirdStats = await statsOf(student.id, third.sessionId);
+  expect(
+    "attempt chain after two restarts (both directions, siblings included)",
+    thirdStats.status === "ok" &&
+      thirdStats.stats.attempts.length === 4 && // first, wrong-only, flagged-only, third
+      thirdStats.stats.attempts.filter((a) => a.current).length === 1 &&
+      thirdStats.stats.session.attempt === 3,
+    thirdStats.status === "ok" ? JSON.stringify(thirdStats.stats.attempts.map((a) => a.name)) : thirdStats.status,
+  );
+  const firstStats = await statsOf(student.id, created.id);
+  expect("the first attempt sees the whole chain too", firstStats.status === "ok" && firstStats.stats.attempts.length === 4 && firstStats.stats.progress === null);
+}
+
+const alger = () => prisma.faculty.findUniqueOrThrow({ where: { slug: "alger" }, select: { id: true } });
 
 type Ctx = {
   student: { id: string };

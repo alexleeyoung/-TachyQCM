@@ -137,10 +137,11 @@ export function monthLongLabel(month: string): string {
 const COMPACT = new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 });
 const FULL = new Intl.NumberFormat("fr-FR");
 
-export type StatUnit = "price" | "count";
+export type StatUnit = "price" | "count" | "percent";
 
-/** "184 500 DA" or "1 290". */
+/** "184 500 DA", "1 290" or "78 %". */
 export function formatStat(unit: StatUnit): (value: number) => string {
+  if (unit === "percent") return (value) => `${FULL.format(value)} %`;
   return unit === "price" ? formatPrice : (value) => FULL.format(value);
 }
 

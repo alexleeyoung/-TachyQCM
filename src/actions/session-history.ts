@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { facultyPath } from "@/lib/faculty/paths";
 import { RESTART_LOCKED } from "@/lib/sessions/history";
-import { renameSessionSchema, sessionIdSchema } from "@/lib/validations/session-history";
+import { renameSessionSchema, restartSessionSchema, sessionIdSchema } from "@/lib/validations/session-history";
 import { requireActiveUser } from "@/server/auth";
 import { getFacultyBySlug } from "@/server/faculties";
 import { rateLimit } from "@/server/rate-limit";
@@ -74,7 +74,7 @@ const RESTART_REFUSED = {
 /** Nouvelle tentative: creates the new session, then opens it at question 1. Returns only on failure. */
 export async function restartSessionAction(input: unknown): Promise<ActionResult<never>> {
   const user = await requireActiveUser();
-  const parsed = sessionIdSchema.safeParse(input);
+  const parsed = restartSessionSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: NOT_FOUND };
   if (!(await rateLimit("create-session", `user:${user.id}`))) {
     return { success: false, error: "Trop de sessions créées. Réessaie dans une heure." };
@@ -84,8 +84,11 @@ export async function restartSessionAction(input: unknown): Promise<ActionResult
   try {
     const facultyId = await facultyIdOf(parsed.data.facultySlug);
     if (!facultyId) return { success: false, error: NOT_FOUND };
-    const result = await restartSession(user.id, facultyId, parsed.data.sessionId);
-    if (!result.ok) return { success: false, error: RESTART_REFUSED[result.reason] };
+    const result = await restartSession(user.id, facultyId, parsed.data.sessionId, parsed.data.variant);
+    if (!result.ok) {
+      const subset = result.reason === "empty" && parsed.data.variant !== "all";
+      return { success: false, error: subset ? "Aucune de ces questions n'est encore disponible." : RESTART_REFUSED[result.reason] };
+    }
     sessionId = result.sessionId;
   } catch (error) {
     console.error("[session-history:restart] failed", error);

@@ -229,6 +229,7 @@ function PlayerScreen({ data }: { data: PlayerData }) {
         <main className="grid min-w-0 content-start gap-4" {...swipe}>
           {state.completed && (
             <ReviewScoreCard
+              sessionId={session.id}
               entries={state.map}
               totalTimeSec={session.totalTimeSec}
               yearSlug={session.year.slug}

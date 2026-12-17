@@ -15,15 +15,28 @@ import {
   historyPage,
   historyRelaxSuggestions,
   historyStateFromParams,
-  restartName,
   restartQuestionIds,
+  restartVariantName,
   type HistoryRelax,
   sessionScore,
   sessionStatus,
   sortHistory,
 } from "@/lib/sessions/history";
 import { first, type Params } from "@/lib/sessions/url";
-import { canOpenFacultyYear } from "@/server/access";
+import { excerpt } from "@/lib/admin/exams";
+import { examLabel } from "@/lib/sessions/exams";
+import {
+  attemptProgress,
+  canShowScore,
+  confidenceSummary,
+  hideResults,
+  isRevealed,
+  reviewResult,
+  shapeBreakdowns,
+  statsTotals,
+  typeCountsOf,
+} from "@/lib/sessions/session-stats";
+import { canOpenFacultyYear, getAccessibleFacultyYearIds } from "@/server/access";
 import { uniqueName } from "@/server/sessions";
 import type {
   HistoryModuleRef,
@@ -32,6 +45,10 @@ import type {
   HistoryState,
   HistoryTiming,
   RestartRow,
+  RestartVariant,
+  ReviewRow,
+  SessionStats,
+  StatsGroup,
 } from "@/types/session-history";
 
 interface RawRow {
@@ -262,8 +279,15 @@ export type RestartOutcome =
  * "Nouvelle tentative" (H6, R2): a new session with the same live questions (reshuffled by units
  * when the old one was shuffled), same mode, time limit, filters, courses and exams, linked by
  * retry_of_id. The old session is never changed. Count first: 0 → nothing created.
+ * Part 3: `wrong` keeps the questions graded wrong (only once they may be corrected), `flagged`
+ * the flagged ones; a clinical case comes back whole.
  */
-export async function restartSession(userId: string, facultyId: string, sessionId: string): Promise<RestartOutcome> {
+export async function restartSession(
+  userId: string,
+  facultyId: string,
+  sessionId: string,
+  variant: RestartVariant = "all",
+): Promise<RestartOutcome> {
   const old = await prisma.studySession.findFirst({
     where: ownSession(userId, facultyId, sessionId),
     select: {
@@ -278,6 +302,7 @@ export async function restartSession(userId: string, facultyId: string, sessionI
       typeFilters: true,
       kindFilters: true,
       shuffle: true,
+      completedAt: true,
       courses: { select: { courseId: true } },
       exams: { select: { examId: true } },
     },
@@ -285,9 +310,19 @@ export async function restartSession(userId: string, facultyId: string, sessionI
   if (!old) return { ok: false, reason: "not-found" };
   if (!(await canOpenFacultyYear(userId, old.facultyYearId))) return { ok: false, reason: "locked" };
 
+  // Wrong answers of an unfinished exam aren't known to the student yet: nothing to pick
+  const revealed = old.completedAt !== null || old.timing === "PRACTICE";
+  const picked =
+    variant === "wrong"
+      ? revealed
+        ? Prisma.sql`(sq.answered_at IS NOT NULL AND sq.is_correct = false)`
+        : Prisma.sql`FALSE`
+      : variant === "flagged"
+        ? Prisma.sql`sq.is_flagged`
+        : Prisma.sql`TRUE`;
   const rows = await prisma.$queryRaw<RestartRow[]>`
     SELECT sq.question_id AS "questionId", q.clinical_case_id AS "clinicalCaseId",
-           (q.status = 'PUBLISHED' AND q.deleted_at IS NULL) AS "live"
+           (q.status = 'PUBLISHED' AND q.deleted_at IS NULL) AS "live", ${picked} AS "picked"
     FROM session_questions sq JOIN questions q ON q.id = sq.question_id
     WHERE sq.session_id = ${old.id}
     ORDER BY sq.position`;
@@ -299,7 +334,7 @@ export async function restartSession(userId: string, facultyId: string, sessionI
     data: {
       userId,
       facultyYearId: old.facultyYearId,
-      name: await uniqueName(userId, restartName(old.name)),
+      name: await uniqueName(userId, restartVariantName(old.name, variant)),
       mode: old.mode,
       timing: old.timing,
       timeLimitMinutes: old.timing === "EXAM" ? old.timeLimitMinutes : null,
@@ -317,4 +352,256 @@ export async function restartSession(userId: string, facultyId: string, sessionI
     select: { id: true },
   });
   return { ok: true, sessionId: created.id };
+}
+
+// ------------------------------------------------------------
+// Statistics of one session (part 3). Fixed number of queries whatever the session size:
+// session + access, one grouped query, review rows (+ correct labels of the revealed ones),
+// the attempt chain, and the previous attempt's answers when there is one.
+// ------------------------------------------------------------
+
+export type StatsLoad =
+  | { status: "ok"; stats: SessionStats }
+  | { status: "not-found" }
+  | { status: "moved"; facultySlug: string };
+
+/** Per (module, course, type, exam year, confidence): every breakdown is computed from these rows. */
+async function loadStatsGroups(sessionId: string): Promise<StatsGroup[]> {
+  return prisma.$queryRaw<StatsGroup[]>`
+    SELECT m.id AS "moduleId", m.name AS "moduleName", m.sort_order AS "moduleSort",
+           c.id AS "courseId", c.name AS "courseName",
+           CASE WHEN q.clinical_case_id IS NOT NULL THEN 'CAS_CLINIQUE' ELSE q.question_type::text END AS "kind",
+           e.exam_year AS "examYear", sq.confidence::text AS "confidence",
+           COUNT(*)::int AS "total",
+           COUNT(sq.answered_at)::int AS "answered",
+           COUNT(*) FILTER (WHERE sq.answered_at IS NOT NULL AND sq.is_correct = true)::int AS "correct",
+           COUNT(*) FILTER (WHERE sq.answered_at IS NOT NULL AND sq.is_correct = false)::int AS "wrong",
+           COALESCE(SUM(sq.time_spent_sec) FILTER (WHERE sq.answered_at IS NOT NULL), 0)::int AS "timeSec",
+           COUNT(sq.time_spent_sec) FILTER (WHERE sq.answered_at IS NOT NULL)::int AS "timedCount",
+           COUNT(*) FILTER (WHERE sq.is_flagged)::int AS "flagged"
+    FROM session_questions sq
+    JOIN questions q ON q.id = sq.question_id
+    JOIN courses c ON c.id = q.course_id
+    JOIN modules m ON m.id = c.module_id
+    JOIN exams e ON e.id = q.exam_id
+    WHERE sq.session_id = ${sessionId}
+    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8`;
+}
+
+type RevealRule = { timing: HistoryTiming; completedAt: string | null };
+
+/** Every question in session order; the correct labels only of those the student may see corrected. */
+async function loadReviewRows(sessionId: string, rule: RevealRule): Promise<ReviewRow[]> {
+  const rows = await prisma.sessionQuestion.findMany({
+    where: { sessionId },
+    orderBy: { position: "asc" },
+    select: {
+      position: true,
+      questionId: true,
+      selectedOptions: true,
+      answeredAt: true,
+      isCorrect: true,
+      isFlagged: true,
+      question: {
+        select: {
+          questionType: true,
+          clinicalCaseId: true,
+          statement: true,
+          course: { select: { name: true } },
+          exam: { select: { examYear: true, period: true, kind: true, module: { select: { name: true } } } },
+        },
+      },
+    },
+  });
+  const revealedIds = rows.filter((r) => isRevealed(rule, r.answeredAt !== null)).map((r) => r.questionId);
+  const correct =
+    revealedIds.length > 0
+      ? await prisma.option.findMany({ where: { questionId: { in: revealedIds }, isCorrect: true }, select: { questionId: true, label: true } })
+      : [];
+  const labels = new Map<string, string[]>(revealedIds.map((id) => [id, []]));
+  for (const o of correct) labels.get(o.questionId)?.push(o.label);
+
+  return rows.map((r) => {
+    const q = r.question;
+    const answered = r.answeredAt !== null;
+    const correctLabels = labels.get(r.questionId);
+    return {
+      position: r.position,
+      kind: q.clinicalCaseId ? "CAS_CLINIQUE" : q.questionType,
+      courseName: q.course.name,
+      examLabel: examLabel({ ...q.exam, moduleName: q.exam.module.name }),
+      excerpt: excerpt(q.statement, 160),
+      flagged: r.isFlagged,
+      selected: answered ? [...r.selectedOptions].sort() : [],
+      correctLabels: correctLabels ? correctLabels.sort() : null,
+      result: reviewResult(answered, correctLabels !== undefined, r.isCorrect),
+    };
+  });
+}
+
+interface ChainRow {
+  id: string;
+  name: string;
+  createdAt: Date;
+  questionsCount: number;
+  answered: number;
+  correct: number;
+  timing: HistoryTiming;
+  completedAt: Date | null;
+  retryOfId: string | null;
+  depth: number | null;
+}
+
+/** The whole retry tree of the session (its first attempt and every attempt made from it), depth ≤ 20. */
+async function loadAttemptChain(userId: string, sessionId: string): Promise<ChainRow[]> {
+  return prisma.$queryRaw<ChainRow[]>`
+    WITH RECURSIVE up(id, retry_of_id, depth) AS (
+      SELECT id, retry_of_id, 0 FROM study_sessions WHERE id = ${sessionId} AND user_id = ${userId}
+      UNION ALL
+      SELECT p.id, p.retry_of_id, u.depth + 1
+      FROM up u JOIN study_sessions p ON p.id = u.retry_of_id AND p.user_id = ${userId}
+      WHERE u.depth < ${ATTEMPT_DEPTH_MAX}
+    ),
+    root AS (SELECT id FROM up ORDER BY depth DESC LIMIT 1),
+    down(id, depth) AS (
+      SELECT id, 0 FROM root
+      UNION ALL
+      SELECT c.id, d.depth + 1
+      FROM down d JOIN study_sessions c ON c.retry_of_id = d.id AND c.user_id = ${userId}
+      WHERE d.depth < ${ATTEMPT_DEPTH_MAX}
+    )
+    SELECT s.id, s.name, s.created_at AS "createdAt", s.questions_count AS "questionsCount",
+           (SELECT COUNT(sq.answered_at)::int FROM session_questions sq WHERE sq.session_id = s.id) AS "answered",
+           s.correct_count AS "correct", s.timing::text AS "timing", s.completed_at AS "completedAt",
+           s.retry_of_id AS "retryOfId", down.depth::int AS "depth"
+    FROM down JOIN study_sessions s ON s.id = down.id
+    WHERE s.mode = 'BY_QCM'
+    ORDER BY s.created_at, s.id`;
+}
+
+/** Graded answers of two sessions (question → correct?), each with its own reveal rule. */
+async function loadGradedAnswers(rules: Map<string, RevealRule>): Promise<Map<string, Map<string, boolean | null>>> {
+  const ids = [...rules.keys()];
+  const rows = await prisma.sessionQuestion.findMany({
+    where: { sessionId: { in: ids } },
+    select: { sessionId: true, questionId: true, answeredAt: true, isCorrect: true },
+  });
+  const out = new Map(ids.map((id) => [id, new Map<string, boolean | null>()]));
+  for (const r of rows) {
+    const rule = rules.get(r.sessionId);
+    const graded = rule && r.answeredAt !== null && isRevealed(rule, true) ? r.isCorrect : null;
+    out.get(r.sessionId)?.set(r.questionId, graded);
+  }
+  return out;
+}
+
+const STATS_SESSION_SELECT = {
+  id: true,
+  name: true,
+  timing: true,
+  timeLimitMinutes: true,
+  shuffle: true,
+  examYearFrom: true,
+  examYearTo: true,
+  typeFilters: true,
+  kindFilters: true,
+  questionsCount: true,
+  completedAt: true,
+  createdAt: true,
+  updatedAt: true,
+  retryOfId: true,
+  facultyYearId: true,
+  courses: { select: { course: { select: { module: { select: { id: true, name: true, sortOrder: true } } } } } },
+  facultyYear: { select: { facultyId: true, faculty: { select: { slug: true } }, studyYear: { select: { slug: true } } } },
+} satisfies Prisma.StudySessionSelect;
+
+function chainScore(row: ChainRow): number | null {
+  return sessionScore({ answered: row.answered, correct: row.correct, timing: row.timing, completedAt: row.completedAt?.toISOString() ?? null });
+}
+
+/**
+ * Statistics page of one BY_QCM session. Another student's id or an exam session → not-found;
+ * a session of another faculty → moved (like the player). Locked sessions are readable.
+ */
+export async function getSessionStats(userId: string, facultySlug: string, sessionId: string): Promise<StatsLoad> {
+  const s = await prisma.studySession.findFirst({ where: { id: sessionId, userId, mode: "BY_QCM" }, select: STATS_SESSION_SELECT });
+  if (!s) return { status: "not-found" };
+  if (s.facultyYear.faculty.slug !== facultySlug) return { status: "moved", facultySlug: s.facultyYear.faculty.slug };
+
+  const rule: RevealRule = { timing: s.timing, completedAt: s.completedAt?.toISOString() ?? null };
+  const scoreVisible = canShowScore(rule);
+  const [accessible, rawGroups, review, chain] = await Promise.all([
+    getAccessibleFacultyYearIds(userId, s.facultyYear.facultyId),
+    loadStatsGroups(s.id),
+    loadReviewRows(s.id, rule),
+    loadAttemptChain(userId, s.id),
+  ]);
+  const groups = scoreVisible ? rawGroups : hideResults(rawGroups);
+  const totals = statsTotals(groups);
+
+  const parent = s.retryOfId ? chain.find((c) => c.id === s.retryOfId) : undefined;
+  let progress = null;
+  if (parent && scoreVisible) {
+    const graded = await loadGradedAnswers(
+      new Map([
+        [parent.id, { timing: parent.timing, completedAt: parent.completedAt?.toISOString() ?? null }],
+        [s.id, rule],
+      ]),
+    );
+    progress = attemptProgress(graded.get(parent.id) ?? new Map(), graded.get(s.id) ?? new Map());
+  }
+
+  const modules = new Map<string, HistoryModuleRef>();
+  for (const { course } of s.courses) modules.set(course.module.id, { id: course.module.id, name: course.module.name, sort: course.module.sortOrder });
+  // Sessions without course rows fall back to the modules of their questions (part 1 rule)
+  if (modules.size === 0) for (const g of rawGroups) modules.set(g.moduleId, { id: g.moduleId, name: g.moduleName, sort: g.moduleSort });
+
+  const row: HistoryRow = {
+    id: s.id,
+    name: s.name,
+    timing: s.timing,
+    timeLimitMinutes: s.timeLimitMinutes,
+    shuffle: s.shuffle,
+    examYearFrom: s.examYearFrom,
+    examYearTo: s.examYearTo,
+    typeFilters: s.typeFilters ?? [],
+    kindFilters: s.kindFilters ?? [],
+    modules: [...modules.values()].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "fr")),
+    questionsCount: s.questionsCount,
+    answered: totals.answered,
+    correct: totals.correct,
+    completedAt: rule.completedAt,
+    createdAt: s.createdAt.toISOString(),
+    updatedAt: s.updatedAt.toISOString(),
+    locked: !accessible.includes(s.facultyYearId),
+    // Same count as the list: this session's depth from its first attempt, + 1
+    attempt: (chain.find((c) => c.id === s.id)?.depth ?? 0) + 1,
+    matches: true,
+  };
+
+  return {
+    status: "ok",
+    stats: {
+      session: { ...row, status: sessionStatus(row), score: sessionScore(row), typeCounts: typeCountsOf(rawGroups) },
+      scoreVisible,
+      totals,
+      breakdowns: shapeBreakdowns(groups, scoreVisible),
+      confidence: scoreVisible ? confidenceSummary(groups) : null,
+      review,
+      attempts:
+        chain.length >= 2
+          ? chain.map((c) => ({
+              id: c.id,
+              name: c.name,
+              createdAt: c.createdAt.toISOString(),
+              questionsCount: c.questionsCount,
+              answered: c.answered,
+              score: chainScore(c),
+              current: c.id === s.id,
+            }))
+          : [],
+      progress,
+      yearSlug: s.facultyYear.studyYear.slug,
+    },
+  };
 }

@@ -9,6 +9,8 @@ import {
   restartName,
   restartQuestionIds,
   restartSummary,
+  restartVariantName,
+  restartVariantSummary,
 } from "@/lib/sessions/history";
 import type { RestartRow } from "@/types/session-history";
 
@@ -92,5 +94,27 @@ describe("restartQuestionIds", () => {
 
   it("gives nothing when every question was removed", () => {
     expect(restartQuestionIds([q("a", null, false), q("b", "case", false)], true)).toEqual([]);
+  });
+
+  it("keeps only the picked questions, a picked case question bringing its whole case (part 3)", () => {
+    const pick = (row: RestartRow, picked: boolean): RestartRow => ({ ...row, picked });
+    const subset = [pick(q("a"), false), pick(q("c1", "case"), false), pick(q("c2", "case"), true), pick(q("c3", "case"), false), pick(q("b"), true)];
+    expect(restartQuestionIds(subset, false)).toEqual(["c1", "c2", "c3", "b"]);
+    expect(restartQuestionIds(subset.map((r) => ({ ...r, picked: false })), false)).toEqual([]);
+  });
+});
+
+describe("restart variants (part 3)", () => {
+  it("names a subset attempt after its variant, once", () => {
+    expect(restartVariantName("Cardio (2)", "all")).toBe("Cardio");
+    expect(restartVariantName("Cardio (2)", "wrong")).toBe("Cardio · erreurs");
+    expect(restartVariantName("Cardio · erreurs (3)", "wrong")).toBe("Cardio · erreurs");
+    expect(restartVariantName("Cardio", "flagged")).toBe("Cardio · marquées");
+    expect(restartVariantName("x".repeat(80), "wrong").length).toBeLessThanOrEqual(80);
+  });
+
+  it("explains a subset restart", () => {
+    expect(restartVariantSummary("wrong", 4)).toContain("tes 4 questions fausses");
+    expect(restartVariantSummary("flagged", 1)).toContain("ta question marquée");
   });
 });

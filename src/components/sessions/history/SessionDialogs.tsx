@@ -10,10 +10,10 @@ import { HistoryDialog } from "@/components/sessions/history/HistoryDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { deleteSummary, restartSummary } from "@/lib/sessions/history";
+import { deleteSummary, restartSummary, restartVariantSummary } from "@/lib/sessions/history";
 import { SESSION_NAME_MAX } from "@/lib/sessions/naming";
 import { EMPTY_NAME_MESSAGE } from "@/lib/validations/session-history";
-import type { HistorySession } from "@/types/session-history";
+import type { HistorySession, RestartVariant } from "@/types/session-history";
 
 interface DialogProps {
   session: HistorySession;
@@ -21,15 +21,20 @@ interface DialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+interface RestartProps extends DialogProps {
+  /** "Refaire ces n questions" (part 3): only the wrong or flagged ones, `count` of them. */
+  subset?: { variant: Exclude<RestartVariant, "all">; count: number };
+}
+
 /** Nouvelle tentative: stays open with a spinner until the new session opens at question 1. */
-export function RestartSessionDialog({ session, open, onOpenChange }: DialogProps) {
+export function RestartSessionDialog({ session, open, onOpenChange, subset }: RestartProps) {
   const { slug } = useFaculty();
   const [pending, startTransition] = useTransition();
 
   function restart() {
     startTransition(async () => {
       // On success the action redirects to the player; it returns only on failure
-      const result = await restartSessionAction({ facultySlug: slug, sessionId: session.id });
+      const result = await restartSessionAction({ facultySlug: slug, sessionId: session.id, variant: subset?.variant ?? "all" });
       if (result && !result.success) toast.error(result.error);
     });
   }
@@ -39,11 +44,11 @@ export function RestartSessionDialog({ session, open, onOpenChange }: DialogProp
       alert
       open={open}
       onOpenChange={(next) => !pending && onOpenChange(next)}
-      title={`Recommencer « ${session.name} » ?`}
-      description={restartSummary(session)}
+      title={subset ? `Refaire ${subset.count > 1 ? `ces ${subset.count} questions` : "cette question"} ?` : `Recommencer « ${session.name} » ?`}
+      description={subset ? restartVariantSummary(subset.variant, subset.count) : restartSummary(session)}
       confirm={
         <Button className="h-10 md:h-8" loading={pending} onClick={restart}>
-          <RotateCcw aria-hidden="true" /> Recommencer
+          <RotateCcw aria-hidden="true" /> {subset ? "Refaire" : "Recommencer"}
         </Button>
       }
     />

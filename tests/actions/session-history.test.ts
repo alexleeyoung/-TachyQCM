@@ -99,7 +99,23 @@ describe("restartSessionAction", () => {
     service.restartSession.mockResolvedValueOnce({ ok: true, sessionId: "s2" });
     await expect(actions.restartSessionAction(target)).rejects.toThrow(redirectError("/alger/sessions/s2"));
     expect(rateLimit).toHaveBeenCalledWith("create-session", "user:u1");
-    expect(service.restartSession).toHaveBeenCalledWith("u1", "f-alger", "s1");
+    expect(service.restartSession).toHaveBeenCalledWith("u1", "f-alger", "s1", "all");
+  });
+
+  it("passes the wrong / flagged variant and refuses an unknown one before any service call", async () => {
+    service.restartSession.mockResolvedValueOnce({ ok: true, sessionId: "s3" });
+    await expect(actions.restartSessionAction({ ...target, variant: "wrong" })).rejects.toThrow(redirectError("/alger/sessions/s3"));
+    expect(service.restartSession).toHaveBeenCalledWith("u1", "f-alger", "s1", "wrong");
+    expect((await actions.restartSessionAction({ ...target, variant: "everything" })).success).toBe(false);
+    expect(service.restartSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains an empty subset differently", async () => {
+    service.restartSession.mockResolvedValueOnce({ ok: false, reason: "empty" });
+    expect(await actions.restartSessionAction({ ...target, variant: "flagged" })).toEqual({
+      success: false,
+      error: "Aucune de ces questions n'est encore disponible.",
+    });
   });
 
   it("maps locked and empty refusals", async () => {

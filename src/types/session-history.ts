@@ -96,4 +96,133 @@ export interface RestartRow {
   clinicalCaseId: string | null;
   /** Still published and not deleted. */
   live: boolean;
+  /** Part of the chosen subset ("Refaire ces n questions"); a picked case question brings its whole case. */
+  picked?: boolean;
+}
+
+/** Which questions a new attempt keeps: all of them, the wrong ones or the flagged ones (part 3). */
+export type RestartVariant = "all" | "wrong" | "flagged";
+
+// ------------------------------------------------------------
+// Statistics of one session (part 3)
+// ------------------------------------------------------------
+
+export type Confidence = "SURE" | "UNSURE" | "GUESS";
+export type StatsKind = "QCM" | "QCS" | "QROC" | "CAS_CLINIQUE";
+
+/** One group of the grouped stats query: session questions sharing every key below. */
+export interface StatsGroup {
+  moduleId: string;
+  moduleName: string;
+  moduleSort: number;
+  courseId: string;
+  courseName: string;
+  kind: StatsKind;
+  examYear: number;
+  confidence: Confidence | null;
+  total: number;
+  answered: number;
+  /** Graded correct / wrong (a QROC waiting for its self-assessment is neither). */
+  correct: number;
+  wrong: number;
+  timeSec: number;
+  timedCount: number;
+  flagged: number;
+}
+
+export interface BreakdownItem {
+  key: string;
+  label: string;
+  total: number;
+  answered: number;
+  correct: number;
+  wrong: number;
+  /** Rounded % correct among the graded ones; null without a graded answer or while the score is hidden. */
+  score: number | null;
+}
+
+export interface SessionBreakdowns {
+  /** Only when the session covers 2 modules or more. */
+  modules: BreakdownItem[];
+  courses: BreakdownItem[];
+  types: BreakdownItem[];
+  /** Only when the session spans 2 exam years or more. */
+  years: BreakdownItem[];
+}
+
+export interface ConfidenceShare {
+  confidence: Confidence;
+  label: string;
+  graded: number;
+  correct: number;
+  /** Rounded % correct; null without a graded answer. */
+  share: number | null;
+}
+
+export interface ConfidenceSummary {
+  shares: ConfidenceShare[];
+  /** "Sûr mais faux": the dangerous ones. */
+  sureButWrong: number;
+}
+
+export interface StatsTotals {
+  total: number;
+  answered: number;
+  correct: number;
+  wrong: number;
+  flagged: number;
+  timeSec: number;
+  timedCount: number;
+}
+
+export type ReviewResult = "correct" | "wrong" | "pending" | "unanswered" | "hidden";
+export type ReviewTab = "wrong" | "flagged" | "unanswered" | "all";
+
+/** One question of the "Questions à revoir" list; correct labels only once it may be corrected. */
+export interface ReviewRow {
+  position: number;
+  kind: StatsKind;
+  courseName: string;
+  examLabel: string;
+  excerpt: string;
+  flagged: boolean;
+  /** Student's ticked labels (their own answer, never secret). */
+  selected: string[];
+  /** null until the question may be corrected (practice answered, or session completed). */
+  correctLabels: string[] | null;
+  result: ReviewResult;
+}
+
+export interface AttemptRow {
+  id: string;
+  name: string;
+  createdAt: string;
+  questionsCount: number;
+  answered: number;
+  score: number | null;
+  current: boolean;
+}
+
+export interface AttemptProgress {
+  /** Questions both attempts graded. */
+  shared: number;
+  before: number;
+  after: number;
+  /** after − before, in points. */
+  delta: number;
+}
+
+export interface SessionStats {
+  session: HistorySession;
+  /** false for an exam-mode session that isn't finished: progress and time only. */
+  scoreVisible: boolean;
+  totals: StatsTotals;
+  breakdowns: SessionBreakdowns;
+  /** null when the student never used the confidence picker, or while the score is hidden. */
+  confidence: ConfidenceSummary | null;
+  review: ReviewRow[];
+  attempts: AttemptRow[];
+  /** Against the attempt this one restarted; null without one or without a shared graded question. */
+  progress: AttemptProgress | null;
+  yearSlug: string;
 }

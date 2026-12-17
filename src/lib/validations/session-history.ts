@@ -19,4 +19,9 @@ export const renameSessionSchema = sessionIdSchema.extend({
   expectedName: z.string().max(SESSION_NAME_MAX * 2),
 });
 
+/** Nouvelle tentative: every question (default), or only the wrong / flagged ones (part 3). */
+export const restartSessionSchema = sessionIdSchema.extend({
+  variant: z.enum(["all", "wrong", "flagged"]).default("all"),
+});
+
 export type RenameSessionInput = z.infer<typeof renameSessionSchema>;

@@ -5,6 +5,7 @@
 import { first, list, oneOf, type Params } from "@/lib/sessions/url";
 import { kindLabel } from "@/lib/sessions/filters";
 import type { RandomFn } from "@/lib/sessions/draw";
+import { SESSION_NAME_MAX, truncate } from "@/lib/sessions/naming";
 import type {
   CardActions,
   HistoryCombo,
@@ -17,6 +18,7 @@ import type {
   HistoryStatus,
   HistoryTiming,
   RestartRow,
+  RestartVariant,
 } from "@/types/session-history";
 
 /** Page of the list, relative to the faculty. */
@@ -355,23 +357,27 @@ export function restartName(name: string): string {
  * (a standalone question or a whole clinical case, in its own order) shuffled again.
  */
 export function restartQuestionIds(rows: RestartRow[], shuffle: boolean, random: RandomFn = Math.random): string[] {
-  const units: string[][] = [];
-  const caseUnit = new Map<string, string[]>();
+  const all: { ids: string[]; picked: boolean }[] = [];
+  const caseUnit = new Map<string, { ids: string[]; picked: boolean }>();
   for (const row of rows) {
     if (!row.live) continue;
+    const picked = row.picked ?? true;
     if (row.clinicalCaseId) {
       const unit = caseUnit.get(row.clinicalCaseId);
       if (unit) {
-        unit.push(row.questionId);
+        unit.ids.push(row.questionId);
+        unit.picked ||= picked;
         continue;
       }
-      const created = [row.questionId];
+      const created = { ids: [row.questionId], picked };
       caseUnit.set(row.clinicalCaseId, created);
-      units.push(created);
+      all.push(created);
     } else {
-      units.push([row.questionId]);
+      all.push({ ids: [row.questionId], picked });
     }
   }
+  // A subset keeps the units with a picked question: a clinical case always comes back whole
+  const units = all.filter((u) => u.picked).map((u) => u.ids);
   if (shuffle) {
     for (let i = units.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
@@ -379,6 +385,23 @@ export function restartQuestionIds(rows: RestartRow[], shuffle: boolean, random:
     }
   }
   return units.flat();
+}
+
+export const RESTART_VARIANT_SUFFIX: Record<Exclude<RestartVariant, "all">, string> = { wrong: "erreurs", flagged: "marquées" };
+
+/** "Cardio – révision · erreurs" (deduped on creation); the full restart keeps `restartName`. */
+export function restartVariantName(name: string, variant: RestartVariant): string {
+  const base = restartName(name);
+  if (variant === "all") return base;
+  const suffix = ` · ${RESTART_VARIANT_SUFFIX[variant]}`;
+  const stem = base.endsWith(suffix) ? base.slice(0, -suffix.length) : base;
+  return `${truncate(stem, SESSION_NAME_MAX - suffix.length)}${suffix}`;
+}
+
+/** Text of "Refaire ces n questions" (wrong or flagged ones). */
+export function restartVariantSummary(variant: Exclude<RestartVariant, "all">, count: number): string {
+  const what = variant === "wrong" ? (count > 1 ? `tes ${count} questions fausses` : "ta question fausse") : count > 1 ? `tes ${count} questions marquées` : "ta question marquée";
+  return `Une nouvelle session reprend ${what} (les cas cliniques restent entiers), dans le même mode. Cette session est conservée.`;
 }
 
 /** Text of the delete confirmation. */

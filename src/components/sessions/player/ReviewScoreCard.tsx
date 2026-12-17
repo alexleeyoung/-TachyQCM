@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Clock, History, Hourglass, LayoutDashboard, ListX, Minus, Plus } from "lucide-react";
+import { BarChart3, CircleCheck, CircleX, Clock, History, Hourglass, LayoutDashboard, ListX, Minus, Plus } from "lucide-react";
 import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { HISTORY_PATH } from "@/lib/sessions/history";
 
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import type { MapEntry } from "@/types/player";
 
 interface ReviewScoreCardProps {
+  sessionId: string;
   entries: MapEntry[];
   totalTimeSec: number;
   yearSlug: string;
@@ -18,7 +19,7 @@ interface ReviewScoreCardProps {
 }
 
 /** Shown at the top of a finished session (review mode, spec P4). */
-export function ReviewScoreCard({ entries, totalTimeSec, yearSlug, byQcm, onReviewMistakes }: ReviewScoreCardProps) {
+export function ReviewScoreCard({ sessionId, entries, totalTimeSec, yearSlug, byQcm, onReviewMistakes }: ReviewScoreCardProps) {
   const correct = entries.filter((e) => e.result === "correct").length;
   const wrong = entries.filter((e) => e.result === "wrong").length;
   const pending = entries.filter((e) => e.result === "pending").length;
@@ -74,6 +75,16 @@ export function ReviewScoreCard({ entries, totalTimeSec, yearSlug, byQcm, onRevi
             Tableau de bord
           </FacultyLink>
         </Button>
+        {byQcm && (
+          <Button asChild variant="outline">
+            <FacultyLink href={`${HISTORY_PATH}/${sessionId}`}>
+              <LinkPendingIcon>
+                <BarChart3 />
+              </LinkPendingIcon>
+              Voir les statistiques détaillées
+            </FacultyLink>
+          </Button>
+        )}
         {byQcm && (
           <Button asChild variant="outline">
             <FacultyLink href={`${HISTORY_PATH}?year=${yearSlug}`}>
