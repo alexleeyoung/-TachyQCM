@@ -1,5 +1,6 @@
-import { CircleCheck, CircleHelp, CircleX, Flag, NotebookPen, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleHelp, CircleX, Flag, TriangleAlert } from "lucide-react";
 
+import { NoteIcon } from "@/components/sessions/player/NoteIcon";
 import { FormattedText } from "@/components/shared/FormattedText";
 import { Button } from "@/components/ui/button";
 import { revealDetail, revealSummary } from "@/lib/sessions/reveal";
@@ -12,6 +13,7 @@ interface CorrectionPanelProps {
   selected: string[];
   confidence: ConfidenceLevel | null;
   textClass: string;
+  hasNote: boolean;
   onNote: () => void;
   onReport: () => void;
 }
@@ -34,7 +36,7 @@ function Title({ isCorrect, type }: { isCorrect: boolean | null; type: PlayerQue
 }
 
 /** Result, detail, explanation (or its empty state) and the note / report links. */
-export function CorrectionPanel({ type, correction, selected, confidence, textClass, onNote, onReport }: CorrectionPanelProps) {
+export function CorrectionPanel({ type, correction, selected, confidence, textClass, hasNote, onNote, onReport }: CorrectionPanelProps) {
   const { isCorrect } = correction;
   const answered = selected.length > 0 || type === "QROC";
   const sureButWrong = confidence === "SURE" && isCorrect === false;
@@ -73,8 +75,8 @@ export function CorrectionPanel({ type, correction, selected, confidence, textCl
         )}
       </div>
       <div className="flex flex-wrap gap-1 border-t pt-2">
-        <Button variant="ghost" size="sm" onClick={onNote}>
-          <NotebookPen /> Ma note
+        <Button variant="ghost" size="sm" onClick={onNote} aria-label={hasNote ? "Ma note (1 note enregistrée)" : undefined}>
+          <NoteIcon hasNote={hasNote} /> Ma note
         </Button>
         <Button variant="ghost" size="sm" onClick={onReport}>
           <Flag /> Signaler une erreur

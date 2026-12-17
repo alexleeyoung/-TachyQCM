@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowLeft, Ellipsis, Flag, Grid3x3, Keyboard, Minus, NotebookPen, Plus, Star, TriangleAlert, Trophy } from "lucide-react";
+import { ArrowLeft, Ellipsis, Flag, Grid3x3, Keyboard, Minus, Plus, Star, TriangleAlert, Trophy } from "lucide-react";
 
+import { NoteIcon } from "@/components/sessions/player/NoteIcon";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -29,6 +30,7 @@ interface PlayerTopBarProps {
   timer: { deadline: string; serverNow: string } | null;
   flagged: boolean;
   favorite: boolean;
+  hasNote: boolean;
   hasQuestion: boolean;
   textSize: number;
   onQuit: () => void;
@@ -94,7 +96,8 @@ export function PlayerTopBar(props: PlayerTopBarProps) {
               {favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!hasQuestion} onSelect={props.onNote}>
-              <NotebookPen /> Ma note
+              <NoteIcon hasNote={props.hasNote} /> Ma note
+              {props.hasNote && <span className="sr-only">(1 note enregistrée)</span>}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!hasQuestion} onSelect={props.onReport}>
               <TriangleAlert /> Signaler une erreur

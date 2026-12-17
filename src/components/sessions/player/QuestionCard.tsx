@@ -1,6 +1,6 @@
 "use client";
 
-import { NotebookPen } from "lucide-react";
+import { NoteIcon } from "@/components/sessions/player/NoteIcon";
 import { useEffect, useRef } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -68,7 +68,7 @@ export function QuestionCard(props: QuestionCardProps) {
           <span className="text-xs text-muted-foreground">{q.examLabel}</span>
           {q.note && (
             <button type="button" onClick={props.onNote} className="ml-auto text-muted-foreground hover:text-foreground" aria-label="Voir ma note">
-              <NotebookPen className="size-4" aria-hidden="true" />
+              <NoteIcon hasNote />
             </button>
           )}
         </header>

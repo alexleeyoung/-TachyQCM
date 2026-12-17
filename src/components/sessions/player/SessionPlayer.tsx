@@ -211,6 +211,7 @@ function PlayerScreen({ data }: { data: PlayerData }) {
         timer={exam && session.deadline ? { deadline: session.deadline, serverNow: session.serverNow } : null}
         flagged={entry?.flagged ?? false}
         favorite={q?.favorite ?? false}
+        hasNote={Boolean(q?.note)}
         hasQuestion={Boolean(q)}
         textSize={textSize}
         onQuit={() => setDialog("quit")}

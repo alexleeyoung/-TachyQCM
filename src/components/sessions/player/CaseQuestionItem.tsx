@@ -1,6 +1,8 @@
 "use client";
 
-import { ChevronDown, Circle, CircleCheck, CircleDot, CircleHelp, CircleX, Ellipsis, Flag, NotebookPen, Star, TriangleAlert } from "lucide-react";
+import { ChevronDown, Circle, CircleCheck, CircleDot, CircleHelp, CircleX, Ellipsis, Flag, Star, TriangleAlert } from "lucide-react";
+
+import { NoteIcon } from "@/components/sessions/player/NoteIcon";
 import { useEffect, useRef } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -91,7 +93,7 @@ export function CaseQuestionItem(props: CaseQuestionItemProps) {
             <span className="sr-only">, {ROW_STATUS_TEXT[status]}{flagged ? ", signalée" : ""}</span>
           </span>
           {flagged && <Flag className="size-4 shrink-0 fill-current text-qroc" aria-hidden="true" />}
-          {q?.note && <NotebookPen className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+          {q?.note && <NoteIcon hasNote className="text-muted-foreground" />}
           <ChevronDown
             className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-180")}
             aria-hidden="true"
@@ -113,7 +115,7 @@ export function CaseQuestionItem(props: CaseQuestionItemProps) {
               {q?.favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={props.onNote}>
-              <NotebookPen /> Ma note
+              <NoteIcon hasNote={Boolean(q?.note)} /> Ma note
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={props.onReport}>
               <TriangleAlert /> Signaler une erreur

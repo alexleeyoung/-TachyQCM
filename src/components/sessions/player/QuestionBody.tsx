@@ -113,6 +113,7 @@ export function QuestionBody(props: QuestionBodyProps) {
           selected={q.answer.selected}
           confidence={q.answer.confidence}
           textClass={text.body}
+          hasNote={Boolean(q.note)}
           onNote={onNote}
           onReport={onReport}
         />
