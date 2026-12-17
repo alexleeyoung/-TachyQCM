@@ -1,10 +1,11 @@
-// Statistics of one past QCM session (Anciennes sessions part 3). The server sends one grouped
-// row per (module, course, type, exam year, confidence); every breakdown is computed here, so the
+// Statistics of one past session, QCM or exam (Anciennes sessions part 3). The server sends one
+// grouped row per (module, course, type, exam, exam year, confidence); every breakdown is computed here, so the
 // tiles and the bars always add up to the same totals.
 
 import type {
   AttemptProgress,
   BreakdownItem,
+  HistoryExamRef,
   Confidence,
   ConfidenceSummary,
   ReviewResult,
@@ -102,31 +103,69 @@ export function weakestFirst(a: BreakdownItem & { order?: number }, b: Breakdown
   return b.answered - a.answered || (a.order ?? 0) - (b.order ?? 0) || a.label.localeCompare(b.label, "fr");
 }
 
-function toItems(map: Map<string, Bucket>, scoreVisible: boolean): BreakdownItem[] {
-  return [...map.values()]
-    .map((b) => ({ ...b, score: scoreVisible ? scoreOf(b.correct, b.answered) : null }))
-    .sort(weakestFirst)
-    .map((b) => ({ key: b.key, label: b.label, total: b.total, answered: b.answered, correct: b.correct, wrong: b.wrong, score: b.score }));
+function toItem(b: Bucket, scoreVisible: boolean): BreakdownItem {
+  return { key: b.key, label: b.label, total: b.total, answered: b.answered, correct: b.correct, wrong: b.wrong, score: scoreVisible ? scoreOf(b.correct, b.answered) : null };
 }
 
-/** Par module (mixed sessions only), par cours, par type and par année d'examen (≥ 2 years only). */
-export function shapeBreakdowns(groups: StatsGroup[], scoreVisible: boolean): SessionBreakdowns {
+function toItems(map: Map<string, Bucket>, scoreVisible: boolean): BreakdownItem[] {
+  const scored = [...map.values()].map((b) => ({ bucket: b, item: toItem(b, scoreVisible) }));
+  return scored.sort((x, y) => weakestFirst({ ...x.item, order: x.bucket.order }, { ...y.item, order: y.bucket.order })).map((x) => x.item);
+}
+
+/**
+ * Par module (≥ 2 modules), par cours, par type; then, for a QCM session, par année d'examen
+ * (≥ 2 years), and for an exam session (`exams` = its exams in the session order) par examen
+ * (≥ 2 exams), in that order so it reads like the real exam sequence.
+ */
+export function shapeBreakdowns(groups: StatsGroup[], scoreVisible: boolean, exams?: HistoryExamRef[]): SessionBreakdowns {
   const modules = new Map<string, Bucket>();
   const courses = new Map<string, Bucket>();
   const types = new Map<string, Bucket>();
   const years = new Map<string, Bucket>();
+  const byExam = new Map<string, Bucket>();
+  const examRank = new Map((exams ?? []).map((e, i) => [e.id, i] as const));
   for (const g of groups) {
     addTo(modules, g.moduleId, g.moduleName, g.moduleSort, g);
     addTo(courses, g.courseId, g.courseName, g.moduleSort, g);
     addTo(types, g.kind, KIND_LABELS[g.kind], KIND_ORDER.indexOf(g.kind), g);
     addTo(years, String(g.examYear), String(g.examYear), -g.examYear, g);
+    const rank = examRank.get(g.examId);
+    if (exams && rank !== undefined) addTo(byExam, g.examId, exams[rank].label, rank, g);
   }
   return {
+    exams: byExam.size >= 2 ? [...byExam.values()].sort((a, b) => a.order - b.order).map((b) => toItem(b, scoreVisible)) : [],
     modules: modules.size >= 2 ? toItems(modules, scoreVisible) : [],
     courses: toItems(courses, scoreVisible),
     types: toItems(types, scoreVisible),
-    years: years.size >= 2 ? toItems(years, scoreVisible) : [],
+    years: !exams && years.size >= 2 ? toItems(years, scoreVisible) : [],
   };
+}
+
+/**
+ * Review numbers: "Q14" (session position), or "Examen 2 · Q 14" in a session of several exams
+ * (exam rank in the session, then the question's rank among that exam's questions).
+ */
+export function reviewNumbers(rows: { position: number; examId: string }[], examIds?: string[]): string[] {
+  if (!examIds || examIds.length < 2) return rows.map((r) => `Q${r.position}`);
+  const rank = new Map(examIds.map((id, i) => [id, i + 1] as const));
+  const seen = new Map<string, number>();
+  return [...rows]
+    .map((r, i) => ({ ...r, i }))
+    .sort((a, b) => a.position - b.position)
+    .map((r) => {
+      const n = (seen.get(r.examId) ?? 0) + 1;
+      seen.set(r.examId, n);
+      return { i: r.i, text: rank.has(r.examId) ? `Examen ${rank.get(r.examId)} · Q ${n}` : `Q${r.position}` };
+    })
+    .sort((a, b) => a.i - b.i)
+    .map((r) => r.text);
+}
+
+/** Exam order of a session: the order of each exam's first question (the order the student chose). */
+export function examOrderOf<T extends { id: string }>(exams: T[], rows: { position: number; examId: string }[]): T[] {
+  const first = new Map<string, number>();
+  for (const r of rows) if (!first.has(r.examId) || r.position < (first.get(r.examId) ?? Infinity)) first.set(r.examId, r.position);
+  return [...exams].sort((a, b) => (first.get(a.id) ?? Infinity) - (first.get(b.id) ?? Infinity) || a.id.localeCompare(b.id));
 }
 
 /** Share correct per confidence level; null when the picker was never used. */

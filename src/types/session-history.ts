@@ -129,6 +129,7 @@ export interface StatsGroup {
   courseId: string;
   courseName: string;
   kind: StatsKind;
+  examId: string;
   examYear: number;
   confidence: Confidence | null;
   total: number;
@@ -153,11 +154,13 @@ export interface BreakdownItem {
 }
 
 export interface SessionBreakdowns {
+  /** Exam sessions with 2 exams or more, in the session's exam order (not weakest first). */
+  exams: BreakdownItem[];
   /** Only when the session covers 2 modules or more. */
   modules: BreakdownItem[];
   courses: BreakdownItem[];
   types: BreakdownItem[];
-  /** Only when the session spans 2 exam years or more. */
+  /** Only when a QCM session spans 2 exam years or more (exam sessions: never, the exam bars show the year). */
   years: BreakdownItem[];
 }
 
@@ -192,6 +195,9 @@ export type ReviewTab = "wrong" | "flagged" | "unanswered" | "all";
 /** One question of the "Questions à revoir" list; correct labels only once it may be corrected. */
 export interface ReviewRow {
   position: number;
+  /** "Q14", or "Examen 2 · Q 14" in a session of several exams. */
+  number: string;
+  examId: string;
   kind: StatsKind;
   courseName: string;
   examLabel: string;

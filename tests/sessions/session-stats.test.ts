@@ -6,10 +6,12 @@ import {
   canShowScore,
   confidenceSummary,
   defaultReviewTab,
+  examOrderOf,
   formatDuration,
   hideResults,
   isRevealed,
   progressText,
+  reviewNumbers,
   reviewResult,
   reviewTabs,
   rowsOfTab,
@@ -27,6 +29,7 @@ function group(patch: Partial<StatsGroup>): StatsGroup {
     courseId: "hta",
     courseName: "HTA",
     kind: "QCM",
+    examId: "e2024",
     examYear: 2024,
     confidence: null,
     total: 4,
@@ -42,7 +45,7 @@ function group(patch: Partial<StatsGroup>): StatsGroup {
 
 const groups: StatsGroup[] = [
   group({}),
-  group({ courseId: "ic", courseName: "Insuffisance cardiaque", kind: "CAS_CLINIQUE", examYear: 2019, total: 5, answered: 5, correct: 1, wrong: 4, flagged: 2 }),
+  group({ courseId: "ic", courseName: "Insuffisance cardiaque", kind: "CAS_CLINIQUE", examId: "e2019", examYear: 2019, total: 5, answered: 5, correct: 1, wrong: 4, flagged: 2 }),
   group({ moduleId: "pneumo", moduleName: "Pneumologie", moduleSort: 2, courseId: "asthme", courseName: "Asthme", kind: "QCS", total: 3, answered: 1, correct: 1, wrong: 0, timeSec: 30, timedCount: 1 }),
 ];
 
@@ -76,6 +79,59 @@ describe("shapeBreakdowns", () => {
     expect(shapeBreakdowns(single, true).years).toEqual([]);
     expect(shapeBreakdowns(groups.slice(0, 2), true).modules).toEqual([]);
     expect(shapeBreakdowns(groups.slice(0, 2), true).years.map((y) => y.label)).toEqual(["2019", "2024"]);
+  });
+
+  it("has no exam breakdown for a QCM session", () => {
+    expect(shapeBreakdowns(groups, true).exams).toEqual([]);
+  });
+});
+
+describe("exam sessions", () => {
+  // Session order: 2024 first, then 2019 (not weakest first), Pneumologie's group is in the 2024 exam
+  const exams = [
+    { id: "e2024", label: "Cardiologie 2024 · P2 · Externat" },
+    { id: "e2019", label: "Cardiologie 2019 · P1 · Externat" },
+  ];
+
+  it("shows the exams in the session order, adding up to the totals", () => {
+    const b = shapeBreakdowns(groups, true, exams);
+    expect(b.exams.map((e) => [e.label, e.total, e.score])).toEqual([
+      ["Cardiologie 2024 · P2 · Externat", 7, 80],
+      ["Cardiologie 2019 · P1 · Externat", 5, 20],
+    ]);
+    const totals = statsTotals(groups);
+    expect(b.exams.reduce((n, e) => n + e.total, 0)).toBe(totals.total);
+    expect(b.exams.reduce((n, e) => n + e.correct, 0)).toBe(totals.correct);
+  });
+
+  it("drops the year breakdown, hides the exam bar for one exam, keeps modules only with two", () => {
+    expect(shapeBreakdowns(groups, true, exams).years).toEqual([]);
+    expect(shapeBreakdowns(groups, true, exams).modules).toHaveLength(2);
+    const oneExam = groups.slice(0, 1);
+    const b = shapeBreakdowns(oneExam, true, exams.slice(0, 1));
+    expect(b.exams).toEqual([]);
+    expect(b.modules).toEqual([]);
+  });
+
+  it("hides the exam scores while the score is hidden", () => {
+    expect(shapeBreakdowns(groups, false, exams).exams.every((e) => e.score === null)).toBe(true);
+  });
+
+  it("numbers the review rows by exam: Examen 2 · Q 14", () => {
+    const rows = [
+      { position: 1, examId: "a" },
+      { position: 2, examId: "a" },
+      { position: 3, examId: "b" },
+      { position: 4, examId: "b" },
+    ];
+    expect(reviewNumbers(rows, ["a", "b"])).toEqual(["Examen 1 · Q 1", "Examen 1 · Q 2", "Examen 2 · Q 1", "Examen 2 · Q 2"]);
+    expect(reviewNumbers(rows, ["a"])).toEqual(["Q1", "Q2", "Q3", "Q4"]);
+    expect(reviewNumbers(rows)).toEqual(["Q1", "Q2", "Q3", "Q4"]);
+  });
+
+  it("orders the exams by their first question", () => {
+    const order = examOrderOf([{ id: "a" }, { id: "b" }], [{ position: 5, examId: "a" }, { position: 1, examId: "b" }]);
+    expect(order.map((e) => e.id)).toEqual(["b", "a"]);
   });
 
   it("keeps a course without answers last, with no score", () => {
@@ -160,6 +216,8 @@ describe("attemptProgress", () => {
 describe("review list", () => {
   const row = (patch: Partial<ReviewRow>): ReviewRow => ({
     position: 1,
+    number: "Q1",
+    examId: "e2024",
     kind: "QCM",
     courseName: "HTA",
     examLabel: "Cardiologie 2024 · P2 · Externat",

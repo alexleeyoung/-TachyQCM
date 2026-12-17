@@ -14,14 +14,16 @@ interface BreakdownBarsProps {
   actionOf?: (item: BreakdownItem) => ReactNode;
   /** "12 questions" (default) or "8 / 12 répondues". */
   detail?: "count" | "answered";
+  /** "weakest" (default): the items come weakest first; "session": in the session's order (exams). */
+  order?: "weakest" | "session";
 }
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n > 1 ? "s" : ""}`;
 }
 
-/** Horizontal bars, weakest first, the value at the tip, a hidden table for screen readers. */
-export function BreakdownBars({ title, items, scoreVisible, fillOf, actionOf, detail = "count" }: BreakdownBarsProps) {
+/** Horizontal bars, weakest first (or in the session's order), the value at the tip, a hidden table for screen readers. */
+export function BreakdownBars({ title, items, scoreVisible, fillOf, actionOf, detail = "count", order = "weakest" }: BreakdownBarsProps) {
   if (items.length === 0) return null;
   const valueOf = (item: BreakdownItem) => (scoreVisible ? item.score : item.total > 0 ? Math.round((item.answered / item.total) * 100) : 0);
   const detailOf = (item: BreakdownItem) =>
@@ -33,7 +35,7 @@ export function BreakdownBars({ title, items, scoreVisible, fillOf, actionOf, de
         <h2 className="font-semibold">
           {title}
         </h2>
-        <span className="text-xs text-muted-foreground">{scoreVisible ? "Du plus faible au plus fort" : "Progression"}</span>
+        <span className="text-xs text-muted-foreground">{order === "session" ? "Dans l'ordre de la session" : scoreVisible ? "Du plus faible au plus fort" : "Progression"}</span>
       </div>
 
       <ul className="grid gap-3">

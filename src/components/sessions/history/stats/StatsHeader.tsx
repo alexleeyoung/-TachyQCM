@@ -9,10 +9,11 @@ import { deleteSessionAction, renameSessionAction } from "@/actions/session-hist
 import { SessionTypeIcons } from "@/components/dashboard/SessionTypeIcons";
 import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { useFaculty, useFacultyPath } from "@/components/faculty/FacultyProvider";
+import { ExamChips } from "@/components/sessions/history/ExamChips";
 import { HistoryCardActions } from "@/components/sessions/history/HistoryCardActions";
 import { Badge } from "@/components/ui/badge";
 import { formatDayMonth } from "@/lib/format";
-import { HISTORY_PATH, STATUS_LABELS, TIMING_LABELS, attemptLabel, filterSummary } from "@/lib/sessions/history";
+import { STATUS_LABELS, TIMING_LABELS, attemptLabel, filterSummary, historyPath } from "@/lib/sessions/history";
 import { cn } from "@/lib/utils";
 import type { HistorySession } from "@/types/session-history";
 
@@ -21,15 +22,15 @@ interface StatsHeaderProps {
   yearSlug: string;
 }
 
-/** Name, modules, mode, status, date and filters, then the card's actions (delete goes back to the list). */
+/** Name, modules (or exams), mode, status, date and filters, then the card's actions (delete goes back to the list). */
 export function StatsHeader({ session, yearSlug }: StatsHeaderProps) {
   const router = useRouter();
   const path = useFacultyPath();
   const { slug } = useFaculty();
   const [name, setName] = useOptimistic(session.name);
-  const listHref = `${HISTORY_PATH}?year=${yearSlug}`;
+  const listHref = `${historyPath(session.mode)}?year=${yearSlug}`;
   const shown = { ...session, name };
-  const mixed = session.modules.length >= 2;
+  const mixed = session.mode === "qcm" && session.modules.length >= 2;
   const filters = filterSummary(session);
   const attempt = attemptLabel(session.attempt);
   const locked = session.status === "locked";
@@ -70,7 +71,11 @@ export function StatsHeader({ session, yearSlug }: StatsHeaderProps) {
               Mixte
             </Badge>
           )}
-          <span className="min-w-0">{session.modules.map((m) => m.name).join(", ") || "Aucun module"}</span>
+          {session.mode === "exam" ? (
+            <ExamChips exams={session.exams} terms={[]} catalogYearSlug={locked ? null : yearSlug} />
+          ) : (
+            <span className="min-w-0">{session.modules.map((m) => m.name).join(", ") || "Aucun module"}</span>
+          )}
         </p>
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="secondary" className={locked || session.status === "todo" ? "bg-muted text-muted-foreground" : session.status === "done" ? "bg-correct/12 text-correct" : "bg-qcm/10 text-qcm"}>

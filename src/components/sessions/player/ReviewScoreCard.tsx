@@ -13,7 +13,7 @@ interface ReviewScoreCardProps {
   entries: MapEntry[];
   totalTimeSec: number;
   yearSlug: string;
-  /** Session par questions: its statistics page; the "Anciennes sessions" link goes to its own list. */
+  /** Session par questions or par examen: the statistics and "Anciennes sessions" links go to its own list. */
   byQcm: boolean;
   onReviewMistakes: () => void;
 }
@@ -75,16 +75,14 @@ export function ReviewScoreCard({ sessionId, entries, totalTimeSec, yearSlug, by
             Tableau de bord
           </FacultyLink>
         </Button>
-        {byQcm && (
-          <Button asChild variant="outline">
-            <FacultyLink href={`${HISTORY_PATH}/${sessionId}`}>
-              <LinkPendingIcon>
-                <BarChart3 />
-              </LinkPendingIcon>
-              Voir les statistiques détaillées
-            </FacultyLink>
-          </Button>
-        )}
+        <Button asChild variant="outline">
+          <FacultyLink href={`${byQcm ? HISTORY_PATH : EXAM_HISTORY_PATH}/${sessionId}`}>
+            <LinkPendingIcon>
+              <BarChart3 />
+            </LinkPendingIcon>
+            Voir les statistiques détaillées
+          </FacultyLink>
+        </Button>
         <Button asChild variant="outline">
           <FacultyLink href={`${byQcm ? HISTORY_PATH : EXAM_HISTORY_PATH}?year=${yearSlug}`}>
             <LinkPendingIcon>

@@ -4,7 +4,8 @@
 // subscribed to Alger 3A gets ~30 exam sessions (one exam or several, in a chosen order, answered
 // or not), a few QCM sessions, one Oran exam session and one in an Alger year they don't have
 // (locked); another temporary student gets one exam session. Part 2: rename, restart and delete
-// on those sessions, plus a third student and a draft question. Everything is deleted at the end.
+// on those sessions, plus a third student and a draft question. Part 3: the statistics page of a
+// 2-exam session against direct counts. Everything is deleted at the end.
 // Runs tsx with `--conditions=react-server` (see check-dashboard.ts).
 
 import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL on import
@@ -14,7 +15,7 @@ import { examLabel } from "@/lib/sessions/exams";
 import { HISTORY_PAGE_SIZE } from "@/lib/sessions/history";
 import type { Params } from "@/lib/sessions/url";
 import { getAccessibleFacultyYearIds } from "@/server/access";
-import { deleteSession, getExamHistory, getQcmHistory, renameSession, restartSession } from "@/server/session-history";
+import { deleteSession, getExamHistory, getQcmHistory, getSessionStats, renameSession, restartSession } from "@/server/session-history";
 import { getExamProgress } from "@/server/sessions";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
@@ -61,6 +62,7 @@ interface SessionSpec {
   mode?: "BY_QCM" | "BY_EXAM";
   answered?: number;
   correct?: number;
+  timing?: "PRACTICE" | "EXAM";
 }
 
 async function session(spec: SessionSpec): Promise<string> {
@@ -73,7 +75,8 @@ async function session(spec: SessionSpec): Promise<string> {
       facultyYearId: spec.facultyYearId,
       name: spec.name,
       mode: spec.mode ?? "BY_EXAM",
-      timing: "PRACTICE",
+      timing: spec.timing ?? "PRACTICE",
+      timeLimitMinutes: spec.timing === "EXAM" ? 30 : null,
       questionsCount: questionIds.length + 10, // never "done" by accident
       correctCount: spec.correct ?? 0,
       createdAt: at,
@@ -249,7 +252,83 @@ async function main() {
   const score = await history({ sort: "score" });
   expect("lowest score first: started ones first", score.page.sessions.slice(0, 6).every((s) => singles.slice(0, 6).includes(s.id)));
 
+  await statsChecks({ studentId: student.id, otherId: other.id, facultyId: alger.id, yearId: year.id, X, Z, single: singles[0], locked, qcm: qcm[0] });
+
   await cardActions({ studentId: student.id, otherId: other.id, facultyId: alger.id, yearId: year.id, X, Y, three, locked, taken: `${PREFIX} examen 1`, renamed: zThenX[1] });
+}
+
+interface StatsFixture {
+  studentId: string;
+  otherId: string;
+  facultyId: string;
+  yearId: string;
+  X: FixtureExam;
+  Z: FixtureExam;
+  single: string;
+  locked: string;
+  qcm: string;
+}
+
+/** Part 3: statistics of exam sessions equal direct counts; hidden, moved, locked and attempts. */
+async function statsChecks(f: StatsFixture) {
+  console.log("Statistiques");
+  const stats = (userId: string, id: string, mode: "qcm" | "exam" = "exam", slug = "alger") => getSessionStats(userId, slug, id, mode);
+  const n = f.Z.questionIds.length + f.X.questionIds.length;
+  const id = await session({ userId: f.studentId, facultyYearId: f.yearId, name: `${PREFIX} stats`, minutesAgo: 0, exams: [f.Z, f.X], answered: n, correct: f.Z.questionIds.length + 1 });
+  const load = await stats(f.studentId, id);
+  expect("2-exam session: ok", load.status === "ok", load.status);
+  if (load.status === "ok") {
+    const { breakdowns, review, session: row } = load.stats;
+    expect("exams in the session order (Z then X)", breakdowns.exams.map((e) => e.key).join() === [f.Z.id, f.X.id].join(), breakdowns.exams.map((e) => e.key).join());
+    for (const exam of [f.Z, f.X]) {
+      const total = await prisma.sessionQuestion.count({ where: { sessionId: id, question: { examId: exam.id } } });
+      const correct = await prisma.sessionQuestion.count({ where: { sessionId: id, isCorrect: true, question: { examId: exam.id } } });
+      const item = breakdowns.exams.find((e) => e.key === exam.id);
+      expect(`exam ${exam.id.slice(-4)}: total and correct = direct counts`, item?.total === total && item.correct === correct, `${JSON.stringify(item)} vs ${total}/${correct}`);
+    }
+    expect("exam labels from the catalog", breakdowns.exams[0]?.label === examLabel(f.Z));
+    expect("par module: the two modules", breakdowns.modules.length === 2, String(breakdowns.modules.length));
+    expect("no par année for exam sessions", breakdowns.years.length === 0);
+    expect("header: the exams in order", row.mode === "exam" && row.exams.map((e) => e.id).join() === [f.Z.id, f.X.id].join());
+    expect("review: Examen 1 · Q 1 first", review[0]?.number === "Examen 1 · Q 1", review[0]?.number);
+    const firstX = review[f.Z.questionIds.length];
+    expect("review: Examen 2 · Q 1 at the first X question", firstX?.number === "Examen 2 · Q 1" && firstX.examId === f.X.id, firstX?.number);
+  }
+
+  const one = await stats(f.studentId, f.single);
+  expect("one exam: no exam bar, plain Q numbers", one.status === "ok" && one.stats.breakdowns.exams.length === 0 && one.stats.review[0]?.number === "Q1");
+
+  const examMode = await session({ userId: f.studentId, facultyYearId: f.yearId, name: `${PREFIX} stats examen`, minutesAgo: 0, exams: [f.Z, f.X], answered: 2, correct: 1, timing: "EXAM" });
+  const hidden = await stats(f.studentId, examMode);
+  expect(
+    "unfinished exam mode: no score, no labels",
+    hidden.status === "ok" &&
+      !hidden.stats.scoreVisible &&
+      hidden.stats.totals.correct === 0 &&
+      hidden.stats.breakdowns.exams.every((e) => e.score === null && e.correct === 0) &&
+      hidden.stats.review.every((r) => r.correctLabels === null),
+  );
+
+  const toQcm = await stats(f.studentId, f.qcm);
+  expect("QCM id under /sessions/exam: moved to the QCM page", toQcm.status === "moved" && toQcm.mode === "qcm" && toQcm.facultySlug === "alger");
+  const toExam = await stats(f.studentId, id, "qcm");
+  expect("exam id under /sessions/qcm: moved to the exam page", toExam.status === "moved" && toExam.mode === "exam");
+  expect("another student: not found", (await stats(f.otherId, id)).status === "not-found");
+  const oran = await stats(f.studentId, id, "exam", "oran");
+  expect("another faculty's URL: moved to its own", oran.status === "moved" && oran.facultySlug === "alger" && oran.mode === "exam");
+  const locked = await stats(f.studentId, f.locked);
+  expect("locked session readable", locked.status === "ok" && locked.stats.session.status === "locked");
+
+  const retry = await restartSession(f.studentId, f.facultyId, id);
+  expect("restart for the chain", retry.ok);
+  if (retry.ok) {
+    const chain = await stats(f.studentId, retry.sessionId);
+    expect(
+      "attempts: both, the retry is the 2nd and current",
+      chain.status === "ok" && chain.stats.attempts.length === 2 && chain.stats.session.attempt === 2 && chain.stats.attempts[1].current,
+      chain.status === "ok" ? JSON.stringify(chain.stats.attempts.map((a) => a.name)) : chain.status,
+    );
+  }
 }
 
 interface CardActionsFixture {

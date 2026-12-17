@@ -29,8 +29,10 @@ import {
   attemptProgress,
   canShowScore,
   confidenceSummary,
+  examOrderOf,
   hideResults,
   isRevealed,
+  reviewNumbers,
   reviewResult,
   shapeBreakdowns,
   statsTotals,
@@ -436,15 +438,16 @@ export async function restartSession(
 export type StatsLoad =
   | { status: "ok"; stats: SessionStats }
   | { status: "not-found" }
-  | { status: "moved"; facultySlug: string };
+  /** Another faculty's URL, or the other mode's page (a session never changes mode). */
+  | { status: "moved"; facultySlug: string; mode: HistoryMode };
 
-/** Per (module, course, type, exam year, confidence): every breakdown is computed from these rows. */
+/** Per (module, course, type, exam, exam year, confidence): every breakdown is computed from these rows. */
 async function loadStatsGroups(sessionId: string): Promise<StatsGroup[]> {
   return prisma.$queryRaw<StatsGroup[]>`
     SELECT m.id AS "moduleId", m.name AS "moduleName", m.sort_order AS "moduleSort",
            c.id AS "courseId", c.name AS "courseName",
            CASE WHEN q.clinical_case_id IS NOT NULL THEN 'CAS_CLINIQUE' ELSE q.question_type::text END AS "kind",
-           e.exam_year AS "examYear", sq.confidence::text AS "confidence",
+           e.id AS "examId", e.exam_year AS "examYear", sq.confidence::text AS "confidence",
            COUNT(*)::int AS "total",
            COUNT(sq.answered_at)::int AS "answered",
            COUNT(*) FILTER (WHERE sq.answered_at IS NOT NULL AND sq.is_correct = true)::int AS "correct",
@@ -458,7 +461,7 @@ async function loadStatsGroups(sessionId: string): Promise<StatsGroup[]> {
     JOIN modules m ON m.id = c.module_id
     JOIN exams e ON e.id = q.exam_id
     WHERE sq.session_id = ${sessionId}
-    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8`;
+    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9`;
 }
 
 type RevealRule = { timing: HistoryTiming; completedAt: string | null };
@@ -481,7 +484,7 @@ async function loadReviewRows(sessionId: string, rule: RevealRule): Promise<Revi
           clinicalCaseId: true,
           statement: true,
           course: { select: { name: true } },
-          exam: { select: { examYear: true, period: true, kind: true, module: { select: { name: true } } } },
+          exam: { select: { id: true, examYear: true, period: true, kind: true, module: { select: { name: true } } } },
         },
       },
     },
@@ -500,6 +503,8 @@ async function loadReviewRows(sessionId: string, rule: RevealRule): Promise<Revi
     const correctLabels = labels.get(r.questionId);
     return {
       position: r.position,
+      number: `Q${r.position}`,
+      examId: q.exam.id,
       kind: q.clinicalCaseId ? "CAS_CLINIQUE" : q.questionType,
       courseName: q.course.name,
       examLabel: examLabel({ ...q.exam, moduleName: q.exam.module.name }),
@@ -526,7 +531,8 @@ interface ChainRow {
 }
 
 /** The whole retry tree of the session (its first attempt and every attempt made from it), depth ≤ 20. */
-async function loadAttemptChain(userId: string, sessionId: string): Promise<ChainRow[]> {
+async function loadAttemptChain(userId: string, sessionId: string, mode: HistoryMode): Promise<ChainRow[]> {
+  const sessionMode = mode === "exam" ? "BY_EXAM" : "BY_QCM";
   return prisma.$queryRaw<ChainRow[]>`
     WITH RECURSIVE up(id, retry_of_id, depth) AS (
       SELECT id, retry_of_id, 0 FROM study_sessions WHERE id = ${sessionId} AND user_id = ${userId}
@@ -548,7 +554,7 @@ async function loadAttemptChain(userId: string, sessionId: string): Promise<Chai
            s.correct_count AS "correct", s.timing::text AS "timing", s.completed_at AS "completedAt",
            s.retry_of_id AS "retryOfId", down.depth::int AS "depth"
     FROM down JOIN study_sessions s ON s.id = down.id
-    WHERE s.mode = 'BY_QCM'
+    WHERE s.mode = ${sessionMode}::"SessionMode"
     ORDER BY s.created_at, s.id`;
 }
 
@@ -584,7 +590,13 @@ const STATS_SESSION_SELECT = {
   updatedAt: true,
   retryOfId: true,
   facultyYearId: true,
+  mode: true,
   courses: { select: { course: { select: { module: { select: { id: true, name: true, sortOrder: true } } } } } },
+  exams: {
+    select: {
+      exam: { select: { id: true, examYear: true, period: true, kind: true, module: { select: { id: true, name: true, sortOrder: true } } } },
+    },
+  },
   facultyYear: { select: { facultyId: true, faculty: { select: { slug: true } }, studyYear: { select: { slug: true } } } },
 } satisfies Prisma.StudySessionSelect;
 
@@ -593,13 +605,16 @@ function chainScore(row: ChainRow): number | null {
 }
 
 /**
- * Statistics page of one BY_QCM session. Another student's id or an exam session → not-found;
- * a session of another faculty → moved (like the player). Locked sessions are readable.
+ * Statistics page of one session of `mode`. Another student's id → not-found; a session of another
+ * faculty, or of the other mode, → moved to its own page (like the player). Locked sessions are readable.
  */
-export async function getSessionStats(userId: string, facultySlug: string, sessionId: string): Promise<StatsLoad> {
-  const s = await prisma.studySession.findFirst({ where: { id: sessionId, userId, mode: "BY_QCM" }, select: STATS_SESSION_SELECT });
+export async function getSessionStats(userId: string, facultySlug: string, sessionId: string, mode: HistoryMode = "qcm"): Promise<StatsLoad> {
+  const s = await prisma.studySession.findFirst({ where: { id: sessionId, userId }, select: STATS_SESSION_SELECT });
   if (!s) return { status: "not-found" };
-  if (s.facultyYear.faculty.slug !== facultySlug) return { status: "moved", facultySlug: s.facultyYear.faculty.slug };
+  const ownMode: HistoryMode = s.mode === "BY_EXAM" ? "exam" : "qcm";
+  if (s.facultyYear.faculty.slug !== facultySlug || ownMode !== mode) {
+    return { status: "moved", facultySlug: s.facultyYear.faculty.slug, mode: ownMode };
+  }
 
   const rule: RevealRule = { timing: s.timing, completedAt: s.completedAt?.toISOString() ?? null };
   const scoreVisible = canShowScore(rule);
@@ -607,7 +622,7 @@ export async function getSessionStats(userId: string, facultySlug: string, sessi
     getAccessibleFacultyYearIds(userId, s.facultyYear.facultyId),
     loadStatsGroups(s.id),
     loadReviewRows(s.id, rule),
-    loadAttemptChain(userId, s.id),
+    loadAttemptChain(userId, s.id, mode),
   ]);
   const groups = scoreVisible ? rawGroups : hideResults(rawGroups);
   const totals = statsTotals(groups);
@@ -624,14 +639,25 @@ export async function getSessionStats(userId: string, facultySlug: string, sessi
     progress = attemptProgress(graded.get(parent.id) ?? new Map(), graded.get(s.id) ?? new Map());
   }
 
+  // Exam sessions: their exams in the chosen order, and the review numbered "Examen 2 · Q 14"
+  const exams = examOrderOf(
+    s.exams.map(({ exam: e }) => ({ id: e.id, label: examLabel({ ...e, moduleName: e.module.name }), module: e.module })),
+    review,
+  );
+  if (mode === "exam") {
+    const numbers = reviewNumbers(review, exams.map((e) => e.id));
+    review.forEach((r, i) => (r.number = numbers[i]));
+  }
+
   const modules = new Map<string, HistoryModuleRef>();
-  for (const { course } of s.courses) modules.set(course.module.id, { id: course.module.id, name: course.module.name, sort: course.module.sortOrder });
+  const moduleSources = mode === "exam" ? exams.map((e) => e.module) : s.courses.map(({ course }) => course.module);
+  for (const m of moduleSources) modules.set(m.id, { id: m.id, name: m.name, sort: m.sortOrder });
   // Sessions without course rows fall back to the modules of their questions (part 1 rule)
   if (modules.size === 0) for (const g of rawGroups) modules.set(g.moduleId, { id: g.moduleId, name: g.moduleName, sort: g.moduleSort });
 
   const row: HistoryRow = {
     id: s.id,
-    mode: "qcm",
+    mode,
     name: s.name,
     timing: s.timing,
     timeLimitMinutes: s.timeLimitMinutes,
@@ -641,7 +667,7 @@ export async function getSessionStats(userId: string, facultySlug: string, sessi
     typeFilters: s.typeFilters ?? [],
     kindFilters: s.kindFilters ?? [],
     modules: [...modules.values()].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, "fr")),
-    exams: [],
+    exams: exams.map((e) => ({ id: e.id, label: e.label })),
     questionsCount: s.questionsCount,
     answered: totals.answered,
     correct: totals.correct,
@@ -660,7 +686,7 @@ export async function getSessionStats(userId: string, facultySlug: string, sessi
       session: { ...row, status: sessionStatus(row), score: sessionScore(row), typeCounts: typeCountsOf(rawGroups) },
       scoreVisible,
       totals,
-      breakdowns: shapeBreakdowns(groups, scoreVisible),
+      breakdowns: shapeBreakdowns(groups, scoreVisible, mode === "exam" ? row.exams : undefined),
       confidence: scoreVisible ? confidenceSummary(groups) : null,
       review,
       attempts:

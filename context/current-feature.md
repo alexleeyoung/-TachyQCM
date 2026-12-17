@@ -1,18 +1,24 @@
-# Current Feature
+# Current Feature: Anciennes sessions par examen Part 3 – Statistiques d'une session
 
-<!-- Feature name and a short description -->
+Statistics page for a past exam session at `/<faculty>/sessions/exam/[id]` (spec: @context/features/exam-session-history-3-spec.md). Owner ran `start` without choosing: S1 and S2 built, S3 "sur 20" later. No migration.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- S1: route `sessions/exam/[id]` (+ `loading.tsx`, `not-found.tsx`), title "Statistiques · {nom} · TachyQCM", `noindex`; `getSessionStats(…, mode)` with the mode in the session filter and the attempt chain; wrong-mode id redirects to the right page, another student 404, other faculty redirect, locked read-only
+- S1: same header, tiles, Par cours, Par type, Confiance, review tabs with "Refaire ces n questions", Tentatives; opened from the card's "Statistiques" icon and the player review screen (exam sessions too)
+- S2: header shows the exams line (`ExamChips`); "Par examen" (≥ 2 exams, session order, score + n questions, "Voir dans le catalogue"); "Par module" only with ≥ 2 modules; no "Par année d'examen"; review rows "Examen 2 · Q 14"
+- Tests: `session-stats.test.ts` cases, `exam-session-history:check` extended, `session-history:check` still passes
 
 ## Notes
 
-<!-- any extra notes-->
+- Both stats routes share `StatsRoute` / `statsMetadata` / `StatsNotFound` (`src/components/sessions/history/stats/`); the page files are 10 lines each.
+- Exam order comes from the review rows (first question of each exam), so there's no extra query; `examCatalogHref` moved from `ExamChips` to `history.ts`.
+- One-exam sessions keep the plain "Q14" numbers (with a single exam, "Examen 1 · …" would add nothing).
+- `session-history:check`: an exam session under `/sessions/qcm/[id]` now expects "moved" (it used to expect "not-found").
 
 ## History
 

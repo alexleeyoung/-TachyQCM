@@ -6,7 +6,7 @@ import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { Highlight } from "@/components/sessions/exam/Highlight";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { examsSummary } from "@/lib/sessions/history";
+import { examCatalogHref as catalogHref, examsSummary } from "@/lib/sessions/history";
 import type { HistoryExamRef } from "@/types/session-history";
 
 interface ExamChipsProps {
@@ -14,11 +14,6 @@ interface ExamChipsProps {
   terms: string[];
   /** Year of the catalog links; null (locked session) = labels without links. */
   catalogYearSlug: string | null;
-}
-
-/** Catalog with this exam ticked (EH5). */
-function catalogHref(examId: string, yearSlug: string): string {
-  return `/sessions/new/exam?year=${encodeURIComponent(yearSlug)}&exams=${encodeURIComponent(examId)}`;
 }
 
 /** The session's exams: "Cardiologie 2024 · P2 · Externat", or "3 examens" + the first one + "+2" opening the ordered list. */

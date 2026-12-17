@@ -4,18 +4,19 @@ import { LineChart } from "@/components/admin/stats/SeriesChart";
 import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { Badge } from "@/components/ui/badge";
 import { formatDayMonth } from "@/lib/format";
-import { HISTORY_PATH } from "@/lib/sessions/history";
+import { historyPath } from "@/lib/sessions/history";
 import { progressText } from "@/lib/sessions/session-stats";
 import { cn } from "@/lib/utils";
-import type { AttemptProgress, AttemptRow } from "@/types/session-history";
+import type { AttemptProgress, AttemptRow, HistoryMode } from "@/types/session-history";
 
 interface AttemptsCardProps {
   attempts: AttemptRow[];
   progress: AttemptProgress | null;
+  mode: HistoryMode;
 }
 
 /** Every attempt of the retry chain, a score line from 3 attempts, and the progress since the previous one. */
-export function AttemptsCard({ attempts, progress }: AttemptsCardProps) {
+export function AttemptsCard({ attempts, progress, mode }: AttemptsCardProps) {
   const scored = attempts.filter((a) => a.score !== null);
   return (
     <section aria-label="Tentatives" className="grid gap-4 rounded-2xl border bg-card p-4 shadow-card sm:p-5">
@@ -52,7 +53,7 @@ export function AttemptsCard({ attempts, progress }: AttemptsCardProps) {
         {attempts.map((a, i) => (
           <li key={a.id}>
             <FacultyLink
-              href={`${HISTORY_PATH}/${a.id}`}
+              href={`${historyPath(mode)}/${a.id}`}
               aria-current={a.current ? "page" : undefined}
               className={cn(
                 "flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2 text-sm transition-colors hover:bg-muted/50",

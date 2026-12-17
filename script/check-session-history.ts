@@ -345,7 +345,8 @@ async function statsChecks({ student, other, year, locked, examB, examMode, A, C
   expect("unfinished exam: 'refaire mes erreurs' has nothing", !examRestart.ok && examRestart.reason === "empty");
 
   expect("another student's id: not found", (await statsOf(other.id, created.id)).status === "not-found");
-  expect("an exam session: not found", (await statsOf(student.id, examMode)).status === "not-found");
+  const examStats = await statsOf(student.id, examMode);
+  expect("an exam session: moved to the exam page", examStats.status === "moved" && examStats.mode === "exam");
   const moved = await statsOf(student.id, created.id, "oran");
   expect("another faculty's URL: moved to its own", moved.status === "moved" && moved.facultySlug === "alger");
   const lockedStats = await statsOf(student.id, locked);

@@ -8,7 +8,7 @@ import { DeleteSessionDialog, RenameSessionDialog, RestartSessionDialog } from "
 import { LinkPendingIcon, LinkPendingLabel } from "@/components/shared/LinkPending";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { HISTORY_PATH, cardActions } from "@/lib/sessions/history";
+import { cardActions, historyPath } from "@/lib/sessions/history";
 import { cn } from "@/lib/utils";
 import type { CardActions, HistorySession } from "@/types/session-history";
 
@@ -28,8 +28,7 @@ export function HistoryCardActions({ session, onRename, onDelete, onStatsPage }:
   const actions = cardActions(session);
   const quoted = `« ${session.name} »`;
   const onOpenChange = (next: boolean) => !next && setOpen(null);
-  // Exam sessions get their statistics page in part 3
-  const showStats = !onStatsPage && session.mode === "qcm";
+  const showStats = !onStatsPage;
 
   return (
     <div className={cn("flex items-center gap-1", !onStatsPage && "border-t pt-3")}>
@@ -39,7 +38,7 @@ export function HistoryCardActions({ session, onRename, onDelete, onStatsPage }:
           <Tooltip>
             <TooltipTrigger asChild>
               <Button variant="ghost" size="icon" className={ICON_CLASS} asChild>
-                <FacultyLink href={`${HISTORY_PATH}/${session.id}`} aria-label={`Statistiques de ${quoted}`}>
+                <FacultyLink href={`${historyPath(session.mode)}/${session.id}`} aria-label={`Statistiques de ${quoted}`}>
                   <LinkPendingIcon>
                     <BarChart3 />
                   </LinkPendingIcon>

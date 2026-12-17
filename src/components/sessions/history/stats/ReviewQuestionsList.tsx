@@ -99,7 +99,7 @@ function ReviewItem({ row, sessionId, locked }: { row: ReviewRow; sessionId: str
   const body = (
     <>
       <span className="flex items-center gap-2 text-xs">
-        <span className="font-semibold text-muted-foreground tabular-nums">Q{row.position}</span>
+        <span className="font-semibold text-muted-foreground tabular-nums">{row.number}</span>
         <span className={cn("flex items-center gap-1 font-medium", type.text)}>
           <type.icon className="size-3.5" aria-hidden="true" /> {type.label}
         </span>

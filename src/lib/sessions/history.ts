@@ -31,6 +31,11 @@ export const EXAM_HISTORY_PATH = "/sessions/exam";
 export function historyPath(mode: HistoryMode): string {
   return mode === "exam" ? EXAM_HISTORY_PATH : HISTORY_PATH;
 }
+/** Exam catalog with this exam ticked (EH5). */
+export function examCatalogHref(examId: string, yearSlug: string): string {
+  return `/sessions/new/exam?year=${encodeURIComponent(yearSlug)}&exams=${encodeURIComponent(examId)}`;
+}
+
 export const HISTORY_PAGE_SIZE = 20;
 export const HISTORY_SEARCH_MAX = 80;
 /** Combination chips shown before "Plus". */
