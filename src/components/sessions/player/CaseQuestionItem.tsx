@@ -90,9 +90,10 @@ export function CaseQuestionItem(props: CaseQuestionItemProps) {
               <meta.icon aria-hidden="true" /> {type}
             </Badge>
             {q && <span className="truncate text-xs text-muted-foreground max-sm:hidden">{q.courseName}</span>}
-            <span className="sr-only">, {ROW_STATUS_TEXT[status]}{flagged ? ", signalée" : ""}</span>
+            <span className="sr-only">, {ROW_STATUS_TEXT[status]}{flagged ? ", signalée" : ""}{q?.favorite ? ", favori" : ""}</span>
           </span>
           {flagged && <Flag className="size-4 shrink-0 fill-current text-qroc" aria-hidden="true" />}
+          {q?.favorite && <Star className="size-4 shrink-0 fill-current text-qroc" aria-hidden="true" />}
           {q?.note && <NoteIcon hasNote className="text-muted-foreground" />}
           <ChevronDown
             className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-180")}

@@ -281,6 +281,7 @@ function PlayerScreen({ data }: { data: PlayerData }) {
               onSelfAssess={(correct) => void player.selfAssess(correct)}
               onNote={() => setDialog("note")}
               onReport={() => setDialog("report")}
+              onFavorite={() => void toggleFavorite()}
             />
           ) : (
             <PlayerSkeletonCard />

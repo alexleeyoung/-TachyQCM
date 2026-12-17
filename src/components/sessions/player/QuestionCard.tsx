@@ -1,7 +1,9 @@
 "use client";
 
-import { NoteIcon } from "@/components/sessions/player/NoteIcon";
+import { Star } from "lucide-react";
 import { useEffect, useRef } from "react";
+
+import { NoteIcon } from "@/components/sessions/player/NoteIcon";
 
 import { Badge } from "@/components/ui/badge";
 import { ClinicalCaseCard } from "@/components/sessions/player/ClinicalCaseCard";
@@ -31,6 +33,8 @@ interface QuestionCardProps {
   onSelfAssess: (correct: boolean) => void;
   onNote: () => void;
   onReport: () => void;
+  /** Removes the favorite from the star in the header (player only). */
+  onFavorite?: () => void;
 }
 
 /** One question: eyebrow, clinical case, statement, image, answer area and correction. */
@@ -66,10 +70,22 @@ export function QuestionCard(props: QuestionCardProps) {
             <meta.icon aria-hidden="true" /> {q.type}
           </Badge>
           <span className="text-xs text-muted-foreground">{q.examLabel}</span>
-          {q.note && (
-            <button type="button" onClick={props.onNote} className="ml-auto text-muted-foreground hover:text-foreground" aria-label="Voir ma note">
-              <NoteIcon hasNote />
-            </button>
+          {(q.favorite || q.note) && (
+            <span className="ml-auto flex h-5 items-center gap-3">
+              {q.favorite &&
+                (props.onFavorite ? (
+                  <button type="button" onClick={props.onFavorite} className="flex items-center text-qroc hover:opacity-80" aria-label="Retirer des favoris">
+                    <Star className="size-4 fill-current" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <Star className="block size-4 fill-current text-qroc" aria-label="Favori" />
+                ))}
+              {q.note && (
+                <button type="button" onClick={props.onNote} className="flex items-center text-muted-foreground hover:text-foreground" aria-label="Voir ma note">
+                  <NoteIcon hasNote />
+                </button>
+              )}
+            </span>
           )}
         </header>
 
