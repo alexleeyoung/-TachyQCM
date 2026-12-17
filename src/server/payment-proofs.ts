@@ -23,6 +23,7 @@ import { getFacultyAccess } from "@/server/access";
 import { isEmailVerified } from "@/server/account";
 import { writeAudit } from "@/server/audit";
 import { sendReceiptApprovedEmail, sendReceiptRejectedEmail } from "@/server/email";
+import { notifyActivation, notifyReceiptRejected } from "@/server/subscription-notifications";
 import { grantYear } from "@/server/subscriptions";
 import type { PaymentFaculty, ProofDetail, ProofHistoryResult, RevenueSummary } from "@/types/admin-payments";
 import type { PendingProof } from "@/types/subscription";
@@ -435,6 +436,9 @@ export async function approvePaymentProof(proofId: string, reviewerId: string): 
           before: { status: "PENDING" },
           after: { status: "APPROVED", subscriptionExpiresAt: expiresAt?.toISOString() ?? null },
         }),
+      notify: async (subscriptionId, reviewer, at) => {
+        await notifyActivation(tx, { subscriptionId, kind: "SUBSCRIPTION_ACTIVATED", actorId: reviewer, now: at });
+      },
     }),
   );
   if (!result.ok) return false;
@@ -465,6 +469,7 @@ export async function rejectPaymentProof(proofId: string, reviewerId: string, re
       before: { status: "PENDING" },
       after: { status: "REJECTED", reason },
     });
+    await notifyReceiptRejected(tx, proofId, reviewerId, reason, now);
     return true;
   });
   if (!rejected) return false;

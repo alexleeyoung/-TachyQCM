@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, BellOff, CheckCheck, Settings } from "lucide-react";
+import { ArrowRightLeft, BadgeCheck, BellOff, CheckCheck, Gift, ReceiptText, Settings, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -16,9 +16,29 @@ export type NotificationLoad = { status: "idle" | "loading" | "error" } | { stat
 interface NotificationListProps {
   load: NotificationLoad;
   unread: number;
+  /** The settings page only lists comment kinds: hidden while comments are closed. */
+  showSettings: boolean;
   onRetry: () => void;
   onOpenItem: (n: NotificationView) => void;
   onMarkAll: () => void;
+}
+
+/** Tile of a notification without an actor picture: payment kinds get their own icon, team kinds the badge. */
+const KIND_TILES: Partial<Record<NotificationView["kind"], { icon: LucideIcon; className: string }>> = {
+  SUBSCRIPTION_ACTIVATED: { icon: BadgeCheck, className: "bg-success-soft text-success" },
+  SUBSCRIPTION_GIFTED: { icon: Gift, className: "bg-success-soft text-success" },
+  SUBSCRIPTION_TRANSFERRED: { icon: ArrowRightLeft, className: "bg-primary/10 text-primary" },
+  RECEIPT_REJECTED: { icon: ReceiptText, className: "bg-danger-soft text-danger" },
+};
+
+function KindTile({ kind }: { kind: NotificationView["kind"] }) {
+  const tile = KIND_TILES[kind] ?? { icon: BadgeCheck, className: "bg-primary/10 text-primary" };
+  const Icon = tile.icon;
+  return (
+    <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", tile.className)} aria-hidden="true">
+      <Icon className="size-4.5" />
+    </span>
+  );
 }
 
 function ItemSkeleton() {
@@ -34,7 +54,7 @@ function ItemSkeleton() {
 }
 
 /** The bell's content: header, the last notifications (newest first), settings link. */
-export function NotificationList({ load, unread, onRetry, onOpenItem, onMarkAll }: NotificationListProps) {
+export function NotificationList({ load, unread, showSettings, onRetry, onOpenItem, onMarkAll }: NotificationListProps) {
   const items = load.status === "ready" ? load.items : [];
   const severalFaculties = new Set(items.map((n) => n.facultyName)).size > 1;
 
@@ -68,7 +88,7 @@ export function NotificationList({ load, unread, onRetry, onOpenItem, onMarkAll 
           <div className="grid justify-items-center gap-2 px-6 py-8 text-center">
             <BellOff className="size-6 text-muted-foreground" aria-hidden="true" />
             <p className="text-sm text-muted-foreground text-pretty">
-              Rien pour l&apos;instant. Quand quelqu&apos;un votera pour tes commentaires ou y répondra, tu le verras ici.
+              Rien pour l&apos;instant. Tes abonnements activés{showSettings ? " et les réponses à tes commentaires" : ""} apparaîtront ici.
             </p>
           </div>
         )}
@@ -90,9 +110,7 @@ export function NotificationList({ load, unread, onRetry, onOpenItem, onMarkAll 
                       <AvatarFallback className={cn("text-xs font-semibold", n.actor.avatarClass)}>{n.actor.initials}</AvatarFallback>
                     </Avatar>
                   ) : (
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
-                      <BadgeCheck className="size-4.5" />
-                    </span>
+                    <KindTile kind={n.kind} />
                   )}
                   <span className="grid min-w-0 flex-1 gap-1">
                     <span className={cn("text-sm text-pretty", !n.read && "font-medium")}>{n.text}</span>
@@ -110,13 +128,15 @@ export function NotificationList({ load, unread, onRetry, onOpenItem, onMarkAll 
         )}
       </div>
 
-      <div className="border-t px-2 py-1.5">
-        <Button asChild variant="ghost" size="sm" className="h-8 w-full justify-start gap-2 text-xs text-muted-foreground">
-          <Link href={NOTIFICATION_SETTINGS_PATH}>
-            <Settings className="size-4" aria-hidden="true" /> Réglages des notifications
-          </Link>
-        </Button>
-      </div>
+      {showSettings && (
+        <div className="border-t px-2 py-1.5">
+          <Button asChild variant="ghost" size="sm" className="h-8 w-full justify-start gap-2 text-xs text-muted-foreground">
+            <Link href={NOTIFICATION_SETTINGS_PATH}>
+              <Settings className="size-4" aria-hidden="true" /> Réglages des notifications
+            </Link>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

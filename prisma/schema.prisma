@@ -371,6 +371,7 @@ model Subscription {
   payment      Payment?      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   paymentProof PaymentProof? @relation(fields: [paymentProofId], references: [id], onDelete: Restrict)
   grantedBy    User?         @relation("SubscriptionGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+  notifications Notification[]
 
   @@index([userId, facultyYearId, expiresAt])
   @@index([facultyYearId])
@@ -401,6 +402,7 @@ model PaymentProof {
   facultyYear  FacultyYear   @relation(fields: [facultyYearId], references: [id], onDelete: Restrict)
   reviewedBy   User?         @relation("ProofReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
   subscription Subscription?
+  notifications Notification[]
 
   @@index([status, createdAt])
   @@index([userId, facultyYearId, status])
@@ -856,6 +858,11 @@ enum NotificationKind {
   THREAD_REPLY // someone replied in a thread you replied in ("… a aussi répondu")
   COMMENT_PINNED
   COMMENT_REMOVED
+  // Account kinds (payment success): never turned off, not in the settings page
+  SUBSCRIPTION_ACTIVATED // code, approved receipt, online payment
+  SUBSCRIPTION_GIFTED // admin grant
+  SUBSCRIPTION_TRANSFERRED // moved to another faculty by an admin
+  RECEIPT_REJECTED
 }
 
 // In-app notifications (comments part 4). While unread, a new action of the same kind on the same
@@ -868,21 +875,30 @@ model Notification {
   actorIds   String[]         @default([]) @map("actor_ids") // distinct people merged in this row
   actorCount Int              @default(1) @map("actor_count")
   kind       NotificationKind
-  commentId  String           @map("comment_id") // the recipient's comment (or the thread's comment)
+  commentId  String?          @map("comment_id") // the recipient's comment (or the thread's comment); comment kinds only
   replyId    String?          @map("reply_id") // latest reply (reply kinds)
-  questionId String           @map("question_id") // no foreign key: link only (questions are never hard-deleted)
+  questionId String?          @map("question_id") // no foreign key: link only (questions are never hard-deleted); comment kinds only
+  // Account kinds (payment success): the period, or the rejected receipt (CHECK notifications_target_check)
+  subscriptionId String?      @map("subscription_id")
+  paymentProofId String?      @map("payment_proof_id")
+  popupSeenAt    DateTime?    @map("popup_seen_at") // success popup shown once, on the first device
+  data           Json? // small snapshot for texts: transfer origin, rejection reason
   facultyId  String           @map("faculty_id")
   readAt     DateTime?        @map("read_at")
   createdAt  DateTime         @default(now()) @map("created_at")
   updatedAt  DateTime         @default(now()) @map("updated_at")
 
-  user    User             @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
-  actor   User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
-  comment QuestionComment  @relation("NotificationComment", fields: [commentId], references: [id], onDelete: Cascade)
-  reply   QuestionComment? @relation("NotificationReply", fields: [replyId], references: [id], onDelete: SetNull)
-  faculty Faculty          @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  user         User             @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor        User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  comment      QuestionComment? @relation("NotificationComment", fields: [commentId], references: [id], onDelete: Cascade)
+  reply        QuestionComment? @relation("NotificationReply", fields: [replyId], references: [id], onDelete: SetNull)
+  subscription Subscription?    @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  paymentProof PaymentProof?    @relation(fields: [paymentProofId], references: [id], onDelete: Cascade)
+  faculty      Faculty         @relation(fields: [facultyId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt, updatedAt])
+  @@index([subscriptionId])
+  @@index([paymentProofId])
   @@index([commentId])
   @@index([replyId])
   @@index([actorId])

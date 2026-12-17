@@ -10,6 +10,7 @@ import { ShellSkeleton } from "@/components/layout/ShellSkeleton";
 import { PendingContent, PendingProvider } from "@/components/shared/PendingProvider";
 import { RememberFaculty } from "@/components/faculty/FacultyColor";
 import { TopBar } from "@/components/layout/TopBar";
+import { ActivationPopupHost } from "@/components/subscription/activation/ActivationPopupHost";
 import { isStaff } from "@/lib/auth/roles";
 import { ADMIN_FACULTY_COOKIE, adminSwitchTarget, facultyPath } from "@/lib/faculty/paths";
 import { accountGone, requireUser } from "@/server/auth";
@@ -79,6 +80,8 @@ async function StudentShell({ children, params }: { children: ReactNode; params:
   return (
     <DashboardShellProvider data={shell}>
       <RememberFaculty slug={faculty.slug} />
+      {/* Payment success: never in the player (other layout), never for staff (count 0) */}
+      <ActivationPopupHost />
       <PendingProvider>
         <SidebarProvider defaultOpen={defaultOpen}>
           <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-0.5 bg-faculty" />

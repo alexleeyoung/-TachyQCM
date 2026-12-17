@@ -54,8 +54,9 @@ describe("approveProofWith", () => {
         pending = false;
         return { userId: "u1", facultyYearId: "y3" };
       }),
-      grant: vi.fn(async () => ({ startsAt: now, expiresAt: new Date("2027-12-02T10:00:00Z") })),
+      grant: vi.fn(async () => ({ id: "s1", startsAt: now, expiresAt: new Date("2027-12-02T10:00:00Z") })),
       audit: vi.fn(async () => undefined),
+      notify: vi.fn(async () => undefined),
     };
     return o;
   }
@@ -69,10 +70,19 @@ describe("approveProofWith", () => {
     expect(o.audit).toHaveBeenCalledTimes(1);
   });
 
+  it("notifies the student once, on the new period", async () => {
+    const o = ops();
+    await approveProofWith("p1", "admin", now, o);
+    await approveProofWith("p1", "admin", now, o);
+    expect(o.notify).toHaveBeenCalledTimes(1);
+    expect(o.notify).toHaveBeenCalledWith("s1", "admin", now);
+  });
+
   it("approves a deleted account's receipt without a subscription", async () => {
     const o = ops();
     o.claimPending = vi.fn(async () => ({ userId: null, facultyYearId: "y3" }));
     expect(await approveProofWith("p1", "admin", now, o)).toEqual({ ok: true, userId: null, expiresAt: null });
     expect(o.grant).not.toHaveBeenCalled();
+    expect(o.notify).not.toHaveBeenCalled();
   });
 });

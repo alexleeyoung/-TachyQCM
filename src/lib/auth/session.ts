@@ -30,10 +30,14 @@ export interface SessionStatusResponse {
   watch: boolean;
   /** Unread notifications (comments part 4), for the bell. */
   unread?: number;
+  /** Success popups still to show (payment success). */
+  activations?: number;
 }
 
 /** Window event carrying the unread count from the status tick to the bell. */
 export const UNREAD_EVENT = "tq:unread";
+/** Window event carrying the pending success popups from the status tick to the popup host. */
+export const ACTIVATION_EVENT = "tq:activation";
 
 export const REPLACED_TITLE = "Tu as été déconnecté";
 export const REPLACED_MESSAGE =

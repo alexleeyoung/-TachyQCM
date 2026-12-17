@@ -12,6 +12,7 @@ import { getAccessibleFacultyYearIds } from "@/server/access";
 import { commentsEnabledFor } from "@/server/comments";
 import { getVisitableFaculties } from "@/server/visits";
 import { unreadCount } from "@/server/notifications";
+import { pendingActivationCount } from "@/server/subscription-notifications";
 import { getStaffCounts, staffBadge } from "@/server/staff";
 import type {
   ContinueSession,
@@ -79,7 +80,7 @@ export const getShellData = cache(
   });
   const yearIdsPromise = getAccessibleFacultyYearIds(userId, facultyId);
   const commentsPromise = commentsEnabledFor(userId);
-  const [user, yearRows, subscriptions, staffCounts, commentsEnabled, unread, visits] = await Promise.all([
+  const [user, yearRows, subscriptions, staffCounts, commentsEnabled, unread, visits, activations] = await Promise.all([
     userPromise,
     yearIdsPromise.then((yearIds) =>
       prisma.facultyYear.findMany({
@@ -91,8 +92,10 @@ export const getShellData = cache(
     getActiveSubscriptions(userId, facultyId, now),
     userPromise.then((u) => (u ? getStaffCounts(userId, u.role) : null)),
     commentsPromise,
-    commentsPromise.then((on) => (on ? unreadCount(userId) : 0)),
+    // P8: the bell shows to every student (payment notifications), not only with comments
+    unreadCount(userId),
     getVisitableFaculties(userId),
+    userPromise.then((u) => (u?.role === "USER" ? pendingActivationCount(userId, now) : 0)),
   ]);
   if (!user || !staffCounts) return null;
   // A visited year carries its source; a direct subscription of the same year wins (listed first)
@@ -113,6 +116,7 @@ export const getShellData = cache(
       staffBadge: staffBadge(staffCounts),
       commentsEnabled,
       unreadNotifications: unread,
+      pendingActivations: activations,
     },
     years: yearRows.map((y) => ({ id: y.id, slug: y.studyYear.slug, name: y.studyYear.name, visitFrom: visitFrom.get(y.id) ?? null })),
     subscriptions: [...subscriptions, ...visitYears],

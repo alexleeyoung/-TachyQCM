@@ -8,6 +8,7 @@ import { levelNotOpenMessage, planTransfer, type TransferPlan } from "@/lib/subs
 import { CHANGED_MEANWHILE } from "@/server/admin/structure";
 import { writeAudit } from "@/server/audit";
 import { sendSubscriptionTransferredEmail } from "@/server/email";
+import { notifyActivation } from "@/server/subscription-notifications";
 import type { TransferPreview, TransferSearchResult } from "@/types/admin-subscriptions";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -171,6 +172,13 @@ export async function transferSubscription(
         expiresAt: t.plan.next.expiresAt,
       },
       select: { id: true },
+    });
+    await notifyActivation(tx, {
+      subscriptionId: created.id,
+      kind: "SUBSCRIPTION_TRANSFERRED",
+      actorId: adminId,
+      data: { fromFaculty: t.from.name },
+      now,
     });
     await writeAudit(tx, {
       actorId: adminId,

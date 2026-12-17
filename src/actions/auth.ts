@@ -35,6 +35,7 @@ import { getPendingSession, getSessionUser, requireActiveUser, requireSignedIn }
 import { getFacultyBySlug } from "@/server/faculties";
 import { emailKey, ipEmailKey, ipKey, minutesFromCode, minutesMessage, retryMessage } from "@/lib/rate-limit";
 import { checkRateLimits, clientIp, rateLimit } from "@/server/rate-limit";
+import type { ActivationView } from "@/types/activation";
 
 export interface FormState {
   error?: string;
@@ -44,6 +45,8 @@ export interface FormState {
   values?: Record<string, string>;
   /** A faculty the success concerns, e.g. a code redeemed for another faculty ("Aller à Oran"). */
   faculty?: { slug: string; name: string };
+  /** A redeemed code: the success popup's data (payment success). */
+  activation?: ActivationView;
   /** Signed in: where the client navigates (a full page load). */
   redirectTo?: string;
 }

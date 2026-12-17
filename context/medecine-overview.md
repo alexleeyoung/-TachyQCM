@@ -89,6 +89,7 @@ One `role` column on `User`, not separate `isAdmin` / `isSubAdmin` booleans: two
   - **Online payment**: EDAHABIA / CIB through Chargily Pay.
   - **Payment receipt**: the student pays at Algérie Poste or with BaridiMob, uploads a photo of the receipt, and an admin approves or rejects it (`PaymentProof`, source `RECEIPT`).
 - **Renewing never loses days**: a new period for a faculty year that is still active starts at its current expiry (see Business Rules).
+- **Success popup and notification**: every new paid period (code, approved receipt, online payment, admin gift, transfer) gives the student one bell notification and a success popup ("Paiement confirmé !", level, dates, "Commencer à réviser"), shown once on the first device that opens the app (`popup_seen_at`); a rejected receipt gives a notification with the reason. These account notifications can't be turned off; the bell shows to every student.
 - **Résidanat** has its own modules and courses **and** unlocks all years (1st–6th) **of the same faculty**, because Résidanat revision covers the whole curriculum.
 - **Transfer (I5)**: a student who changes university can have their subscription moved by an admin to the same level in another faculty; the days left are kept and the old row stays in the history.
 - When a year expires, the student's sessions for that year are **locked, not deleted**. Renewing unlocks them as they were.
@@ -1171,6 +1172,11 @@ enum NotificationKind {
   THREAD_REPLY // "… a aussi répondu"
   COMMENT_PINNED
   COMMENT_REMOVED
+  // Account kinds (payment success): never turned off, not in the settings page
+  SUBSCRIPTION_ACTIVATED // code, approved receipt, online payment
+  SUBSCRIPTION_GIFTED // admin grant
+  SUBSCRIPTION_TRANSFERRED // moved to another faculty by an admin
+  RECEIPT_REJECTED
 }
 
 enum ProfileReportReason {
@@ -1215,21 +1221,30 @@ model Notification {
   actorIds   String[]         @default([]) @map("actor_ids") // distinct people merged
   actorCount Int              @default(1) @map("actor_count")
   kind       NotificationKind
-  commentId  String           @map("comment_id")
+  commentId  String?          @map("comment_id") // comment kinds only
   replyId    String?          @map("reply_id")
-  questionId String           @map("question_id") // no foreign key: link only
+  questionId String?          @map("question_id") // no foreign key: link only; comment kinds only
+  // Account kinds (payment success); CHECK notifications_target_check, one per period / receipt
+  subscriptionId String?      @map("subscription_id")
+  paymentProofId String?      @map("payment_proof_id")
+  popupSeenAt    DateTime?    @map("popup_seen_at") // success popup shown once, on the first device
+  data           Json? // transfer origin, rejection reason
   facultyId  String           @map("faculty_id")
   readAt     DateTime?        @map("read_at")
   createdAt  DateTime         @default(now()) @map("created_at")
   updatedAt  DateTime         @default(now()) @map("updated_at")
 
-  user    User             @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
-  actor   User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
-  comment QuestionComment  @relation("NotificationComment", fields: [commentId], references: [id], onDelete: Cascade)
-  reply   QuestionComment? @relation("NotificationReply", fields: [replyId], references: [id], onDelete: SetNull)
-  faculty Faculty          @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  user         User             @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor        User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  comment      QuestionComment? @relation("NotificationComment", fields: [commentId], references: [id], onDelete: Cascade)
+  reply        QuestionComment? @relation("NotificationReply", fields: [replyId], references: [id], onDelete: SetNull)
+  subscription Subscription?    @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  paymentProof PaymentProof?    @relation(fields: [paymentProofId], references: [id], onDelete: Cascade)
+  faculty      Faculty          @relation(fields: [facultyId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt, updatedAt])
+  @@index([subscriptionId])
+  @@index([paymentProofId])
   @@map("notifications")
 }
 
@@ -1524,7 +1539,7 @@ export async function redeemCode(userId: string, rawCode: string) {
 1. The student picks a year → the server creates a `Payment` (`PENDING`) and a Chargily checkout → the student is redirected to pay with EDAHABIA or CIB.
 2. Chargily calls `POST /api/webhooks/chargily`.
 3. The webhook **verifies the `signature` header** (HMAC of the raw body with the secret key) before trusting anything.
-4. On `checkout.paid`, in one transaction: mark the payment `PAID`, then create the subscription. Because `checkoutId` is unique and the payment is only processed when its status is still `PENDING`, a webhook delivered twice never creates two subscriptions.
+4. On `checkout.paid`, in one transaction: mark the payment `PAID`, then create the subscription (`grantYear`) and its notification (`notifyActivation`, kind `SUBSCRIPTION_ACTIVATED`). Because `checkoutId` is unique and the payment is only processed when its status is still `PENDING`, a webhook delivered twice never creates two subscriptions.
 5. The success page **does not** activate anything. It only shows the status. The webhook is the single source of truth.
 
 ### 4. Session creation

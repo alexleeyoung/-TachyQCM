@@ -12,6 +12,7 @@ import { requireActiveUser } from "@/server/auth";
 import { redeemCode } from "@/server/codes";
 import { submitPaymentProof } from "@/server/payment-proofs";
 import { clientIp, rateLimit } from "@/server/rate-limit";
+import { getActivation } from "@/server/subscription-notifications";
 
 const RATE_LIMITED = "Trop de tentatives. Réessaie dans 15 minutes.";
 const UNVERIFIED = "Confirme ton email pour activer une année.";
@@ -46,9 +47,12 @@ export async function redeemCodeAction(_prev: FormState, formData: FormData): Pr
     const until = formatDate(result.expiresAt.toISOString());
     // "3ème année · Oran activée": the code names its own faculty, which may not be this page's (S1)
     const year = `${result.yearName} · ${result.facultyName}`;
+    // The success popup opens from the card (P4); its notification is already marked seen
+    const activation = result.activationId ? await getActivation(user.id, result.activationId).catch(() => null) : null;
     return {
       message: result.renewed ? `${year} prolongée jusqu'au ${until} 🎉` : `${year} activée jusqu'au ${until} 🎉`,
       faculty: { slug: result.facultySlug, name: result.facultyName },
+      ...(activation ? { activation } : {}),
     };
   } catch (error) {
     console.error("[redeem-code] failed", error);

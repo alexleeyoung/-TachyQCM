@@ -16,7 +16,13 @@ export interface ClaimedCode {
 export interface RedeemOps {
   /** Atomic claim: marks the code used only if it is unused and not past validUntil. */
   claimCode(code: string, userId: string, now: Date): Promise<ClaimedCode | null>;
-  grant(userId: string, facultyYearId: string, approvalCodeId: string, now: Date): Promise<{ startsAt: Date; expiresAt: Date }>;
+  /** Creates the period (and its notification: `activationId`, payment success). */
+  grant(
+    userId: string,
+    facultyYearId: string,
+    approvalCodeId: string,
+    now: Date,
+  ): Promise<{ startsAt: Date; expiresAt: Date; activationId?: string | null }>;
 }
 
 export interface RedeemDeps {
@@ -26,7 +32,17 @@ export interface RedeemDeps {
 }
 
 export type RedeemResult =
-  | { ok: true; facultyYearId: string; yearName: string; facultyName: string; facultySlug: string; expiresAt: Date; renewed: boolean }
+  | {
+      ok: true;
+      facultyYearId: string;
+      yearName: string;
+      facultyName: string;
+      facultySlug: string;
+      expiresAt: Date;
+      renewed: boolean;
+      /** The success popup's notification (already seen: the student did it themself). */
+      activationId: string | null;
+    }
   | { ok: false; reason: "format" | "invalid" | "unverified" };
 
 export async function redeemCodeWith(
@@ -52,6 +68,7 @@ export async function redeemCodeWith(
       facultySlug: code.facultySlug,
       expiresAt: window.expiresAt,
       renewed: window.startsAt.getTime() > now.getTime(),
+      activationId: window.activationId ?? null,
     } as const;
   });
 }

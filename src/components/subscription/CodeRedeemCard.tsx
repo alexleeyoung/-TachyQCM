@@ -10,6 +10,7 @@ import { redeemCodeAction } from "@/actions/subscription";
 import { FormAlert } from "@/components/auth/FormAlert";
 import { useFaculty } from "@/components/faculty/FacultyProvider";
 import { SubmitButton } from "@/components/shared/SubmitButton";
+import { ActivationDialog } from "@/components/subscription/activation/ActivationDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -47,6 +48,9 @@ export function CodeRedeemCard({ disabled }: { disabled: boolean }) {
   // A code of another faculty was redeemed (S1): offer to go there
   const elsewhere = state.message && state.faculty && state.faculty.slug !== faculty.slug ? state.faculty : null;
 
+  // Payment success (P4): the success popup opens at once; its notification is already seen
+  const [popupOpen, setPopupOpen] = useState(false);
+
   // Reset the slots after a success only (a mistyped code stays editable after an error)
   if (state !== seenState) {
     setSeenState(state);
@@ -54,10 +58,12 @@ export function CodeRedeemCard({ disabled }: { disabled: boolean }) {
       setFormat("new");
       setCode(prefix);
     }
+    if (state.activation) setPopupOpen(true);
   }
 
   useEffect(() => {
-    if (state.message) toast.success(state.message);
+    // Without the popup's data (lookup failed), the old toast
+    if (state.message && !state.activation) toast.success(state.message);
   }, [state]);
 
   function switchFormat(next: CodeFormat) {
@@ -83,6 +89,15 @@ export function CodeRedeemCard({ disabled }: { disabled: boolean }) {
 
   return (
     <Card id="code" className="scroll-mt-24 overflow-hidden motion-safe:animate-rise-in">
+      {state.activation && (
+        <ActivationDialog
+          open={popupOpen}
+          items={[state.activation]}
+          total={1}
+          currentFacultySlug={faculty.slug}
+          onClose={() => setPopupOpen(false)}
+        />
+      )}
       <CardContent className="grid gap-5 md:grid-cols-[auto_1fr] md:items-start">
         <span className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
           <KeyRound className="size-6" aria-hidden="true" />

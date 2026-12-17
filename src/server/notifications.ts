@@ -16,7 +16,15 @@ import {
   notificationText,
   type NotificationKind,
 } from "@/lib/notifications/rules";
+import {
+  accountNotificationHref,
+  accountNotificationText,
+  isAccountKind,
+  isRenewal,
+  type AccountKind,
+} from "@/lib/notifications/subscription";
 import { truncate } from "@/lib/sessions/naming";
+import type { ActivationSource } from "@/types/activation";
 import type { NotificationList, NotificationView } from "@/types/notifications";
 
 // In-app notifications (comments part 4). Written by the comment services inside their own
@@ -84,6 +92,8 @@ export function unreadCount(userId: string): Promise<number> {
   return prisma.notification.count({ where: { userId, readAt: null } });
 }
 
+const YEAR_SELECT = { studyYear: { select: { name: true, slug: true } }, faculty: { select: { name: true, slug: true } } } as const;
+
 const LIST_SELECT = {
   id: true,
   kind: true,
@@ -96,11 +106,45 @@ const LIST_SELECT = {
   comment: { select: { parentId: true, hiddenReason: true } },
   reply: { select: { body: true, deletedAt: true, hiddenAt: true } },
   faculty: { select: { slug: true, name: true } },
+  // Account kinds (payment success)
+  data: true,
+  subscription: { select: { source: true, startsAt: true, expiresAt: true, createdAt: true, facultyYear: { select: YEAR_SELECT } } },
+  paymentProof: { select: { facultyYear: { select: YEAR_SELECT } } },
 } satisfies Prisma.NotificationSelect;
 
 type ListRow = Prisma.NotificationGetPayload<{ select: typeof LIST_SELECT }>;
 
-function toView(row: ListRow): NotificationView {
+/** A payment notification: no actor picture, an icon by kind, links to the dashboard or the receipts. */
+function accountView(row: ListRow, kind: AccountKind): NotificationView | null {
+  const sub = row.subscription;
+  const year = sub?.facultyYear ?? row.paymentProof?.facultyYear;
+  if (!year) return null;
+  const data = (row.data ?? {}) as { fromFaculty?: string; reason?: string };
+  return {
+    id: row.id,
+    kind,
+    text: accountNotificationText({
+      kind,
+      source: (sub?.source ?? null) as ActivationSource | null,
+      levelName: year.studyYear.name,
+      facultyName: year.faculty.name,
+      expiresAt: sub?.expiresAt.toISOString() ?? null,
+      renewal: sub ? isRenewal(sub.startsAt, sub.createdAt) : false,
+      fromFaculty: data.fromFaculty ?? null,
+      reason: data.reason ?? null,
+    }),
+    excerpt: null,
+    actor: null,
+    href: accountNotificationHref(kind, year.faculty.slug, year.studyYear.slug),
+    facultyName: row.faculty.name,
+    read: row.readAt !== null,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toView(row: ListRow): NotificationView | null {
+  if (isAccountKind(row.kind)) return accountView(row, row.kind);
+  if (!row.comment || !row.questionId || !row.commentId) return null;
   const kind = row.kind as NotificationKind;
   const team = isTeamKind(kind);
   // Part 6: the actor as everyone sees them; an account deleted since then is "Utilisateur supprimé"
@@ -132,7 +176,7 @@ export async function listNotifications(userId: string): Promise<NotificationLis
     }),
     unreadCount(userId),
   ]);
-  return { items: rows.map(toView), unread };
+  return { items: rows.map(toView).filter((v): v is NotificationView => v !== null), unread };
 }
 
 /** Marks some (or every) unread notification of the user as read; returns the unread left. */

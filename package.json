@@ -46,6 +46,7 @@
     "comments-5:check": "tsx --conditions=react-server script/check-comments-5.ts",
     "comments-6:check": "tsx --conditions=react-server script/check-comments-6.ts",
     "favorites:check": "tsx --conditions=react-server script/check-favorites.ts",
+    "payment-success:check": "tsx --conditions=react-server script/check-payment-success.ts",
     "statistics:check": "tsx --conditions=react-server script/check-statistics.ts",
     "session-history:check": "tsx --conditions=react-server script/check-session-history.ts",
     "exam-session-history:check": "tsx --conditions=react-server script/check-exam-session-history.ts",

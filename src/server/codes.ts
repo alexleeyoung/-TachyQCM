@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { redeemCodeWith, type RedeemResult } from "@/lib/subscriptions/redeem";
 import { isEmailVerified } from "@/server/account";
+import { notifyActivation } from "@/server/subscription-notifications";
 import { grantYear } from "@/server/subscriptions";
 
 /** Approval code redemption (Business Rule 2), race-condition safe. */
@@ -37,8 +38,12 @@ export async function redeemCode(userId: string, rawCode: unknown, now: Date = n
             };
           },
           // The code's own faculty year only, whatever the page it is typed on (S1)
-          grant: (uid, facultyYearId, approvalCodeId, at) =>
-            grantYear(tx, uid, facultyYearId, { source: "CODE", approvalCodeId }, at),
+          // and its notification in the same transaction, already seen (P4: the popup opens from the card)
+          async grant(uid, facultyYearId, approvalCodeId, at) {
+            const window = await grantYear(tx, uid, facultyYearId, { source: "CODE", approvalCodeId }, at);
+            const activationId = await notifyActivation(tx, { subscriptionId: window.id, kind: "SUBSCRIPTION_ACTIVATED", seen: true, now: at });
+            return { ...window, activationId };
+          },
         }),
       ),
   });

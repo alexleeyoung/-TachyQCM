@@ -15,7 +15,8 @@ import { UNREAD_EVENT } from "@/lib/auth/session";
 import { badgeText } from "@/lib/notifications/rules";
 
 /**
- * Bell of the student top bar (comments part 4): unread count from the shell data, refreshed by
+ * Bell of the student top bar (comments part 4), shown to every student since payment success
+ * (subscription notifications, P8): unread count from the shell data, refreshed by
  * the session status tick (no polling of its own). Opening it loads the last 30; popover from
  * 768px, bottom sheet below.
  */
@@ -31,8 +32,6 @@ export function NotificationBell() {
     window.addEventListener(UNREAD_EVENT, onUnread);
     return () => window.removeEventListener(UNREAD_EVENT, onUnread);
   }, []);
-
-  if (!user.commentsEnabled) return null;
 
   const fetchList = async () => {
     setLoad({ status: "loading" });
@@ -79,6 +78,7 @@ export function NotificationBell() {
     <NotificationList
       load={load}
       unread={unread}
+      showSettings={user.commentsEnabled}
       onRetry={() => void fetchList()}
       onOpenItem={(n) => {
         if (!n.read) markItems([n.id]);
@@ -105,7 +105,7 @@ export function NotificationBell() {
         <DrawerContent className="max-h-[88dvh]">
           <DrawerHeader className="sr-only">
             <DrawerTitle>Notifications</DrawerTitle>
-            <DrawerDescription>Votes et réponses sur tes commentaires.</DrawerDescription>
+            <DrawerDescription>Tes abonnements, et les votes et réponses sur tes commentaires.</DrawerDescription>
           </DrawerHeader>
           <div className="overflow-y-auto pb-[env(safe-area-inset-bottom)]">{list}</div>
         </DrawerContent>

@@ -137,7 +137,7 @@ async function main() {
   await vote(f.id, c1.id);
   const bell = await listNotifications(a.id);
   const upvote = bell.items.find((n) => n.kind === "COMMENT_UPVOTE");
-  expect("5 voters while unread → one line « et 4 autres »", upvote?.text === "Check f et 4 autres ont trouvé ton commentaire utile", upvote?.text);
+  expect("5 voters while unread → one line « et 4 autres »", upvote?.text === "Check f et 4 autres ont mis un up à ton commentaire", upvote?.text);
   expect("the line links to the discussion page on the comment", upvote?.href === `/alger/questions/${q1.id}/discussion?comment=${c1.id}`);
 
   console.log("Read, then new votes");

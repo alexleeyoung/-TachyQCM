@@ -29,6 +29,7 @@ import { requestPasswordReset, resendEmailVerification, type ResendResult } from
 import { assignStaff, unassignStaff } from "@/server/admin/faculties";
 import { CHANGED_MEANWHILE } from "@/server/admin/structure";
 import { writeAudit } from "@/server/audit";
+import { notifyActivation } from "@/server/subscription-notifications";
 import { GrantEndTooEarlyError, grantYear, lockGrant } from "@/server/subscriptions";
 import type {
   DeletionCounts,
@@ -549,6 +550,7 @@ export async function grantSubscription(
       }
       throw error;
     }
+    await notifyActivation(tx, { subscriptionId: window.id, kind: "SUBSCRIPTION_GIFTED", actorId, now });
     await writeAudit(tx, {
       actorId,
       action: "CREATE",

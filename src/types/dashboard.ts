@@ -51,10 +51,12 @@ export interface ShellUser {
   emailVerified: boolean;
   /** Items waiting for a staff member (receipts, reports; 0 for students): the view switcher's badge. */
   staffBadge: number;
-  /** Comments are open to this user (part 1 flag): the bell and "Mes commentaires" show. */
+  /** Comments are open to this user (part 1 flag): "Mes commentaires" and the notification settings show. */
   commentsEnabled: boolean;
-  /** Unread notifications (comments part 4), 0 when comments are off. */
+  /** Unread notifications (comments and payments): the bell, shown to every student (P8). */
   unreadNotifications: number;
+  /** Success popups still to show (payment success); 0 for staff. */
+  pendingActivations: number;
 }
 
 /** A year of the current faculty: `id` is the FacultyYear id, slug and name come from the level. */

@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   ACCOUNT_GONE_PATH,
+  ACTIVATION_EVENT,
   DELETED_MESSAGE,
   DELETED_TITLE,
   REPLACED_MESSAGE,
@@ -54,8 +55,9 @@ export function SessionWatch() {
         else if (!status.ok) {
           stop();
           setEnded(status.gone ? "gone" : "replaced");
-        } else if (typeof status.unread === "number") {
-          window.dispatchEvent(new CustomEvent(UNREAD_EVENT, { detail: status.unread }));
+        } else {
+          if (typeof status.unread === "number") window.dispatchEvent(new CustomEvent(UNREAD_EVENT, { detail: status.unread }));
+          if (status.activations) window.dispatchEvent(new CustomEvent(ACTIVATION_EVENT, { detail: status.activations }));
         }
       } catch {
         // Offline or network error: try again at the next tick
