@@ -211,6 +211,7 @@ export function otherFaculties(visitable: VisitableFaculty[], facultyId: string)
   return visitable
     .filter((v) => v.faculty.id !== facultyId)
     .map((v) => ({
+      id: v.faculty.id,
       slug: v.faculty.slug,
       name: v.faculty.name,
       code: v.faculty.code,

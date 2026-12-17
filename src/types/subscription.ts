@@ -88,6 +88,7 @@ export interface PendingProof {
 
 /** A faculty where the student also has an active year ("Tes autres facultés"). */
 export interface OtherFaculty {
+  id: string;
   slug: string;
   name: string;
   code: string;
