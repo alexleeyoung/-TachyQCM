@@ -3,7 +3,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { drawSessionQuestions } from "@/lib/sessions/draw";
 import { buildExamSessionName, buildMistakesSessionName, type ExamProgress } from "@/lib/sessions/exams";
-import type { QuestionFilters, QuestionGroup } from "@/lib/sessions/filters";
+import { MAX_SESSION_QUESTIONS, type QuestionFilters, type QuestionGroup } from "@/lib/sessions/filters";
 import { MASTERY_MIN_ANSWERS, hotCourseIds, type CourseExamCount } from "@/lib/sessions/insights";
 import { buildSessionName, dedupeName } from "@/lib/sessions/naming";
 import type {
@@ -170,7 +170,7 @@ export async function createQcmSession(userId: string, input: CreateQcmSessionIn
       if (candidates.length === 0) return { ok: false, reason: "empty" };
 
       const questionIds = drawSessionQuestions(candidates, {
-        limit: input.limit ?? candidates.length,
+        limit: Math.min(input.limit ?? candidates.length, MAX_SESSION_QUESTIONS),
         shuffle: input.shuffle,
       });
 

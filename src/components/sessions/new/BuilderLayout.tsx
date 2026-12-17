@@ -9,6 +9,7 @@ import { EXAM_HISTORY_PATH, HISTORY_PATH } from "@/lib/sessions/history";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { MAX_SESSION_EXAMS } from "@/lib/validations/session";
 
 /** Page width; room at the bottom for the sticky start bar below lg. */
 export function BuilderFrame({ children }: { children: ReactNode }) {
@@ -24,7 +25,7 @@ const HEADER_VARIANTS = {
   },
   exam: {
     title: "Session par examen",
-    description: "Choisis jusqu'à 10 examens : ils s'enchaînent dans l'ordre de ta sélection, comme le jour J.",
+    description: `Choisis jusqu'à ${MAX_SESSION_EXAMS} examens : ils s'enchaînent dans l'ordre de ta sélection, comme le jour J.`,
     icon: FileText,
     chip: "bg-qcs/12 text-qcs ring-qcs/20",
   },

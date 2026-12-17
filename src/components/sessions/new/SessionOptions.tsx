@@ -9,7 +9,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Timing } from "@/lib/sessions/builder-state";
-import { formatDuration } from "@/lib/sessions/filters";
+import { MAX_SESSION_QUESTIONS, formatDuration, questionCap } from "@/lib/sessions/filters";
 import { MAX_TIME_LIMIT_MINUTES } from "@/lib/validations/session";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +34,8 @@ export function SessionOptions(props: SessionOptionsProps) {
   const { total, limit, effective, estimate, timing, timeLimit, shuffle } = props;
   const ids = { count: useId(), shuffle: useId() };
   const disabled = total === 0;
+  const cap = questionCap(total);
+  const capped = total > cap;
 
   return (
     <div className="grid gap-5">
@@ -46,28 +48,33 @@ export function SessionOptions(props: SessionOptionsProps) {
         </div>
         <Slider
           id={ids.count}
-          min={Math.min(1, total)}
-          max={Math.max(1, total)}
+          min={Math.min(1, cap)}
+          max={Math.max(1, cap)}
           step={1}
           value={[effective]}
-          onValueChange={([v]) => props.onLimit(v >= total ? null : v)}
+          onValueChange={([v]) => props.onLimit(v >= cap ? null : v)}
           disabled={disabled}
           aria-label="Nombre de questions"
           className="py-2 [&_[data-slot=slider-thumb]]:size-5 [&_[data-slot=slider-thumb]]:border-2 [&_[data-slot=slider-thumb]]:border-primary [&_[data-slot=slider-thumb]]:shadow-sm [&_[data-slot=slider-track]]:h-2"
         />
         <div className="flex flex-wrap items-center gap-1.5">
           {QUICK_STOPS.map((n) => (
-            <StopButton key={n} active={limit === n && n < total} disabled={disabled || n >= total} onClick={() => props.onLimit(n)}>
+            <StopButton key={n} active={limit === n && n < cap} disabled={disabled || n >= cap} onClick={() => props.onLimit(n)}>
               {n}
             </StopButton>
           ))}
           <StopButton active={limit === null && !disabled} disabled={disabled} onClick={() => props.onLimit(null)}>
-            Tout
+            {capped ? MAX_SESSION_QUESTIONS : "Tout"}
           </StopButton>
           <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
             <Clock className="size-3.5" aria-hidden="true" />≈ {formatDuration(estimate)}
           </span>
         </div>
+        {capped && (
+          <p className="text-xs text-muted-foreground">
+            {MAX_SESSION_QUESTIONS} questions maximum par session : elles seront tirées au hasard parmi les {total}.
+          </p>
+        )}
       </div>
 
       <SessionModeField timing={timing} timeLimit={timeLimit} onTiming={props.onTiming} onTimeLimit={props.onTimeLimit} />

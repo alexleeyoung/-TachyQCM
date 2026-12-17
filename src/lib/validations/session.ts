@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { QUESTION_KINDS, QUESTION_POOLS, SOURCE_KINDS } from "@/lib/sessions/filters";
+import { MAX_SESSION_QUESTIONS, QUESTION_KINDS, QUESTION_POOLS, SOURCE_KINDS } from "@/lib/sessions/filters";
 import { SESSION_NAME_MAX } from "@/lib/sessions/naming";
 
 export const MAX_SESSION_COURSES = 300;
@@ -37,8 +37,13 @@ export const createQcmSessionSchema = z
   .object({
     filters: questionFiltersSchema,
     name: z.string().trim().max(SESSION_NAME_MAX, { error: `${SESSION_NAME_MAX} caractères maximum.` }),
-    /** null = every matching question. */
-    limit: z.number().int().min(1).nullable(),
+    /** null = every matching question, up to MAX_SESSION_QUESTIONS. */
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_SESSION_QUESTIONS, { error: `${MAX_SESSION_QUESTIONS} questions maximum par session.` })
+      .nullable(),
     timing: z.enum(["PRACTICE", "EXAM"]),
     timeLimitMinutes: z.number().int().min(1).max(MAX_TIME_LIMIT_MINUTES).nullable(),
     shuffle: z.boolean(),
@@ -50,7 +55,7 @@ export const createQcmSessionSchema = z
 
 export type CreateQcmSessionInput = z.infer<typeof createQcmSessionSchema>;
 
-export const MAX_SESSION_EXAMS = 10;
+export const MAX_SESSION_EXAMS = 6;
 
 /** "Session par examen": exams in the order the student chose them. */
 export const createExamSessionSchema = z

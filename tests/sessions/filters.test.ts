@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   EMPTY_FILTERS,
+  MAX_SESSION_QUESTIONS,
   computeFacets,
   effectiveLimit,
   estimateMinutes,
@@ -13,6 +14,7 @@ import {
   type QuestionFilters,
   type QuestionGroup,
 } from "@/lib/sessions/filters";
+import { MAX_SESSION_EXAMS, createQcmSessionSchema } from "@/lib/validations/session";
 
 describe("yearsInRange", () => {
   const years = [2018, 2019, 2020, 2021, 2022];
@@ -155,5 +157,30 @@ describe("time and limit", () => {
     expect(effectiveLimit(40, 12)).toBe(12);
     expect(effectiveLimit(0, 12)).toBe(1);
     expect(effectiveLimit(null, 0)).toBe(0);
+  });
+
+  it("never keeps more than 350 questions", () => {
+    expect(MAX_SESSION_QUESTIONS).toBe(350);
+    expect(effectiveLimit(null, 512)).toBe(350);
+    expect(effectiveLimit(400, 512)).toBe(350);
+    expect(effectiveLimit(200, 512)).toBe(200);
+    expect(effectiveLimit(null, 350)).toBe(350);
+  });
+
+  it("refuses a chosen limit above 350", () => {
+    const base = {
+      filters: { yearId: "y", courseIds: ["c"], pool: "ALL", types: [], yearFrom: null, yearTo: null, sourceKinds: [] },
+      name: "",
+      timing: "PRACTICE",
+      timeLimitMinutes: null,
+      shuffle: false,
+    };
+    expect(createQcmSessionSchema.safeParse({ ...base, limit: 350 }).success).toBe(true);
+    expect(createQcmSessionSchema.safeParse({ ...base, limit: 351 }).success).toBe(false);
+    expect(createQcmSessionSchema.safeParse({ ...base, limit: null }).success).toBe(true);
+  });
+
+  it("caps exam sessions at 6 exams", () => {
+    expect(MAX_SESSION_EXAMS).toBe(6);
   });
 });

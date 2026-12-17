@@ -239,8 +239,17 @@ export function formatDuration(minutes: number): string {
   return m === 0 ? `${h} h` : `${h} h ${String(m).padStart(2, "0")}`;
 }
 
-/** The slider value actually used: all questions unless the student chose a number. */
+/** Most questions a "session par questions" can hold. */
+export const MAX_SESSION_QUESTIONS = 350;
+
+/** Most questions the student can keep from `total` matching ones. */
+export function questionCap(total: number): number {
+  return Math.min(total, MAX_SESSION_QUESTIONS);
+}
+
+/** The slider value actually used: all questions (up to the cap) unless the student chose a number. */
 export function effectiveLimit(chosen: number | null, total: number): number {
-  if (chosen === null) return total;
-  return Math.max(Math.min(chosen, total), Math.min(1, total));
+  const cap = questionCap(total);
+  if (chosen === null) return cap;
+  return Math.max(Math.min(chosen, cap), Math.min(1, cap));
 }

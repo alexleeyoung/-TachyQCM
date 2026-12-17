@@ -1,12 +1,15 @@
 # Current Feature
 
-<!-- Feature name and a short description -->
+Session limits: a session par questions holds at most 350 questions, a session par examen at most 6 exams.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
+
+- `MAX_SESSION_QUESTIONS = 350`: the QCM builder's slider and "Tout" stop at 350; above it, 350 questions are drawn at random (clinical cases whole); the server caps every by-QCM creation (favorites included) and Zod refuses a larger limit.
+- `MAX_SESSION_EXAMS` 10 → 6: catalog cards, tray, URL, quick picks and validation follow the constant; header text "jusqu'à 6 examens".
 
 <!-- Goals and requirements -->
 
