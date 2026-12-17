@@ -1,18 +1,31 @@
-# Current Feature
+# Current Feature: Free trial Part 1 – Data and rules
 
-<!-- Feature name and a short description -->
+Store a 3-day free trial as a `Subscription` with the new source `TRIAL`, decide who may start one, and let a student start it on one level of the URL's faculty (spec: @context/features/free-trial-1-spec.md, roadmap and decisions T1–T15: @context/features/free-trial-roadmap.md). No screen in this part.
 
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- Migration `<timestamp>_free_trial`: `SubscriptionSource` gets `TRIAL`; `subscriptions_source_check` gets a TRIAL row (no code / payment / receipt / `granted_by_id`); partial unique index `subscriptions_one_trial` on `user_id` (compare `source::text`); applied on the dev branch; overview schema copy and constraints section updated
+- `FREE_TRIAL_DAYS` env (`trialDays(env)`: integer 1–30, else off); `.env.example` `FREE_TRIAL_DAYS=3`
+- Pure rules in `src/lib/subscriptions/trial.ts`: `trialState` (off / eligible / running / ended / none, `TRIAL_ENDED_POPUP_DAYS = 7`), `trialWindow` (exact 72 h), `timeLeft` / `timeLeftText`, `trialEndText` (Algiers time), refusal codes with their French messages
+- `src/server/trial.ts` (no Next import): `getTrialState`, `getTrialOffers(facultyId)`, `startTrial` (one transaction, advisory lock per user, refusals `not-student` / `unverified` / `already-used` / `has-subscription` / `not-on-sale`, through `grantYear` with `{ source: "TRIAL" }` and an exact end, audit row with the faculty, P2002 → `already-used`)
+- `startTrialAction` in `src/actions/trial.ts`: Zod, `requireActiveUser`, rate limit bucket `trial` (10 / day per IP + 5 / hour per user), refusals mapped, success → `refresh()` + dashboard href
+- Trials left out of admin numbers (T9): `admin/stats.ts`, `admin/faculties.ts`, `admin/users.ts`, study-year subscriber columns; still counted for access, visits, home faculty, shell, comments, locking, deletion
+- Transfer refuses a `TRIAL` period ("Un essai gratuit ne peut pas être transféré."); a receipt for the trial's own faculty year stays accepted; `SOURCE_LABELS.TRIAL = "Essai gratuit"`
+- Tests: `tests/subscription/trial.test.ts`, `tests/actions/trial.test.ts`
+- `npm run free-trial:check` (10 scenarios from the spec) passes on the dev branch; re-run `cross-faculty`, `admin-stats`, `admin-users`, `admin-faculties`, `sessions` checks
+- Lint, type-check, `npm test` and build pass
 
 ## Notes
 
-<!-- any extra notes-->
+- Access code is untouched: a trial is a running subscription, so `getFacultyAccess` gives `direct` access in its faculty and `visit`s elsewhere; nothing reads `source` to decide access.
+- `grantYear` stays the only place creating subscriptions; check that its `until` length keeps the exact time, else add an `{ kind: "exact"; end }` length.
+- The new enum value can't be used as a literal in the same migration transaction: compare `source::text` (as in `20261202180000_subscription_receipts`) or split the index into a second migration.
+- Out of scope: every student screen (part 2), admin views "En essai" / "Terminer l'essai" (part 3).
+- Never seed production; demo seed changes (dev only) are optional.
 
 ## History
 

@@ -47,6 +47,7 @@ const distinct = (values: string[]) => new Set(values).size;
 async function loadAll() {
   const [subscriptions, proofs, answers, years, faculties, interests] = await Promise.all([
     prisma.subscription.findMany({
+      where: { source: { not: "TRIAL" } }, // free trials are never subscribers (free-trial T9)
       select: { userId: true, facultyYearId: true, startsAt: true, expiresAt: true, createdAt: true, facultyYear: { select: { facultyId: true, studyYearId: true } } },
     }),
     prisma.paymentProof.findMany({

@@ -66,7 +66,7 @@ export async function getFacultyCards(now: Date = new Date()): Promise<FacultyCa
            COALESCE(q.published, 0)::int AS "published",
            COALESCE(q.drafts, 0)::int AS "drafts",
            (SELECT COUNT(DISTINCT s.user_id) FROM subscriptions s JOIN faculty_years fy ON fy.id = s.faculty_year_id
-             WHERE fy.faculty_id = f.id AND s.starts_at <= ${now} AND s.expires_at > ${now})::int AS "activeSubscribers",
+             WHERE fy.faculty_id = f.id AND s.starts_at <= ${now} AND s.expires_at > ${now} AND s.source <> 'TRIAL')::int AS "activeSubscribers",
            (SELECT COUNT(*) FROM payment_proofs p JOIN faculty_years fy ON fy.id = p.faculty_year_id
              WHERE fy.faculty_id = f.id AND p.status = 'PENDING')::int AS "pendingReceipts",
            (SELECT COUNT(*) FROM faculty_interests i WHERE i.faculty_id = f.id AND i.notified_at IS NULL)::int AS "interested",
@@ -118,7 +118,7 @@ export async function listFacultiesAdmin(now: Date = new Date()): Promise<AdminF
              WHERE fy.faculty_id = f.id
            ), '[]'::json) AS "levels",
            (SELECT COUNT(DISTINCT s.user_id) FROM subscriptions s JOIN faculty_years fy ON fy.id = s.faculty_year_id
-             WHERE fy.faculty_id = f.id AND s.starts_at <= ${now} AND s.expires_at > ${now})::int AS "activeSubscribers",
+             WHERE fy.faculty_id = f.id AND s.starts_at <= ${now} AND s.expires_at > ${now} AND s.source <> 'TRIAL')::int AS "activeSubscribers",
            (SELECT COUNT(*) FROM modules m JOIN faculty_years fy ON fy.id = m.faculty_year_id WHERE fy.faculty_id = f.id)::int AS "modules",
            (SELECT COUNT(*) FROM subscriptions s JOIN faculty_years fy ON fy.id = s.faculty_year_id WHERE fy.faculty_id = f.id)::int AS "subscriptions",
            (SELECT COUNT(*) FROM approval_codes c JOIN faculty_years fy ON fy.id = c.faculty_year_id WHERE fy.faculty_id = f.id)::int AS "codes",
@@ -572,7 +572,7 @@ export async function listFacultyYearsAdmin(facultyId: string, now: Date = new D
       SELECT s.faculty_year_id AS "facultyYearId", COUNT(DISTINCT s.user_id)::int AS "count"
       FROM subscriptions s
       JOIN faculty_years fy ON fy.id = s.faculty_year_id
-      WHERE fy.faculty_id = ${facultyId} AND s.starts_at <= ${now} AND s.expires_at > ${now}
+      WHERE fy.faculty_id = ${facultyId} AND s.starts_at <= ${now} AND s.expires_at > ${now} AND s.source <> 'TRIAL'
       GROUP BY s.faculty_year_id`,
     prisma.facultyYear.findMany({
       where: { facultyId: { not: facultyId }, isActive: true, faculty: { isActive: true } },

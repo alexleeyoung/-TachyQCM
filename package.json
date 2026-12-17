@@ -51,6 +51,7 @@
     "session-history:check": "tsx --conditions=react-server script/check-session-history.ts",
     "exam-session-history:check": "tsx --conditions=react-server script/check-exam-session-history.ts",
     "cross-faculty:check": "tsx --conditions=react-server script/check-cross-faculty.ts",
+    "free-trial:check": "tsx --conditions=react-server script/check-free-trial.ts",
     "verification:check": "tsx --conditions=react-server script/check-email-verification.ts",
     "password-reset:check": "tsx --conditions=react-server script/check-password-reset.ts",
     "delete-account:check": "tsx --conditions=react-server script/check-delete-account.ts",

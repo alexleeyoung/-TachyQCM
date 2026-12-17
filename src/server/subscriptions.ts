@@ -15,7 +15,8 @@ type Tx = Prisma.TransactionClient;
 export type GrantReference =
   | { source: "CODE"; approvalCodeId: string }
   | { source: "RECEIPT"; paymentProofId: string }
-  | { source: "ADMIN_GRANT"; grantedById: string };
+  | { source: "ADMIN_GRANT"; grantedById: string }
+  | { source: "TRIAL" };
 
 /** A custom end date before the start of the new period (admin grant). */
 export class GrantEndTooEarlyError extends Error {
@@ -74,6 +75,7 @@ const SOURCE_LABELS: Record<SubscriptionSource, string> = {
   PAYMENT: "Paiement en ligne",
   RECEIPT: "Reçu",
   ADMIN_GRANT: "Offert",
+  TRIAL: "Essai gratuit",
 };
 
 const MAX_PROOFS_SHOWN = 10;

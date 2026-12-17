@@ -1,0 +1,272 @@
+// Free trial part 1 checks: npm run free-trial:check
+//
+// Calls the real services against the seeded dev branch (dev branch only). Temporary students
+// start trials, sessions and answers; everything (with the audit rows and the temporary code)
+// is deleted at the end. Runs tsx with `--conditions=react-server` (see check-dashboard.ts).
+
+import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL on import
+
+import { randomInt } from "node:crypto";
+
+import { generateCode } from "@/lib/admin/codes";
+import { prisma } from "@/lib/prisma";
+import { deleteReceipt } from "@/lib/r2";
+import { EMPTY_FILTERS } from "@/lib/sessions/filters";
+import { formatCode } from "@/lib/subscriptions/codes";
+import { trialDays } from "@/lib/subscriptions/trial";
+import { getFacultyAccess, getAccessibleFacultyYearIds } from "@/server/access";
+import { getFacultyCards } from "@/server/admin/faculties";
+import { loadBusinessStats } from "@/server/admin/stats";
+import { previewTransfer, TRIAL_NOT_TRANSFERABLE } from "@/server/admin/subscriptions";
+import { getUsersSummary } from "@/server/admin/users";
+import { submitAnswer } from "@/server/answers";
+import { redeemCode } from "@/server/codes";
+import { submitPaymentProof } from "@/server/payment-proofs";
+import { loadOwnedSession } from "@/server/player";
+import { createExamSession, createQcmSession } from "@/server/sessions";
+import { getTrialState, startTrial } from "@/server/trial";
+
+import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
+
+assertDemoSeedAllowed();
+
+const PREFIX = "check-free-trial";
+const DAYS = 3;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+let failures = 0;
+const codeIds: string[] = [];
+
+function expect(label: string, ok: boolean, detail = "") {
+  if (ok) console.log(`  ✔ ${label}`);
+  else {
+    failures++;
+    console.error(`  ✘ ${label}${detail ? ` (${detail})` : ""}`);
+  }
+}
+
+async function tempStudent(name: string, verified = true) {
+  return prisma.user.create({
+    data: { email: `${PREFIX}-${name}@tachyqcm.test`, name: `Check ${name}`, emailVerified: verified ? new Date() : null },
+    select: { id: true },
+  });
+}
+
+async function yearOf(facultySlug: string, levelSlug: string) {
+  return prisma.facultyYear.findFirst({
+    where: { faculty: { slug: facultySlug }, studyYear: { slug: levelSlug } },
+    select: { id: true, isActive: true },
+  });
+}
+
+async function cleanup() {
+  const users = await prisma.user.findMany({ where: { email: { startsWith: `${PREFIX}-` } }, select: { id: true } });
+  const ids = users.map((u) => u.id);
+  if (ids.length > 0) {
+    const subs = await prisma.subscription.findMany({ where: { userId: { in: ids } }, select: { id: true } });
+    await prisma.auditLog.deleteMany({ where: { OR: [{ actorId: { in: ids } }, { entityType: "subscription", entityId: { in: subs.map((s) => s.id) } }] } });
+    await prisma.subscription.deleteMany({ where: { userId: { in: ids } } }); // before the code (Restrict)
+    await prisma.user.deleteMany({ where: { id: { in: ids } } }); // sessions, answers, stats cascade
+  }
+  await prisma.approvalCode.deleteMany({ where: { OR: [{ id: { in: codeIds } }, { batchLabel: `${PREFIX}` }] } });
+}
+
+/** What the admin numbers show: subscribers only, never answers (a trial student may answer). */
+async function adminNumbers(now: Date) {
+  const [stats, cards, summary] = await Promise.all([loadBusinessStats("30d", null, now), getFacultyCards(now), getUsersSummary(now)]);
+  return JSON.stringify({
+    active: stats.kpis.activeSubscribers,
+    fresh: stats.kpis.newSubscribers,
+    bars: stats.bars,
+    expirations: stats.expirations,
+    cards: cards.cards.map((c) => c.activeSubscribers),
+    subscribers: summary.subscribers,
+  });
+}
+
+async function main() {
+  const days = trialDays({ FREE_TRIAL_DAYS: String(DAYS) });
+  const [alger, oran] = await Promise.all([
+    prisma.faculty.findUniqueOrThrow({ where: { slug: "alger" }, select: { id: true, code: true } }),
+    prisma.faculty.findUniqueOrThrow({ where: { slug: "oran" }, select: { id: true } }),
+  ]);
+  const [alg3a, alg4a, ora3a] = await Promise.all([yearOf("alger", "3a"), yearOf("alger", "4a"), yearOf("oran", "3a")]);
+  if (!alg3a?.isActive || !ora3a?.isActive) throw new Error("Seed: open Alger 3A and Oran 3A are needed (npm run seed:demo)");
+
+  const baseline = await adminNumbers(new Date());
+
+  console.log("1. Start a 3A Alger trial");
+  const unverified = await tempStudent("unverified", false);
+  const refusedUnverified = await startTrial(unverified.id, alger.id, alg3a.id, new Date(), days);
+  expect("unverified student refused", !refusedUnverified.ok && refusedUnverified.code === "unverified");
+  expect("unverified student: state off", (await getTrialState(unverified.id, new Date(), days)).kind === "off");
+
+  const student = await tempStudent("trial");
+  expect("new student eligible", (await getTrialState(student.id, new Date(), days)).kind === "eligible");
+  const started = new Date();
+  const result = await startTrial(student.id, alger.id, alg3a.id, started, days);
+  expect("trial started", result.ok && result.facultySlug === "alger" && result.levelSlug === "3a", JSON.stringify(result));
+  const rows = await prisma.subscription.findMany({ where: { userId: student.id }, select: { id: true, source: true, startsAt: true, expiresAt: true, facultyYearId: true } });
+  const trial = rows[0];
+  expect("one TRIAL row", rows.length === 1 && trial.source === "TRIAL" && trial.facultyYearId === alg3a.id);
+  expect("exactly 72 h from the click", trial.startsAt.getTime() === started.getTime() && trial.expiresAt.getTime() - started.getTime() === 72 * HOUR);
+  const audit = await prisma.auditLog.findFirst({ where: { entityType: "subscription", entityId: trial.id }, select: { action: true, facultyId: true, actorId: true } });
+  expect("audit row with the faculty", audit?.action === "CREATE" && audit.facultyId === alger.id && audit.actorId === student.id);
+  const running = await getTrialState(student.id, new Date(), days);
+  expect("state running", running.kind === "running" && running.subscriptionId === trial.id);
+
+  console.log("2. One trial per account");
+  const again = await startTrial(student.id, oran.id, ora3a.id, new Date(), days);
+  expect("second trial (other faculty) refused already-used", !again.ok && again.code === "already-used");
+  const duplicate = await prisma.subscription
+    .create({ data: { userId: student.id, facultyYearId: ora3a.id, source: "TRIAL", startsAt: new Date(), expiresAt: new Date(Date.now() + DAY) } })
+    .then(() => false)
+    .catch(() => true);
+  expect("second TRIAL row refused by the index", duplicate);
+  const code = await prisma.approvalCode.create({
+    data: { code: formatCode(alger.code, generateCode(randomInt)), facultyYearId: alg3a.id, validUntil: new Date(Date.now() + 30 * DAY), batchLabel: PREFIX },
+    select: { id: true, code: true },
+  });
+  codeIds.push(code.id);
+  const other = await tempStudent("check");
+  const badCheck = await prisma.subscription
+    .create({ data: { userId: other.id, facultyYearId: alg3a.id, source: "TRIAL", approvalCodeId: code.id, startsAt: new Date(), expiresAt: new Date(Date.now() + DAY) } })
+    .then(() => false)
+    .catch(() => true);
+  expect("TRIAL row with a code refused by the CHECK", badCheck);
+
+  console.log("3. A student who already had a subscription");
+  const former = await tempStudent("former");
+  await prisma.subscription.create({
+    data: {
+      userId: former.id,
+      facultyYearId: alg3a.id,
+      source: "ADMIN_GRANT",
+      createdAt: new Date(Date.now() - 400 * DAY), // out of the "Nouveaux abonnés" windows
+      startsAt: new Date(Date.now() - 400 * DAY),
+      expiresAt: new Date(Date.now() - 35 * DAY),
+    },
+  });
+  const refusedFormer = await startTrial(former.id, alger.id, alg3a.id, new Date(), days);
+  expect("refused has-subscription", !refusedFormer.ok && refusedFormer.code === "has-subscription");
+
+  console.log("4. Access, sessions and answers");
+  const inAlger = await getFacultyAccess(student.id, alger.id);
+  expect("Alger 3A open (direct)", inAlger.some((a) => a.id === alg3a.id && a.via === "direct"));
+  if (alg4a) expect("Alger 4A closed", !inAlger.some((a) => a.id === alg4a.id));
+  const inOran = await getFacultyAccess(student.id, oran.id);
+  expect("Oran 3A open (visit)", inOran.some((a) => a.id === ora3a.id && a.via === "visit"));
+
+  const sessions: string[] = [];
+  let answered: { sessionId: string; questionId: string } | null = null;
+  for (const yearId of [alg3a.id, ora3a.id]) {
+    const question = await prisma.question.findFirst({
+      where: { status: "PUBLISHED", deletedAt: null, clinicalCaseId: null, questionType: { not: "QROC" }, exam: { module: { facultyYearId: yearId } } },
+      select: { id: true, courseId: true, examId: true, options: { select: { label: true, isCorrect: true } } },
+    });
+    if (!question) throw new Error("Seed: a published standalone QCM / QCS question is needed in Alger 3A and Oran 3A");
+    const qcm = await createQcmSession(student.id, {
+      filters: { yearId, ...EMPTY_FILTERS, courseIds: [question.courseId] },
+      name: "Check – essai",
+      limit: null,
+      timing: "PRACTICE",
+      timeLimitMinutes: null,
+      shuffle: false,
+    });
+    const exam = await createExamSession(student.id, { yearId, examIds: [question.examId], name: "", timing: "PRACTICE", timeLimitMinutes: null });
+    expect(`QCM and exam sessions created (${yearId === alg3a.id ? "Alger" : "Oran"} 3A)`, qcm.ok && exam.ok);
+    if (exam.ok) {
+      sessions.push(exam.sessionId);
+      if (!answered) {
+        const right = question.options.filter((o) => o.isCorrect).map((o) => o.label);
+        const answer = await submitAnswer(student.id, { sessionId: exam.sessionId, questionId: question.id, selected: right, eliminated: [], confidence: null, timeSpentSec: 15 });
+        expect("answer graded", answer.ok && answer.correction.isCorrect === true);
+        answered = { sessionId: exam.sessionId, questionId: question.id };
+      }
+    }
+  }
+
+  console.log("5. Admin numbers leave trials out");
+  expect("subscribers, new subscribers, bars, expirations, cards and users summary unchanged", (await adminNumbers(new Date())) === baseline);
+
+  console.log("6. Receipt and transfer during the trial");
+  const proof = await submitPaymentProof(student.id, { facultyYearId: alg3a.id, note: null, paidOn: null }, new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "recu.jpg", { type: "image/jpeg" }));
+  if (!proof.ok && proof.reason === "unavailable") console.log("  – receipt storage not configured: skipped");
+  else expect("receipt for the trial's own level not refused as included", proof.ok || proof.reason !== "included", JSON.stringify(proof));
+  const proofs = await prisma.paymentProof.findMany({ where: { userId: student.id }, select: { imageKey: true } });
+  for (const p of proofs) if (p.imageKey) await deleteReceipt(p.imageKey);
+  await prisma.paymentProof.deleteMany({ where: { userId: student.id } });
+  const transfer = await previewTransfer(trial.id, oran.id)
+    .then(() => "accepted")
+    .catch((e: Error) => e.message);
+  expect("transfer of the trial refused", transfer === TRIAL_NOT_TRANSFERABLE, transfer);
+
+  console.log("7. The trial ends");
+  await prisma.subscription.update({ where: { id: trial.id }, data: { startsAt: new Date(Date.now() - 5 * DAY), expiresAt: new Date(Date.now() - 2 * DAY) } });
+  const ended = await getTrialState(student.id, new Date(), days);
+  expect("state ended", ended.kind === "ended" && ended.subscriptionId === trial.id);
+  expect("state none 8 days after the end", (await getTrialState(student.id, new Date(Date.now() + 6 * DAY), days)).kind === "none");
+  for (const id of sessions) expect("session locked", (await loadOwnedSession(student.id, id))?.locked === true);
+  if (answered) expect("answers kept", (await prisma.sessionQuestion.count({ where: { sessionId: answered.sessionId, answeredAt: { not: null } } })) === 1);
+
+  console.log("8. Buying during the trial starts at its end");
+  const buyer = await tempStudent("buyer");
+  const buyerTrial = await startTrial(buyer.id, alger.id, alg3a.id, new Date(), days);
+  expect("buyer's trial started", buyerTrial.ok);
+  const redeemed = await redeemCode(buyer.id, code.code);
+  expect("code redeemed", redeemed.ok, JSON.stringify(redeemed));
+  const buyerRows = await prisma.subscription.findMany({ where: { userId: buyer.id }, orderBy: { startsAt: "asc" }, select: { source: true, startsAt: true, expiresAt: true } });
+  expect(
+    "paid period starts at the trial's end",
+    buyerRows.length === 2 && buyerRows[0].source === "TRIAL" && buyerRows[1].source === "CODE" && buyerRows[1].startsAt.getTime() === buyerRows[0].expiresAt.getTime(),
+  );
+  expect("state none once paid (after the trial)", (await getTrialState(buyer.id, new Date(Date.now() + 4 * DAY), days)).kind === "none");
+
+  console.log("9. Résidanat trial");
+  const algRes = await yearOf("alger", "residanat");
+  const oraRes = await yearOf("oran", "residanat");
+  if (algRes?.isActive) {
+    const res = await tempStudent("residanat");
+    const resTrial = await startTrial(res.id, alger.id, algRes.id, new Date(), days);
+    expect("Résidanat trial started", resTrial.ok);
+    const algerYears = await prisma.facultyYear.findMany({ where: { facultyId: alger.id, isActive: true }, select: { id: true } });
+    const open = await getAccessibleFacultyYearIds(res.id, alger.id);
+    expect("every active Alger year open", algerYears.every((y) => open.includes(y.id)));
+    const oranOpen = await getAccessibleFacultyYearIds(res.id, oran.id);
+    if (oraRes?.isActive) expect("Oran Résidanat open by visit, Oran 3A closed", oranOpen.includes(oraRes.id) && !oranOpen.includes(ora3a.id), JSON.stringify(oranOpen));
+  } else console.log("  – Alger Résidanat not open: skipped");
+
+  console.log("10. Not on sale, staff and feature off");
+  const fresh = await tempStudent("fresh");
+  const wrongFaculty = await startTrial(fresh.id, alger.id, ora3a.id, new Date(), days);
+  expect("year of another faculty refused not-on-sale", !wrongFaculty.ok && wrongFaculty.code === "not-on-sale");
+  const hiddenYear = await prisma.facultyYear.findFirst({
+    where: { OR: [{ isActive: false }, { faculty: { isActive: false } }] },
+    select: { id: true, facultyId: true },
+  });
+  if (hiddenYear) {
+    const hidden = await startTrial(fresh.id, hiddenYear.facultyId, hiddenYear.id, new Date(), days);
+    expect("hidden year or faculty refused not-on-sale", !hidden.ok && hidden.code === "not-on-sale");
+  } else console.log("  – no hidden year or faculty in the seed: skipped");
+  const admin = await prisma.user.findFirstOrThrow({ where: { role: "ADMIN" }, select: { id: true } });
+  const staff = await startTrial(admin.id, alger.id, alg3a.id, new Date(), days);
+  expect("staff refused not-student", !staff.ok && staff.code === "not-student");
+  expect("staff: state off", (await getTrialState(admin.id, new Date(), days)).kind === "off");
+  const off = await startTrial(fresh.id, alger.id, alg3a.id, new Date(), 0);
+  expect("FREE_TRIAL_DAYS=0: refused off", !off.ok && off.code === "off");
+  expect("FREE_TRIAL_DAYS=0: state off", (await getTrialState(fresh.id, new Date(), trialDays({ FREE_TRIAL_DAYS: "0" }))).kind === "off");
+  expect("fresh student has no subscription", (await prisma.subscription.count({ where: { userId: fresh.id } })) === 0);
+}
+
+cleanup()
+  .then(main)
+  .catch((e) => {
+    failures++;
+    console.error("✘ check crashed:", e);
+  })
+  .finally(async () => {
+    await cleanup().catch((e) => console.error("cleanup failed:", e));
+    await prisma.$disconnect();
+    console.log(failures === 0 ? "\nAll free trial checks passed." : `\n${failures} check(s) failed.`);
+    process.exitCode = failures === 0 ? 0 : 1;
+  });

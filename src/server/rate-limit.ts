@@ -29,7 +29,9 @@ export type RateLimitBucket =
   | "comment"
   | "comment-vote"
   | "comment-report"
-  | "profile";
+  | "profile"
+  | "trial"
+  | "trial-user";
 
 type Window = Parameters<typeof Ratelimit.slidingWindow>[1];
 
@@ -66,6 +68,9 @@ const LIMITS: Partial<Record<RateLimitBucket, { limit: number; window: Window }>
   profile: { limit: 20, window: "1 h" },
   // "Changer d'email" before the address is confirmed, per user
   "change-email": { limit: 3, window: "1 h" },
+  // Free trial starts (T11): per IP (campus Wi-Fi shares one), and per user
+  trial: { limit: 10, window: "1 d" },
+  "trial-user": { limit: 5, window: "1 h" },
 };
 
 const configured = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);

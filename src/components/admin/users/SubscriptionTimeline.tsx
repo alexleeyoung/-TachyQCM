@@ -136,6 +136,8 @@ function Origin({ origin, onReceipt }: { origin: PeriodOrigin; onReceipt: (id: s
       );
     case "payment":
       return <p className={line}>Paiement en ligne</p>;
+    case "trial":
+      return <p className={line}>Essai gratuit</p>;
     case "grant":
       return (
         <p className={line}>

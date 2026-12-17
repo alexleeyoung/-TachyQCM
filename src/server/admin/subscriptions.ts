@@ -18,6 +18,8 @@ const TX = { timeout: 15_000 };
 
 const LEVEL = { select: { name: true, slug: true, unlocksAllYears: true } } as const;
 
+export const TRIAL_NOT_TRANSFERABLE = "Un essai gratuit ne peut pas être transféré.";
+
 // ------------------------------------------------------------
 // Faculty transfer (I5): "Transférer un abonnement"
 // ------------------------------------------------------------
@@ -79,6 +81,7 @@ async function loadTransfer(db: Db, subscriptionId: string, targetFacultyId: str
       id: true,
       userId: true,
       facultyYearId: true,
+      source: true,
       startsAt: true,
       expiresAt: true,
       user: { select: { email: true } },
@@ -86,6 +89,7 @@ async function loadTransfer(db: Db, subscriptionId: string, targetFacultyId: str
     },
   });
   if (!sub) throw new AdminError("Abonnement introuvable.");
+  if (sub.source === "TRIAL") throw new AdminError(TRIAL_NOT_TRANSFERABLE);
   if (sub.expiresAt <= now) throw new AdminError("Cet abonnement est déjà terminé.");
   if (sub.facultyYear.facultyId === targetFacultyId) throw new AdminError("Choisis une autre faculté que celle de l'abonnement.");
 

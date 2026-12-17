@@ -64,9 +64,9 @@ async function loadKpis(range: StatRange, facultyId: string | null, now: Date) {
   const [row] = await prisma.$queryRaw<KpiRow[]>`
     SELECT
       (SELECT COUNT(DISTINCT s.user_id) FROM subscriptions s JOIN faculty_years fy ON fy.id = s.faculty_year_id
-        WHERE s.starts_at <= ${now} AND s.expires_at > ${now} ${where})::int AS "activeNow",
+        WHERE s.starts_at <= ${now} AND s.expires_at > ${now} AND s.source <> 'TRIAL' ${where})::int AS "activeNow",
       (SELECT COUNT(DISTINCT s.user_id) FROM subscriptions s JOIN faculty_years fy ON fy.id = s.faculty_year_id
-        WHERE s.starts_at <= ${current.start} AND s.expires_at > ${current.start} ${where})::int AS "activeBefore",
+        WHERE s.starts_at <= ${current.start} AND s.expires_at > ${current.start} AND s.source <> 'TRIAL' ${where})::int AS "activeBefore",
       f."newCurrent", f."newPrevious",
       r."revenueCurrent", r."revenuePrevious",
       a."studentsCurrent", a."studentsPrevious"
@@ -75,7 +75,7 @@ async function loadKpis(range: StatRange, facultyId: string | null, now: Date) {
              COUNT(*) FILTER (WHERE first_at >= ${previous.start} AND first_at < ${previous.end})::int AS "newPrevious"
       FROM (SELECT s.user_id, MIN(s.created_at) AS first_at
             FROM subscriptions s JOIN faculty_years fy ON fy.id = s.faculty_year_id
-            WHERE true ${where} GROUP BY s.user_id) firsts
+            WHERE s.source <> 'TRIAL' ${where} GROUP BY s.user_id) firsts
     ) f,
     (
       SELECT COALESCE(SUM(p.amount_dzd) FILTER (WHERE p.reviewed_at >= ${current.start}), 0)::bigint AS "revenueCurrent",
@@ -130,7 +130,7 @@ async function loadBars(facultyId: string | null, now: Date): Promise<BarItem[]>
       SELECT f.id, f.name, f.color, f.is_active AS "isActive", COUNT(DISTINCT s.user_id)::int AS "value"
       FROM faculties f
       JOIN faculty_years fy ON fy.faculty_id = f.id
-      JOIN subscriptions s ON s.faculty_year_id = fy.id AND s.starts_at <= ${now} AND s.expires_at > ${now}
+      JOIN subscriptions s ON s.faculty_year_id = fy.id AND s.starts_at <= ${now} AND s.expires_at > ${now} AND s.source <> 'TRIAL'
       GROUP BY f.id
       ORDER BY "value" DESC, f.sort_order, f.name`;
     return rows.map((r) => ({ key: r.id, label: r.name, value: r.value, facultyColor: r.color, hidden: !r.isActive }));
@@ -138,7 +138,7 @@ async function loadBars(facultyId: string | null, now: Date): Promise<BarItem[]>
   const rows = await prisma.$queryRaw<{ id: string; slug: string; name: string; isActive: boolean; value: number }[]>`
     SELECT fy.id, y.slug, y.name, fy.is_active AS "isActive",
            (SELECT COUNT(DISTINCT s.user_id) FROM subscriptions s
-             WHERE s.faculty_year_id = fy.id AND s.starts_at <= ${now} AND s.expires_at > ${now})::int AS "value"
+             WHERE s.faculty_year_id = fy.id AND s.starts_at <= ${now} AND s.expires_at > ${now} AND s.source <> 'TRIAL')::int AS "value"
     FROM faculty_years fy JOIN study_years y ON y.id = fy.study_year_id
     WHERE fy.faculty_id = ${facultyId}
     ORDER BY y.sort_order, y.name`;
@@ -156,7 +156,7 @@ async function loadExpirations(facultyId: string | null, now: Date): Promise<Exp
     JOIN faculty_years fy ON fy.id = s.faculty_year_id
     JOIN study_years y ON y.id = fy.study_year_id
     JOIN faculties f ON f.id = fy.faculty_id
-    WHERE s.starts_at <= ${now} AND s.expires_at > ${now} AND s.expires_at <= ${until} ${scope(facultyId)}
+    WHERE s.starts_at <= ${now} AND s.expires_at > ${now} AND s.expires_at <= ${until} AND s.source <> 'TRIAL' ${scope(facultyId)}
       AND NOT EXISTS (
         SELECT 1 FROM subscriptions later
         WHERE later.user_id = s.user_id AND later.faculty_year_id = s.faculty_year_id AND later.expires_at > s.expires_at
@@ -215,7 +215,7 @@ export async function loadFacultyBreakdown(range: StatRange, now: Date = new Dat
     SELECT f.id, f.slug, f.name, f.color, f.is_active AS "isActive",
            (SELECT COUNT(*) FROM faculty_years fy WHERE fy.faculty_id = f.id AND fy.is_active)::int AS "openLevels",
            (SELECT COUNT(DISTINCT s.user_id) FROM subscriptions s JOIN faculty_years fy ON fy.id = s.faculty_year_id
-             WHERE fy.faculty_id = f.id AND s.starts_at <= ${now} AND s.expires_at > ${now})::int AS "activeSubscribers",
+             WHERE fy.faculty_id = f.id AND s.starts_at <= ${now} AND s.expires_at > ${now} AND s.source <> 'TRIAL')::int AS "activeSubscribers",
            (SELECT COALESCE(SUM(p.amount_dzd), 0) FROM payment_proofs p JOIN faculty_years fy ON fy.id = p.faculty_year_id
              WHERE fy.faculty_id = f.id AND p.status = 'APPROVED'
                AND p.reviewed_at >= ${current.start} AND p.reviewed_at < ${current.end})::bigint AS "revenue",

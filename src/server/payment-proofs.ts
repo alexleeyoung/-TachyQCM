@@ -75,7 +75,8 @@ export async function submitPaymentProof(userId: string, input: ProofInput, file
   if (!year) return { ok: false, reason: "year" };
   if (pending) return { ok: false, reason: "pending" };
   // Already included: a Résidanat of the SAME faculty (F3), or the same level bought in another
-  // faculty (visit, V5). A direct subscription here is a renewal and stays allowed.
+  // faculty (visit, V5). A direct subscription here is a renewal and stays allowed: a free
+  // trial of this very year gives "direct", so its student can pay for the level they try.
   const access = (await getFacultyAccess(userId, year.facultyId)).find((a) => a.id === year.id);
   if (access && (access.via === "residanat" || access.via === "visit")) return { ok: false, reason: "included" };
 

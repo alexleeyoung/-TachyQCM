@@ -24,6 +24,7 @@ enum SubscriptionSource {
   PAYMENT // Chargily
   RECEIPT // approved payment receipt (Algérie Poste / BaridiMob)
   ADMIN_GRANT
+  TRIAL // free trial: 3 days, one per account ever (partial unique index subscriptions_one_trial)
 }
 
 enum PaymentProofStatus {

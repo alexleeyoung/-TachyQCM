@@ -122,8 +122,8 @@ async function readUsersPage(state: UsersState, now: Date, skip: number): Promis
       SELECT u.id, u.name, u.email, u.image, u.role::text AS role, u.email_verified IS NOT NULL AS verified,
              u.created_at, u.active_session_id IS NOT NULL AS connected,
              GREATEST(u.active_session_at, act.last_session) AS last_activity,
-             EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.starts_at <= ${now} AND s.expires_at > ${now}) AS subscribed,
-             EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id) AS ever
+             EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.starts_at <= ${now} AND s.expires_at > ${now} AND s.source <> 'TRIAL') AS subscribed,
+             EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.source <> 'TRIAL') AS ever
       FROM users u
       LEFT JOIN LATERAL (SELECT max(ss.updated_at) AS last_session FROM study_sessions ss WHERE ss.user_id = u.id) act ON TRUE
     )
@@ -211,7 +211,7 @@ export async function getUsersSummary(now: Date = new Date()): Promise<UsersSumm
   const [users, [{ subscribers }]] = await Promise.all([
     prisma.user.count(),
     prisma.$queryRaw<{ subscribers: number }[]>`
-      SELECT COUNT(DISTINCT user_id)::int AS subscribers FROM subscriptions WHERE starts_at <= ${now} AND expires_at > ${now}`,
+      SELECT COUNT(DISTINCT user_id)::int AS subscribers FROM subscriptions WHERE starts_at <= ${now} AND expires_at > ${now} AND source <> 'TRIAL'`,
   ]);
   return { users, subscribers };
 }
@@ -339,6 +339,8 @@ export async function getUserDetail(actorId: string, userId: string, now: Date =
         return { kind: "receipt", proofId: s.paymentProofId ?? "" };
       case "PAYMENT":
         return { kind: "payment" };
+      case "TRIAL":
+        return { kind: "trial" };
       case "ADMIN_GRANT": {
         const by = s.grantedBy ? (s.grantedBy.name ?? s.grantedBy.email) : null;
         const fromId = notes.transferredFrom.get(s.id);

@@ -53,6 +53,7 @@ export type PeriodOrigin =
   | { kind: "code"; code: string; batchLabel: string | null; batchHref: string }
   | { kind: "receipt"; proofId: string }
   | { kind: "payment" }
+  | { kind: "trial" }
   | { kind: "grant"; by: string | null; reason: string | null }
   | { kind: "transfer"; by: string | null; from: string | null };
 

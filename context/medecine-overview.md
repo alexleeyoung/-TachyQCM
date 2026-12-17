@@ -413,6 +413,7 @@ enum SubscriptionSource {
   PAYMENT // Chargily
   RECEIPT // approved payment receipt (Algérie Poste / BaridiMob)
   ADMIN_GRANT
+  TRIAL // free trial: 3 days, one per account ever (partial unique index subscriptions_one_trial)
 }
 
 enum PaymentProofStatus {
@@ -1381,14 +1382,19 @@ Prisma cannot express these, so add them to the generated migration SQL (`prisma
 
 ```sql
 -- A subscription has exactly the reference that matches its source
--- (current version, from migration 20261202180000_subscription_receipts; compared as text
--- because the RECEIPT enum value is added in the same migration)
+-- (current version, from migration 20261217140000_free_trial; compared as text
+-- because the TRIAL enum value is added in the same migration)
 ALTER TABLE subscriptions ADD CONSTRAINT subscriptions_source_check CHECK (
   (source::text = 'CODE'        AND approval_code_id IS NOT NULL AND payment_id IS NULL       AND payment_proof_id IS NULL) OR
   (source::text = 'PAYMENT'     AND payment_id IS NOT NULL       AND approval_code_id IS NULL AND payment_proof_id IS NULL) OR
   (source::text = 'RECEIPT'     AND payment_proof_id IS NOT NULL AND approval_code_id IS NULL AND payment_id IS NULL) OR
-  (source::text = 'ADMIN_GRANT' AND approval_code_id IS NULL     AND payment_id IS NULL       AND payment_proof_id IS NULL)
+  (source::text = 'ADMIN_GRANT' AND approval_code_id IS NULL     AND payment_id IS NULL       AND payment_proof_id IS NULL) OR
+  (source::text = 'TRIAL'       AND approval_code_id IS NULL     AND payment_id IS NULL       AND payment_proof_id IS NULL AND granted_by_id IS NULL)
 );
+
+-- One free trial per account, ever (migration 20261217140100_free_trial_index: an index
+-- predicate can't use the new enum value in the migration that adds it)
+CREATE UNIQUE INDEX subscriptions_one_trial ON subscriptions (user_id) WHERE source = 'TRIAL';
 
 -- At most one pending receipt per user and faculty year
 -- (current version, from migration 20261203150000_faculty_spaces)

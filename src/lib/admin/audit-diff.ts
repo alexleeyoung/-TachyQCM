@@ -158,6 +158,7 @@ const ENUM_LABELS: Record<string, string> = {
   CODE: "Code",
   PAYMENT: "Paiement en ligne",
   RECEIPT: "Reçu",
+  TRIAL: "Essai gratuit",
 };
 
 const GRANT_LENGTH_LABELS: Record<string, string> = { year: "1 an", month: "1 mois", until: "Jusqu'à une date" };
