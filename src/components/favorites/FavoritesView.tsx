@@ -1,19 +1,18 @@
 "use client";
 
-import { ArrowLeft, ChevronDown, FileText, ListChecks, Search, Star } from "lucide-react";
+import { ArrowLeft, Search, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { createFavoritesSessionAction, favoriteDetailAction, removeFavoriteAction, restoreFavoriteAction } from "@/actions/favorites";
-import { FacultyLink } from "@/components/faculty/FacultyLink";
 import { useFaculty } from "@/components/faculty/FacultyProvider";
 import type { DetailState } from "@/components/favorites/FavoriteDetailPanel";
 import { FavoriteItem } from "@/components/favorites/FavoriteItem";
 import { FavoriteModuleCards } from "@/components/favorites/FavoriteModuleCards";
 import { RemoveFavoriteDialog } from "@/components/favorites/RemoveFavoriteDialog";
+import { CreateSessionMenu } from "@/components/sessions/CreateSessionMenu";
 import { FacetChip } from "@/components/sessions/exam/FacetChip";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
@@ -341,25 +340,7 @@ export function FavoritesEmpty({ yearSlug }: { yearSlug: string }) {
       <p className="max-w-sm text-sm text-pretty text-muted-foreground">
         Pendant une session, touche ⭐ pour garder une question ici et la retravailler plus tard.
       </p>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button className="gap-1.5 rounded-xl">
-            Créer une session <ChevronDown aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="center" className="min-w-56">
-          <DropdownMenuItem asChild>
-            <FacultyLink href={`/sessions/new/qcm?year=${yearSlug}`}>
-              <ListChecks className="text-qcm" aria-hidden="true" /> Session par questions
-            </FacultyLink>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <FacultyLink href={`/sessions/new/exam?year=${yearSlug}`}>
-              <FileText className="text-qcs" aria-hidden="true" /> Session par examen
-            </FacultyLink>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <CreateSessionMenu yearSlug={yearSlug} />
     </div>
   );
 }

@@ -205,16 +205,22 @@ async function getAnswerDays(userId: string, since: Date): Promise<string[]> {
   return rows.map((r) => r.day);
 }
 
+/** Days in a row with an answer, every year and faculty (Algiers days). */
+export async function getStreakDays(userId: string, now = new Date()): Promise<number> {
+  const days = await getAnswerDays(userId, new Date(now.getTime() - STREAK_WINDOW_DAYS * DAY_MS));
+  return computeStreakFromDays(days, now);
+}
+
 /** Stats of the selected year; the streak covers every year. */
 export async function getDashboardStats(userId: string, yearId: string): Promise<DashboardStats> {
   const now = new Date();
-  const [totals, completedSessions, answerDays] = await Promise.all([
+  const [totals, completedSessions, streakDays] = await Promise.all([
     prisma.userCourseStat.aggregate({
       where: { userId, course: { module: { facultyYearId: yearId } } },
       _sum: { answeredCount: true, correctCount: true },
     }),
     prisma.studySession.count({ where: { userId, facultyYearId: yearId, completedAt: { not: null } } }),
-    getAnswerDays(userId, new Date(now.getTime() - STREAK_WINDOW_DAYS * DAY_MS)),
+    getStreakDays(userId, now),
   ]);
 
   const answered = totals._sum.answeredCount ?? 0;
@@ -223,7 +229,7 @@ export async function getDashboardStats(userId: string, yearId: string): Promise
     answeredCount: answered,
     successRate: answered > 0 ? Math.round((correct / answered) * 100) : null,
     completedSessions,
-    streakDays: computeStreakFromDays(answerDays, now),
+    streakDays,
   };
 }
 
