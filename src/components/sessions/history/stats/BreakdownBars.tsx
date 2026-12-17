@@ -67,28 +67,31 @@ export function BreakdownBars({ title, items, scoreVisible, fillOf, actionOf, de
         })}
       </ul>
 
-      <table className="sr-only">
-        <caption>{title}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Élément</th>
-            <th scope="col">{scoreVisible ? "Score" : "Progression"}</th>
-            <th scope="col">Questions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => {
-            const value = valueOf(item);
-            return (
-              <tr key={item.key}>
-                <th scope="row">{item.label}</th>
-                <td>{value === null ? "pas encore de réponse" : `${value} %`}</td>
-                <td>{detailOf(item)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      {/* sr-only on a div: a table ignores the 1px height and would keep its full height */}
+      <div className="sr-only">
+        <table>
+          <caption>{title}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Élément</th>
+              <th scope="col">{scoreVisible ? "Score" : "Progression"}</th>
+              <th scope="col">Questions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => {
+              const value = valueOf(item);
+              return (
+                <tr key={item.key}>
+                  <th scope="row">{item.label}</th>
+                  <td>{value === null ? "pas encore de réponse" : `${value} %`}</td>
+                  <td>{detailOf(item)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

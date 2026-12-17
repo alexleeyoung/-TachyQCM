@@ -90,7 +90,12 @@ function SeriesChart({ points, label, unit, kind }: SeriesChartProps & { kind: K
           aria-label={`${label}. Flèches gauche et droite pour lire chaque valeur.`}
           className="block touch-pan-y rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           onPointerMove={(e) => setActive(indexAt(e.clientX - e.currentTarget.getBoundingClientRect().left))}
-          onPointerLeave={() => setActive(null)}
+          // A tap fires no pointermove: pick the tapped value here (before focus picks the last one)
+          onPointerDown={(e) => setActive(indexAt(e.clientX - e.currentTarget.getBoundingClientRect().left))}
+          // A finger "leaves" right after the tap: keep the tooltip until the next tap or blur
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse") setActive(null);
+          }}
           onFocus={() => setActive((i) => i ?? n - 1)}
           onBlur={() => setActive(null)}
           onKeyDown={onKeyDown}

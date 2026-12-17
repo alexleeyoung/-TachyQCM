@@ -23,24 +23,28 @@ export function ChartCard({ title, subtitle, action, table, children, heading: H
         {action}
       </div>
       {children}
+      {/* sr-only on a div: a table ignores the 1px height and kept its full height, which
+          stretched the page below the card */}
       {table && (
-        <table className="sr-only">
-          <caption>{table.caption}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{table.columns[0]}</th>
-              <th scope="col">{table.columns[1]}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {table.rows.map(([a, b]) => (
-              <tr key={a}>
-                <th scope="row">{a}</th>
-                <td>{b}</td>
+        <div className="sr-only">
+          <table>
+            <caption>{table.caption}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{table.columns[0]}</th>
+                <th scope="col">{table.columns[1]}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {table.rows.map(([a, b]) => (
+                <tr key={a}>
+                  <th scope="row">{a}</th>
+                  <td>{b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );
