@@ -120,6 +120,12 @@
     color: var(--muted-foreground);
 }
 
+/* Thin visible scrollbar (sidebar): shows there is more below. */
+@utility thin-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sidebar-border) transparent;
+}
+
 /*
  * Light theme "Warm Linen": warm linen page, surfaces one step lighter, spruce-green
  * accent. Every color lives here; components use the Tailwind names (bg-background,
