@@ -1,31 +1,18 @@
-# Current Feature: Faculty picker footer (social links)
+# Current Feature
 
-A transparent footer at the bottom of the faculty picker page (`/`), below the main content: the TachyQCM logo, our social media accounts (Facebook, WhatsApp, Instagram, Telegram) as beautiful icons, and a warm tagline such as "Fait par des étudiants, pour des étudiants, avec ❤️".
+<!-- Feature name and a short description -->
 
 ## Status
 
-In Progress
+<!--Not Started | In Progress | Complete -->
 
 ## Goals
 
-- New `SiteFooter` component rendered at the bottom of `src/app/page.tsx`, after `<main>`, pushed to the bottom of the screen on short pages (`mt-auto`, the page is already `flex min-h-svh flex-col`)
-- Transparent background (no card fill): the page background shows through; only a hairline top border (`border-border`) or a soft fade separates it from the content
-- Brand block: the small cat badge logo with "TachyQCM by OFOG" (OFOG = One Family One Goal, our company, in an `abbr` tooltip); owner: keep it simple and compact (slim two-line footer, plain icons, no glow / big blocks)
-- Social row: Facebook, WhatsApp, Instagram and Telegram as round icon buttons with their real brand glyphs (inline SVG paths, since lucide has no brand icons), in a neutral color at rest and the brand's color on hover / focus, with a smooth 150–200 ms transition and a small lift
-- Each icon is an external link (`target="_blank"`, `rel="noopener noreferrer"`) with an `aria-label` ("TachyQCM sur Instagram") and a tooltip
-- Tagline "Fait par des étudiants, pour des étudiants, avec ❤️" (heart in the danger / brand color, `aria-label` on the heart) and "© 2026 TachyQCM"
-- Responsive: stacked and centered at 375px; from 768px one row with the brand on the left, the icons on the right, the tagline and copyright on a second line; no horizontal overflow at 320px
-- Accessible: 44 × 44 px touch targets on phones, visible focus ring, WCAG AA contrast in light (Warm Linen) and dark (Deep Spruce)
-- Social URLs in one constant (`src/lib/constants/social.ts`, `SOCIAL_LINKS`), so they are changed in one place; a link without a URL is not shown
+<!-- Goals and requirements -->
 
 ## Notes
 
-- Scope: only the faculty picker page (`/`) for now; the component should be reusable later (faculty landing, auth pages) but is not added there in this feature.
-- Real account URLs are not known yet: placeholders until the owner gives them (to ask before `start`). WhatsApp can be a `https://wa.me/<number>` link or a channel / group link; Telegram a `https://t.me/<name>` link.
-- Server component, no client JS needed except the shadcn `Tooltip` (already in the root layout's `TooltipProvider`); no data fetching, so it stays in the static shell.
-- Use the theme tokens (`text-muted-foreground`, `hover:text-foreground`, `--brand`), not hard-coded grays; brand colors only on hover (Facebook `#1877F2`, WhatsApp `#25D366`, Instagram gradient, Telegram `#26A5E4`), checked for contrast against both backgrounds or used as icon fill on a tinted circle.
-- No new dependency (no icon library for brands): inline SVG paths from the official brand marks (Simple Icons paths, CC0).
-- No server, action or migration change; tests only if a pure helper is added (e.g. filtering empty links).
+<!-- any extra notes-->
 
 ## History
 
@@ -144,3 +131,4 @@ In Progress
 - **2026-12-17 – Fix: Favorite star in the player (completed)**: Owner request: a favorite question shows a filled orange star (`fill-qroc`, like the ⋯ menu). `QuestionCard` header: the star and the note icon sit together at the right, vertically centered (`flex h-5 items-center`, buttons `flex items-center`); the new optional `onFavorite` prop makes the star a "Retirer des favoris" button in the player (`SessionPlayer`), read-only uses of the card (favorites page, discussion) show a static star. Clinical case rows (`CaseQuestionItem`) show the star next to the flag and note icons, with ", favori" for screen readers. Client only. 972 tests, type-check, lint and build pass. Browser: left to the owner.
 - **2026-12-17 – Sidebar: Étude reordered (completed)**: Owner request to improve the "Étude" section of the student sidebar. Order now: Sessions par questions, Sessions par examen, Favoris, Statistiques (moved from "Autres"), then the "Bientôt" items ECOS and Flashcards last so the working links sit together; "Autres" keeps Mes commentaires, Abonnement and Autres facultés. A "Révision ciblée" group (Mes erreurs / Jamais vues shortcuts into the QCM builder with the selected year's counts from the shell data) was built and removed at the owner's request before commit; in-progress / favorites counts and a "Mes notes" page not built. Config only in `src/lib/navigation.ts`, no server or migration change. Sidebar tests updated (order, "Bientôt" last in each section, Statistiques lit on its page); 974 tests, type-check, lint (old `sLate` warning only) and build pass. Browser: left to the owner.
 - **2026-12-17 – Session limits: 350 questions and 6 exams (completed)**: Owner request. Session par questions: `MAX_SESSION_QUESTIONS = 350` and `questionCap` in `src/lib/sessions/filters.ts`; `effectiveLimit` never goes above it; the slider and the "Tout" button (labelled "350" when more match) stop there, with the line "350 questions maximum par session : elles seront tirées au hasard parmi les n." (random draw by units, clinical cases whole); `createQcmSessionSchema` refuses a limit above 350 and `createQcmSession` caps every creation (`Réviser mes favoris` included). Session par examen: `MAX_SESSION_EXAMS` 10 → 6 (cards, tray, URL, "Mêmes périodes" and validation follow it; header text built from the constant). Sessions created before keep their questions, and "Nouvelle tentative" copies them as they are. Overview updated. 3 new Vitest tests, 977 pass; type-check, lint (old `sLate` warning only) and build pass. Not checked in the browser.
+- **2026-12-17 – Faculty picker footer (completed)**: A slim transparent footer at the bottom of the faculty picker `/` (`SiteFooter` in `src/components/layout/`, after `<main>`, `mt-auto`). Owner decision: keep it simple and compact. First line: the cat badge logo with "TachyQCM by OFOG" (`abbr` "One Family One Goal", links to `/`) and Facebook, WhatsApp, Instagram and Telegram as round icon links (Simple Icons paths, CC0, no new dependency): muted at rest, brand color on hover / focus, `aria-label` "TachyQCM sur …", tooltip, `target="_blank"` + `rel="noopener noreferrer"`, 44px targets on phones (36px from 768px). Second line: "Fait par des étudiants, pour des étudiants, avec ♥" (lucide `Heart` in `danger`, `aria-label` "amour") and "© 2026 TachyQCM · OFOG" (year read in a `"use cache"` component, since Cache Components refuses `new Date()` in the static shell). Separated by a faded hairline, no fill; stacked and centered on phones, one row per line from 768px. Links in `SOCIAL_LINKS` (`src/lib/constants/social.ts`), an empty `href` hides an icon (`visibleSocialLinks`); the addresses are **placeholders** until the owner gives the real accounts. Only on `/` for now (reusable later). New `tests/layout/social.test.ts`, 980 tests pass; lint (old `sLate` warning only) and build pass. Browser: left to the owner. Client only, no server or migration change.
