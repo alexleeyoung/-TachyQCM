@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { EXAM_SESSIONS_NAV, MAIN_NAV, NAV_SECTIONS, QUESTION_SESSIONS_NAV, isNavItemActive, type NavItem } from "@/lib/navigation";
+import {
+  EXAM_SESSIONS_NAV,
+  MAIN_NAV,
+  NAV_SECTIONS,
+  QUESTION_SESSIONS_NAV,
+  isNavItemActive,
+  type NavItem,
+} from "@/lib/navigation";
 import { yearCardLine, yearMenuLine } from "@/lib/years";
 import type { ShellSubscription, ShellYear } from "@/types/dashboard";
 
@@ -12,8 +19,8 @@ describe("student sidebar nav", () => {
     const sections = NAV_SECTIONS.map((s) => [s.title, s.items.map((i) => i.label)]);
     expect(sections).toEqual([
       [undefined, ["Tableau de bord"]],
-      ["Étude", ["Sessions par questions", "Sessions par examen", "ECOS", "Flashcards", "Favoris"]],
-      ["Autres", ["Mes commentaires", "Statistiques", "Abonnement"]],
+      ["Étude", ["Sessions par questions", "Sessions par examen", "Favoris", "Statistiques", "ECOS", "Flashcards"]],
+      ["Autres", ["Mes commentaires", "Abonnement"]],
     ]);
     expect(MAIN_NAV.map((i) => i.label)).not.toContain("Mes sessions");
     expect(MAIN_NAV.some((i) => i.href === "/sessions")).toBe(false);
@@ -68,6 +75,17 @@ describe("student sidebar nav", () => {
   it("never lights a 'Bientôt' item", () => {
     const soon = { ...byLabel("Flashcards"), href: "/sessions/new/qcm" };
     expect(isNavItemActive("/alger/sessions/new/qcm", soon, pathOf)).toBe(false);
+  });
+
+  it("keeps every 'Bientôt' item after the working links of its section", () => {
+    for (const section of NAV_SECTIONS) {
+      const firstSoon = section.items.findIndex((i) => i.soon);
+      if (firstSoon >= 0) expect(section.items.slice(firstSoon).every((i) => i.soon)).toBe(true);
+    }
+  });
+
+  it("lights 'Statistiques' in Étude on the statistics page", () => {
+    expect(isNavItemActive("/alger/statistics", byLabel("Statistiques"), pathOf)).toBe(true);
   });
 });
 

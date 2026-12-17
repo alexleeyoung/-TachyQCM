@@ -100,16 +100,17 @@ export const NAV_SECTIONS: NavSection[] = [
         children: EXAM_SESSIONS_NAV,
         activeOn: ["/sessions/exam"],
       },
+      { label: "Favoris", href: "/favorites", icon: Star, iconClass: "text-qroc" },
+      { label: "Statistiques", href: "/statistics", icon: ChartColumn, iconClass: "text-correct" },
+      // Pages not built yet stay last, so the working links sit together
       { label: "ECOS", href: "#ecos", icon: ClipboardCheck, soon: true },
       { label: "Flashcards", href: "#flashcards", icon: Layers, soon: true },
-      { label: "Favoris", href: "/favorites", icon: Star, iconClass: "text-qroc" },
     ],
   },
   {
     title: "Autres",
     items: [
       { label: "Mes commentaires", href: "/comments", icon: MessageCircle, iconClass: "text-qcm", comments: true },
-      { label: "Statistiques", href: "/statistics", icon: ChartColumn, iconClass: "text-correct" },
       { label: "Abonnement", href: "/subscription", icon: CreditCard, iconClass: "text-cas-clinique" },
     ],
   },
