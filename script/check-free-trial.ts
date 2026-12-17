@@ -1,4 +1,4 @@
-// Free trial part 1 checks: npm run free-trial:check
+// Free trial checks (parts 1–3): npm run free-trial:check
 //
 // Calls the real services against the seeded dev branch (dev branch only). Temporary students
 // start trials, sessions and answers; everything (with the audit rows and the temporary code)
@@ -9,6 +9,7 @@ import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL
 import { randomInt } from "node:crypto";
 
 import { generateCode } from "@/lib/admin/codes";
+import { TRIAL_END_NOW_ONLY, usersStateFromParams } from "@/lib/admin/users";
 import { prisma } from "@/lib/prisma";
 import { deleteReceipt } from "@/lib/r2";
 import { EMPTY_FILTERS } from "@/lib/sessions/filters";
@@ -18,7 +19,7 @@ import { getFacultyAccess } from "@/server/access";
 import { getFacultyCards } from "@/server/admin/faculties";
 import { loadBusinessStats } from "@/server/admin/stats";
 import { previewTransfer, TRIAL_NOT_TRANSFERABLE } from "@/server/admin/subscriptions";
-import { getUsersSummary } from "@/server/admin/users";
+import { endSubscription, getUserDetail, getUsersSummary, listUsersAdmin } from "@/server/admin/users";
 import { submitAnswer } from "@/server/answers";
 import { redeemCode } from "@/server/codes";
 import { submitPaymentProof } from "@/server/payment-proofs";
@@ -301,6 +302,60 @@ async function main() {
   expect("FREE_TRIAL_DAYS=0: refused off", !off.ok && off.code === "off");
   expect("FREE_TRIAL_DAYS=0: state off", (await getTrialState(fresh.id, new Date(), trialDays({ FREE_TRIAL_DAYS: "0" }))).kind === "off");
   expect("fresh student has no subscription", (await prisma.subscription.count({ where: { userId: fresh.id } })) === 0);
+
+  console.log("11. Admin: users list, user page and Terminer l'essai (part 3)");
+  const runner = await tempStudent("runner");
+  const runnerTrial = await startTrial(runner.id, alger.id, alg3a.id, new Date(), days);
+  if (!runnerTrial.ok) throw new Error("runner's trial did not start");
+  const listed = async (email: string, status: string) =>
+    (await listUsersAdmin(usersStateFromParams({ q: email, status }), new Date())).rows.find((r) => r.email === email) ?? null;
+  const runnerEmail = `${PREFIX}-runner@tachyqcm.test`;
+  const runnerRow = await listed(runnerEmail, "trial");
+  expect(
+    "list: En essai with the filter, chip « · essai » and its end",
+    runnerRow?.status === "trial" && runnerRow.years.some((y) => y.label.endsWith("· essai") && y.trialEndsAt !== null),
+    JSON.stringify(runnerRow),
+  );
+  expect("list: not under Abonné", (await listed(runnerEmail, "subscribed")) === null);
+  const buyerRow = await listed(`${PREFIX}-buyer@tachyqcm.test`, "subscribed");
+  expect("list: a buyer during the trial reads En essai until the paid year starts", buyerRow === null && (await listed(`${PREFIX}-buyer@tachyqcm.test`, "trial")) !== null);
+  expect("list: the ended trial of section 7 reads Essai terminé", (await listed(`${PREFIX}-trial@tachyqcm.test`, "trialEnded"))?.status === "trialEnded");
+
+  const directCounts = async (at: Date) => {
+    const running = await prisma.subscription.findMany({ where: { startsAt: { lte: at }, expiresAt: { gt: at } }, select: { userId: true, source: true } });
+    const paid = new Set(running.filter((s) => s.source !== "TRIAL").map((s) => s.userId));
+    const all = new Set(running.map((s) => s.userId));
+    return { subscribers: paid.size, trials: [...all].filter((id) => !paid.has(id)).length };
+  };
+  const summaryNow = new Date();
+  const [summary, direct] = await Promise.all([getUsersSummary(summaryNow), directCounts(summaryNow)]);
+  expect("summary: abonnés and en essai match a direct count", summary.subscribers === direct.subscribers && summary.trials === direct.trials, JSON.stringify({ summary, direct }));
+
+  const runnerPage = await getUserDetail(admin.id, runner.id);
+  const runnerPeriod = runnerPage?.subscriptions.flatMap((g) => g.periods).find((p) => p.id === runnerTrial.subscriptionId);
+  expect("user page: Essai gratuit period, trial used date", runnerPeriod?.origin.kind === "trial" && runnerPage?.trialUsedAt !== null);
+  expect("user page: the trial is not offered for transfer", runnerPage?.transfer.student?.subscriptions.length === 0);
+  const buyerPage = await getUserDetail(admin.id, buyer.id);
+  const buyerPeriods = buyerPage?.subscriptions.flatMap((g) => g.periods) ?? [];
+  expect("user page: the code bought during the trial reads Après l'essai", buyerPeriods.some((p) => p.origin.kind === "code" && p.afterTrial) && buyerPeriods.some((p) => p.origin.kind === "trial" && !p.afterTrial));
+
+  const later = await endSubscription(admin.id, { subscriptionId: runnerTrial.subscriptionId, endAt: new Date(Date.now() + DAY), reason: "Check", expectedExpiresAt: runnerTrial.expiresAt.toISOString() })
+    .then(() => "accepted")
+    .catch((e: Error) => e.message);
+  expect("Terminer l'essai: a later day refused", later === TRIAL_END_NOW_ONLY, later);
+  await endSubscription(admin.id, { subscriptionId: runnerTrial.subscriptionId, endAt: "now", reason: "Mauvaise année", expectedExpiresAt: runnerTrial.expiresAt.toISOString() });
+  const endedRow = await prisma.subscription.findUniqueOrThrow({ where: { id: runnerTrial.subscriptionId }, select: { expiresAt: true } });
+  expect("Terminer l'essai: ends now", endedRow.expiresAt.getTime() <= Date.now());
+  const endAudit = await prisma.auditLog.findFirst({ where: { entityType: "subscription", entityId: runnerTrial.subscriptionId, action: "UPDATE" }, select: { actorId: true, facultyId: true, after: true } });
+  const endAfter = (endAudit?.after ?? {}) as Record<string, unknown>;
+  expect(
+    "Terminer l'essai: audited with the source and the reason",
+    endAudit?.actorId === admin.id && endAudit.facultyId === alger.id && endAfter.ended === true && endAfter.source === "TRIAL" && endAfter.reason === "Mauvaise année",
+  );
+  expect("Terminer l'essai: the student's trial state is ended", (await getTrialState(runner.id, new Date(), days)).kind === "ended");
+  expect("Terminer l'essai: the list reads Essai terminé", (await listed(runnerEmail, "trialEnded"))?.status === "trialEnded");
+  const again2 = await startTrial(runner.id, alger.id, alg3a.id, new Date(), days);
+  expect("no second trial after an admin end", !again2.ok && again2.code === "already-used");
 }
 
 cleanup()

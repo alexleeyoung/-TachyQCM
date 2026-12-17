@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CircleCheck, CircleDashed, EllipsisVertical, KeyRound, MailCheck, Trash2, UserCog } from "lucide-react";
+import { CircleCheck, CircleDashed, EllipsisVertical, KeyRound, MailCheck, Sparkles, Trash2, UserCog } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -78,6 +78,12 @@ export function UserHeader({ user, now }: UserHeaderProps) {
             <span className="truncate">{user.email}</span>
             <CopyButton value={user.email} label="l'email" />
           </div>
+          {/* Support: why this student can't start another trial (one per account) */}
+          {user.trialUsedAt && (
+            <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <Sparkles className="size-3.5" aria-hidden="true" /> Essai gratuit utilisé le {formatShortDate(user.trialUsedAt)}
+            </p>
+          )}
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

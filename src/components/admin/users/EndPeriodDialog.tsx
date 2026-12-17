@@ -27,6 +27,8 @@ export function EndPeriodDialog({ period, onClose }: { period: PeriodRow; onClos
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const ids = { day: useId(), reason: useId() };
+  // A free trial only ends now (free-trial part 3; the service refuses a later day too)
+  const trial = period.origin.kind === "trial";
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -43,7 +45,7 @@ export function EndPeriodDialog({ period, onClose }: { period: PeriodRow; onClos
         setError(result.fieldErrors ? null : result.error);
         return;
       }
-      toast.success(when === "now" ? `${result.data.label} : accès terminé.` : `${result.data.label} : se termine le ${formatShortDate(result.data.expiresAt)}.`);
+      toast.success(trial ? `${result.data.label} : essai terminé.` : when === "now" ? `${result.data.label} : accès terminé.` : `${result.data.label} : se termine le ${formatShortDate(result.data.expiresAt)}.`);
       onClose();
     });
   }
@@ -53,13 +55,23 @@ export function EndPeriodDialog({ period, onClose }: { period: PeriodRow; onClos
       <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="grid gap-5">
           <DialogHeader>
-            <DialogTitle>Terminer {period.label}</DialogTitle>
+            <DialogTitle>{trial ? `Terminer l'essai gratuit · ${period.label}` : `Terminer ${period.label}`}</DialogTitle>
             <DialogDescription>
-              Période du {formatShortDate(period.startsAt)} au {formatShortDate(period.expiresAt)}. Les sessions de ce niveau se verrouillent à la fin ; le
-              paiement, le reçu ou le code restent dans l&apos;historique.
+              {trial ? (
+                <>
+                  Essai du {formatShortDate(period.startsAt)} au {formatShortDate(period.expiresAt)}. L&apos;accès s&apos;arrête maintenant ; l&apos;étudiant garde
+                  ses sessions et ses réponses, et ne pourra pas commencer un autre essai.
+                </>
+              ) : (
+                <>
+                  Période du {formatShortDate(period.startsAt)} au {formatShortDate(period.expiresAt)}. Les sessions de ce niveau se verrouillent à la fin ; le
+                  paiement, le reçu ou le code restent dans l&apos;historique.
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
 
+          {!trial && (
           <RadioGroup value={when} onValueChange={(v) => setWhen(v as "now" | "day")} className="grid gap-2">
             <Label className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 font-normal has-data-[state=checked]:border-primary">
               <RadioGroupItem value="now" /> Terminer maintenant
@@ -80,6 +92,7 @@ export function EndPeriodDialog({ period, onClose }: { period: PeriodRow; onClos
             </Label>
             {errors.day && <p className="text-sm text-destructive">{errors.day[0]}</p>}
           </RadioGroup>
+          )}
 
           <div className="grid gap-2">
             <Label htmlFor={ids.reason}>Raison</Label>
@@ -87,7 +100,7 @@ export function EndPeriodDialog({ period, onClose }: { period: PeriodRow; onClos
               id={ids.reason}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Remboursé le 05/12"
+              placeholder={trial ? "Mauvaise année choisie, compte partagé…" : "Remboursé le 05/12"}
               maxLength={300}
               rows={2}
               aria-invalid={errors.reason ? true : undefined}
@@ -106,7 +119,7 @@ export function EndPeriodDialog({ period, onClose }: { period: PeriodRow; onClos
               Annuler
             </Button>
             <Button type="submit" variant="destructive" loading={pending}>
-              {when === "now" ? "Terminer maintenant" : "Raccourcir"}
+              {trial ? "Terminer l'essai" : when === "now" ? "Terminer maintenant" : "Raccourcir"}
             </Button>
           </DialogFooter>
         </form>

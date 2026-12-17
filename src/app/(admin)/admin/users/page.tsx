@@ -6,9 +6,8 @@ import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { UserTable } from "@/components/admin/users/UserTable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isTableFiltered } from "@/lib/admin/table-url";
-import { usersStateFromParams } from "@/lib/admin/users";
+import { usersStateFromParams, usersSummaryText } from "@/lib/admin/users";
 import { ADMIN_ROOT } from "@/lib/faculty/paths";
-import { plural } from "@/lib/format";
 import type { Params } from "@/lib/sessions/url";
 import { getUsersSummary, listUsersAdmin } from "@/server/admin/users";
 import { requirePermission } from "@/server/auth";
@@ -35,13 +34,12 @@ async function loadUsers(searchParams: Promise<Params>) {
 
 async function UsersFrame({ searchParams }: { searchParams: Promise<Params> }) {
   const { state, result, summary, now } = await loadUsers(searchParams);
-  const number = (n: number) => n.toLocaleString("fr-FR");
 
   return (
     <AdminPage
       breadcrumb={[{ label: "Toutes les facultés", href: ADMIN_ROOT }, { label: "Utilisateurs" }]}
       title="Utilisateurs"
-      summary={`${summary.users > 1 ? `${number(summary.users)} utilisateurs` : plural(summary.users, "utilisateur")} · ${number(summary.subscribers)} abonné${summary.subscribers > 1 ? "s" : ""} actif${summary.subscribers > 1 ? "s" : ""}`}
+      summary={usersSummaryText(summary)}
     >
       <UserTable
         result={result}

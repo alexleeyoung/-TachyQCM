@@ -2,13 +2,18 @@ import type { PageWindow } from "@/lib/admin/table-url";
 import type { Role } from "@/lib/auth/roles";
 import type { TransferSearchResult } from "@/types/admin-subscriptions";
 
-/** Abonné (a period running now), Expiré (only past or future periods), Jamais abonné. */
-export type UserStatus = "subscribed" | "expired" | "never";
+/**
+ * Abonné (a paid period running now), En essai (free trial running), Expiré (only past or future
+ * paid periods), Essai terminé (only a trial, over), Jamais abonné.
+ */
+export type UserStatus = "subscribed" | "trial" | "expired" | "trialEnded" | "never";
 
-/** "3A · Oran" chip of a running subscription. */
+/** "3A · Oran" chip of a running subscription ("3A · Alger · essai" for a trial). */
 export interface UserYearChip {
   label: string;
   facultyColor: string;
+  /** Free trial: its end (ISO), for the time left in the tooltip. */
+  trialEndsAt: string | null;
 }
 
 export interface UserListRow {
@@ -40,6 +45,8 @@ export interface UserListResult {
 export interface UsersSummary {
   users: number;
   subscribers: number;
+  /** Users whose free trial runs now and who have no paid period running (never in `subscribers`). */
+  trials: number;
 }
 
 // ------------------------------------------------------------
@@ -70,6 +77,8 @@ export interface PeriodRow {
   ended: { reason: string; by: string | null; at: string } | null;
   /** Running periods only: the same level opened by visit elsewhere ("3A · Oran"). */
   opensAlso: string[];
+  /** A paid period starting exactly at the end of a trial of the same year ("Après l'essai", T7). */
+  afterTrial: boolean;
 }
 
 export interface SubscriptionGroup {
@@ -150,6 +159,8 @@ export interface UserDetail {
   emailVerifiedAt: string | null;
   hasPassword: boolean;
   createdAt: string;
+  /** Start of the account's free trial (ISO), once one exists: "Essai gratuit utilisé le …". */
+  trialUsedAt: string | null;
   lastFaculty: { name: string; slug: string } | null;
   activeSession: { label: string | null; since: string | null } | null;
   staffFaculties: { id: string; name: string; color: string }[];

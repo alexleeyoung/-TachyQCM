@@ -30,6 +30,9 @@ export const STATUS_META = {
   proofRejected: { label: "Refusé", tone: "red" },
   // Users and their subscription periods (admin part 11)
   userSubscribed: { label: "Abonné", tone: "green" },
+  // Free trial (free-trial part 3): never counted as a subscriber
+  userTrial: { label: "En essai", tone: "blue" },
+  userTrialEnded: { label: "Essai terminé", tone: "grey" },
   userExpired: { label: "Expiré", tone: "orange" },
   userNever: { label: "Jamais abonné", tone: "grey" },
   periodActive: { label: "Active", tone: "green" },

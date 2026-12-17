@@ -7,12 +7,16 @@ import { algiersDayEnd, algiersDayStart, likeContains } from "@/lib/admin/questi
 import { pageWindow } from "@/lib/admin/table-url";
 import {
   INACTIVE_DAYS,
+  afterTrialIds,
   deletionProblem,
   periodStatus,
   planEnd,
   roleChangeProblem,
   staffRemovalProblem,
+  statusFromFlags,
   subscriptionNotes,
+  trialChipLabel,
+  trialEndProblem,
   type AssignableRole,
   type SubscriptionAuditRow,
   type UserSort,
@@ -38,6 +42,8 @@ import type {
   UserDetail,
   UserListResult,
   UserListRow,
+  UserStatus,
+  UserYearChip,
   UsersSummary,
 } from "@/types/admin-users";
 
@@ -72,8 +78,19 @@ interface UserSqlRow {
   connected: boolean;
   subscribed: boolean;
   ever: boolean;
+  trial_running: boolean;
+  trial_used: boolean;
   total: number;
 }
+
+/** SQL of each list status, on the flags of the `b` CTE (same order as `statusFromFlags`). */
+const STATUS_SQL: Record<UserStatus, Prisma.Sql> = {
+  subscribed: Prisma.sql`b.subscribed`,
+  trial: Prisma.sql`(NOT b.subscribed AND b.trial_running)`,
+  expired: Prisma.sql`(NOT b.subscribed AND NOT b.trial_running AND b.ever)`,
+  trialEnded: Prisma.sql`(NOT b.ever AND NOT b.trial_running AND b.trial_used)`,
+  never: Prisma.sql`(NOT b.ever AND NOT b.trial_used)`,
+};
 
 const USER_ORDER: Record<UserSort, Prisma.Sql> = {
   recent: Prisma.sql`b.created_at DESC, b.id`,
@@ -86,9 +103,8 @@ function usersWhere(state: UsersState, now: Date): Prisma.Sql {
   const { role, faculty, level, status, verified, activity } = state.filters;
   if (role.length > 0) where.push(Prisma.sql`b.role IN (${Prisma.join(role)})`);
   if (status.length > 0) {
-    const parts = status.map((s) =>
-      s === "subscribed" ? Prisma.sql`b.subscribed` : s === "expired" ? Prisma.sql`(b.ever AND NOT b.subscribed)` : Prisma.sql`NOT b.ever`,
-    );
+    // The URL values were checked against USER_STATUSES by `tableStateFromParams`
+    const parts = status.map((s) => STATUS_SQL[s as UserStatus]);
     where.push(Prisma.sql`(${Prisma.join(parts, " OR ")})`);
   }
   if (verified.length === 1) where.push(verified[0] === "yes" ? Prisma.sql`b.verified` : Prisma.sql`NOT b.verified`);
@@ -123,7 +139,9 @@ async function readUsersPage(state: UsersState, now: Date, skip: number): Promis
              u.created_at, u.active_session_id IS NOT NULL AS connected,
              GREATEST(u.active_session_at, act.last_session) AS last_activity,
              EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.starts_at <= ${now} AND s.expires_at > ${now} AND s.source <> 'TRIAL') AS subscribed,
-             EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.source <> 'TRIAL') AS ever
+             EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.source <> 'TRIAL') AS ever,
+             EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.starts_at <= ${now} AND s.expires_at > ${now} AND s.source = 'TRIAL') AS trial_running,
+             EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.source = 'TRIAL') AS trial_used
       FROM users u
       LEFT JOIN LATERAL (SELECT max(ss.updated_at) AS last_session FROM study_sessions ss WHERE ss.user_id = u.id) act ON TRUE
     )
@@ -158,6 +176,8 @@ export async function listUsersAdmin(state: UsersState, now: Date = new Date()):
           select: {
             userId: true,
             facultyYearId: true,
+            source: true,
+            expiresAt: true,
             facultyYear: { select: { faculty: { select: { name: true, color: true, sortOrder: true } }, studyYear: LEVEL } },
           },
         }),
@@ -169,12 +189,17 @@ export async function listUsersAdmin(state: UsersState, now: Date = new Date()):
       ])
     : [[], []];
 
-  const chips = new Map<string, Map<string, { label: string; facultyColor: string; order: [number, number] }>>();
+  type Chip = UserYearChip & { order: [number, number] };
+  const chips = new Map<string, Map<string, Chip>>();
   for (const s of subs) {
-    const mine = chips.get(s.userId) ?? new Map();
+    const mine = chips.get(s.userId) ?? new Map<string, Chip>();
+    const trial = s.source === "TRIAL";
+    // A paid period of the same year wins over the trial chip
+    if (trial && mine.has(s.facultyYearId)) continue;
     mine.set(s.facultyYearId, {
-      label: yearLabel(s.facultyYear),
+      label: trial ? trialChipLabel(yearLabel(s.facultyYear)) : yearLabel(s.facultyYear),
       facultyColor: s.facultyYear.faculty.color,
+      trialEndsAt: trial ? s.expiresAt.toISOString() : null,
       order: [s.facultyYear.faculty.sortOrder, s.facultyYear.studyYear.sortOrder],
     });
     chips.set(s.userId, mine);
@@ -192,10 +217,10 @@ export async function listUsersAdmin(state: UsersState, now: Date = new Date()):
         createdAt: r.created_at.toISOString(),
         lastActivityAt: r.last_activity?.toISOString() ?? null,
         connected: r.connected,
-        status: r.subscribed ? "subscribed" : r.ever ? "expired" : "never",
+        status: statusFromFlags({ subscribed: r.subscribed, ever: r.ever, trialRunning: r.trial_running, trialUsed: r.trial_used }),
         years: [...(chips.get(r.id)?.values() ?? [])]
           .sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1])
-          .map(({ label, facultyColor }) => ({ label, facultyColor })),
+          .map(({ label, facultyColor, trialEndsAt }) => ({ label, facultyColor, trialEndsAt })),
         staffFaculties: staff.filter((s) => s.userId === r.id).map((s) => s.faculty.name),
       }),
     ),
@@ -206,14 +231,17 @@ export async function listUsersAdmin(state: UsersState, now: Date = new Date()):
   };
 }
 
-/** "4 812 utilisateurs · 1 290 abonnés actifs" (every faculty, not the filters). */
+/** "4 812 utilisateurs · 1 290 abonnés actifs · 37 en essai" (every faculty, not the filters). */
 export async function getUsersSummary(now: Date = new Date()): Promise<UsersSummary> {
-  const [users, [{ subscribers }]] = await Promise.all([
+  const [users, [counts]] = await Promise.all([
     prisma.user.count(),
-    prisma.$queryRaw<{ subscribers: number }[]>`
-      SELECT COUNT(DISTINCT user_id)::int AS subscribers FROM subscriptions WHERE starts_at <= ${now} AND expires_at > ${now} AND source <> 'TRIAL'`,
+    // Per user with a running period: paid one, or only a trial (T9: trials are never subscribers)
+    prisma.$queryRaw<{ subscribers: number; trials: number }[]>`
+      SELECT COUNT(*) FILTER (WHERE paid)::int AS subscribers, COUNT(*) FILTER (WHERE NOT paid)::int AS trials
+      FROM (SELECT user_id, bool_or(source <> 'TRIAL') AS paid FROM subscriptions
+            WHERE starts_at <= ${now} AND expires_at > ${now} GROUP BY user_id) r`,
   ]);
-  return { users, subscribers };
+  return { users, subscribers: counts?.subscribers ?? 0, trials: counts?.trials ?? 0 };
 }
 
 // ------------------------------------------------------------
@@ -369,6 +397,9 @@ export async function getUserDetail(actorId: string, userId: string, now: Date =
     })),
   }));
 
+  const afterTrial = afterTrialIds(subs.map((s) => ({ ...s, trial: s.source === "TRIAL" })));
+  const trialUsedAt = subs.find((s) => s.source === "TRIAL")?.startsAt ?? null;
+
   const groups = new Map<string, SubscriptionGroup>();
   for (const s of subs) {
     const f = s.facultyYear.faculty;
@@ -390,6 +421,7 @@ export async function getUserDetail(actorId: string, userId: string, now: Date =
       startsAt: s.startsAt.toISOString(),
       expiresAt: s.expiresAt.toISOString(),
       origin: origin(s),
+      afterTrial: afterTrial.has(s.id),
       ended: ended ? { reason: ended.reason, by: actorNames.get(ended.actorId) ?? null, at: ended.at.toISOString() } : null,
     });
     groups.set(f.id, group);
@@ -446,6 +478,7 @@ export async function getUserDetail(actorId: string, userId: string, now: Date =
     emailVerifiedAt: user.emailVerified?.toISOString() ?? null,
     hasPassword: user.passwordHash !== null,
     createdAt: user.createdAt.toISOString(),
+    trialUsedAt: trialUsedAt?.toISOString() ?? null,
     lastFaculty: user.lastFaculty,
     activeSession: user.activeSessionId
       ? { label: user.activeSessionLabel, since: user.activeSessionAt?.toISOString() ?? null }
@@ -498,7 +531,8 @@ export async function getUserDetail(actorId: string, userId: string, now: Date =
         id: user.id,
         email: user.email,
         name: user.name,
-        subscriptions: running.map((s) => ({
+        // A trial can't be transferred (free-trial part 1): not offered in the dialog
+        subscriptions: running.filter((s) => s.source !== "TRIAL").map((s) => ({
           id: s.id,
           label: yearLabel(s.facultyYear),
           facultyId: s.facultyYear.faculty.id,
@@ -595,6 +629,7 @@ export async function endSubscription(actorId: string, input: EndInput, now: Dat
           id: true,
           userId: true,
           facultyYearId: true,
+          source: true,
           startsAt: true,
           expiresAt: true,
           facultyYear: { select: { facultyId: true, faculty: { select: { name: true } }, studyYear: { select: { name: true, slug: true } } } },
@@ -605,6 +640,9 @@ export async function endSubscription(actorId: string, input: EndInput, now: Dat
     await lockGrant(tx, first.userId, first.facultyYearId);
     const sub = await read();
     if (!sub || sub.expiresAt.toISOString() !== input.expectedExpiresAt) throw new AdminError(CHANGED_MEANWHILE);
+    const trial = sub.source === "TRIAL";
+    const trialProblem = trialEndProblem(trial, input.endAt);
+    if (trialProblem) throw new AdminError(trialProblem);
 
     const plan = planEnd(sub, input.endAt === "now" ? now : input.endAt, now);
     if (!plan.ok) throw new AdminError(plan.error);
@@ -620,7 +658,13 @@ export async function endSubscription(actorId: string, input: EndInput, now: Dat
       entityId: sub.id,
       facultyId: sub.facultyYear.facultyId,
       before: { startsAt: sub.startsAt.toISOString(), expiresAt: sub.expiresAt.toISOString() },
-      after: { startsAt: plan.startsAt.toISOString(), expiresAt: plan.expiresAt.toISOString(), ended: true, reason: input.reason },
+      after: {
+        startsAt: plan.startsAt.toISOString(),
+        expiresAt: plan.expiresAt.toISOString(),
+        ended: true,
+        reason: input.reason,
+        ...(trial ? { source: "TRIAL" } : {}),
+      },
     });
     return { label: yearLabel(sub.facultyYear), expiresAt: plan.expiresAt.toISOString() };
   }, TX);

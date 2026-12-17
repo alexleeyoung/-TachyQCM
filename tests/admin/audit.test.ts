@@ -103,6 +103,30 @@ describe("summaries", () => {
     expect(say(row("user", "DELETE", { email: "old@example.test" }, null, { entityId: "gone" }))).toBe("a supprimé le compte old@example.test");
     expect(say(row("something_new", "CREATE", null, null))).toBe("a créé something_new x");
   });
+
+  it("free trial started by the student and ended by an admin", () => {
+    const start = row(
+      "subscription",
+      "CREATE",
+      null,
+      { userId: "u1", facultyYearId: "fy3alg", source: "TRIAL", startsAt: "2026-12-15T13:05:00.000Z", expiresAt: "2026-12-18T13:05:00.000Z" },
+      { entityId: "s1", actorId: "u1" },
+    );
+    // Algiers is UTC+1
+    expect(say(start)).toBe("a commencé un essai gratuit de 3A · Alger (jusqu'au 18/12/2026 14:05)");
+    const end = row(
+      "subscription",
+      "UPDATE",
+      { startsAt: "2026-12-15T13:05:00.000Z", expiresAt: "2026-12-18T13:05:00.000Z" },
+      { expiresAt: "2026-12-16T09:00:00.000Z", ended: true, reason: "Mauvaise année choisie", source: "TRIAL" },
+      { entityId: "s1" },
+    );
+    expect(say(end)).toBe("a terminé l'essai gratuit 3A · Alger de Amine Benali « Mauvaise année choisie »");
+    // A paid period ended keeps its old sentence
+    expect(say(row("subscription", "UPDATE", null, { ended: true, reason: "Remboursé" }, { entityId: "s1" }))).toBe(
+      "a terminé l'abonnement 3A · Alger de Amine Benali",
+    );
+  });
 });
 
 describe("refs and links", () => {

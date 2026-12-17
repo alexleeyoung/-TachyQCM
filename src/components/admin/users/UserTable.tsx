@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   INACTIVE_DAYS,
   ROLE_LABELS,
@@ -26,6 +27,7 @@ import {
   USER_STATUS_BADGE,
   USER_STATUS_LABELS,
   USER_TABLE,
+  trialChipTitle,
   userPath,
 } from "@/lib/admin/users";
 import type { Role } from "@/lib/auth/roles";
@@ -53,17 +55,39 @@ export function RoleBadge({ role }: { role: Role }) {
   );
 }
 
-/** "3A · Oran" chips of the running subscriptions, with the faculty's color. */
-export function YearChips({ years, limit = 3 }: { years: UserListRow["years"]; limit?: number }) {
+/** "3A · Oran" chips of the running subscriptions, with the faculty's color ("· essai" for a trial). */
+export function YearChips({ years, now, limit = 3 }: { years: UserListRow["years"]; now: number; limit?: number }) {
   if (years.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
     <span className="flex flex-wrap gap-1">
-      {years.slice(0, limit).map((y) => (
-        <span key={y.label} data-faculty-color={y.facultyColor} className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs whitespace-nowrap">
-          <span className="size-1.5 rounded-full bg-faculty" aria-hidden="true" />
-          {y.label}
-        </span>
-      ))}
+      {years.slice(0, limit).map((y) => {
+        const chip = (
+          <span
+            data-faculty-color={y.facultyColor}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs whitespace-nowrap",
+              y.trialEndsAt && "border-dashed text-muted-foreground",
+            )}
+          >
+            <span className="size-1.5 rounded-full bg-faculty" aria-hidden="true" />
+            {y.label}
+          </span>
+        );
+        if (!y.trialEndsAt) return <span key={y.label}>{chip}</span>;
+        const title = trialChipTitle(new Date(y.trialEndsAt), new Date(now));
+        return (
+          <Tooltip key={y.label}>
+            {/* Inside a clickable row: the chip itself is focusable so the time left can be read */}
+            <TooltipTrigger asChild>
+              <span tabIndex={0} className="relative z-10 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+                {chip}
+                <span className="sr-only">, {title}</span>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{title}</TooltipContent>
+          </Tooltip>
+        );
+      })}
       {years.length > limit && <span className="text-xs text-muted-foreground">+{years.length - limit}</span>}
     </span>
   );
@@ -99,7 +123,7 @@ export function UserTable({ result, size, filtered, now }: UserTableProps) {
         </span>
       ),
     },
-    { key: "years", header: "Années actives", cell: (u) => <YearChips years={u.years} /> },
+    { key: "years", header: "Années actives", cell: (u) => <YearChips years={u.years} now={now} /> },
     { key: "status", header: "Statut", cell: (u) => <StatusBadge status={USER_STATUS_BADGE[u.status]} /> },
     {
       key: "verified",

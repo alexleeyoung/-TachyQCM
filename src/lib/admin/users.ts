@@ -6,6 +6,7 @@ import { tableStateFromParams, type TableConfig, type TableState } from "@/lib/a
 import { ROLE_LABELS, type Role } from "@/lib/auth/roles";
 import { formatShortDate } from "@/lib/format";
 import { first, type Params } from "@/lib/sessions/url";
+import { timeLeft, timeLeftText } from "@/lib/subscriptions/trial";
 import type { DeletionCounts, PeriodStatus, UserStatus } from "@/types/admin-users";
 
 export const USERS_PATH = "/admin/users";
@@ -20,15 +21,43 @@ export function userPath(id: string): string {
 
 export { ROLE_LABELS };
 
-export const USER_STATUSES = ["subscribed", "expired", "never"] as const satisfies readonly UserStatus[];
+export const USER_STATUSES = ["subscribed", "trial", "expired", "trialEnded", "never"] as const satisfies readonly UserStatus[];
 
 export const USER_STATUS_LABELS: Record<UserStatus, string> = {
   subscribed: "Abonné",
+  trial: "En essai",
   expired: "Expiré",
+  trialEnded: "Essai terminé",
   never: "Jamais abonné",
 };
 
-export const USER_STATUS_BADGE = { subscribed: "userSubscribed", expired: "userExpired", never: "userNever" } as const satisfies Record<UserStatus, string>;
+export const USER_STATUS_BADGE = {
+  subscribed: "userSubscribed",
+  trial: "userTrial",
+  expired: "userExpired",
+  trialEnded: "userTrialEnded",
+  never: "userNever",
+} as const satisfies Record<UserStatus, string>;
+
+/** "3A · Alger · essai": the list chip of a running free trial. */
+export function trialChipLabel(label: string): string {
+  return `${label} · essai`;
+}
+
+/** Tooltip of a trial chip: "Essai gratuit · il reste 2 jours et 5 heures" (or "Essai terminé"). */
+export function trialChipTitle(expiresAt: Date, now: Date): string {
+  if (expiresAt.getTime() <= now.getTime()) return "Essai terminé";
+  return `Essai gratuit · il reste ${timeLeftText(timeLeft(expiresAt, now))}`;
+}
+
+/** "4 812 utilisateurs · 1 290 abonnés actifs · 37 en essai" (the trial part only when some run). */
+export function usersSummaryText(s: { users: number; subscribers: number; trials: number }): string {
+  const n = (v: number) => v.toLocaleString("fr-FR");
+  const s1 = (v: number) => (v > 1 ? "s" : "");
+  const parts = [`${n(s.users)} utilisateur${s1(s.users)}`, `${n(s.subscribers)} abonné${s1(s.subscribers)} actif${s1(s.subscribers)}`];
+  if (s.trials > 0) parts.push(`${n(s.trials)} en essai`);
+  return parts.join(" · ");
+}
 
 export const PERIOD_BADGE = { active: "periodActive", upcoming: "periodUpcoming", expired: "periodEnded" } as const satisfies Record<PeriodStatus, string>;
 
@@ -92,10 +121,56 @@ export function usersStateFromParams(params: Params): UsersState {
 // Statuses
 // ------------------------------------------------------------
 
-/** Abonné when a period runs now; Expiré when there are periods but none runs; else Jamais abonné. */
-export function userStatus(periods: readonly { startsAt: Date; expiresAt: Date }[], now: Date): UserStatus {
-  if (periods.length === 0) return "never";
-  return periods.some((p) => periodStatus(p, now) === "active") ? "subscribed" : "expired";
+/** What the list reads per user (the SQL computes the same four flags). */
+export interface StatusFlags {
+  /** A paid (non-trial) period runs now. */
+  subscribed: boolean;
+  /** At least one paid period, past, running or future. */
+  ever: boolean;
+  /** The free trial runs now. */
+  trialRunning: boolean;
+  /** A free trial exists (running or over). */
+  trialUsed: boolean;
+}
+
+/**
+ * Abonné (paid period now) > En essai (trial now) > Expiré (paid periods, none now) >
+ * Essai terminé (only a trial, over) > Jamais abonné. Trials never make an "Abonné" (T9).
+ */
+export function statusFromFlags(f: StatusFlags): UserStatus {
+  if (f.subscribed) return "subscribed";
+  if (f.trialRunning) return "trial";
+  if (f.ever) return "expired";
+  if (f.trialUsed) return "trialEnded";
+  return "never";
+}
+
+/** Same rule from a list of periods (`trial` = source TRIAL). */
+export function userStatus(periods: readonly { startsAt: Date; expiresAt: Date; trial?: boolean }[], now: Date): UserStatus {
+  const paid = periods.filter((p) => !p.trial);
+  const trials = periods.filter((p) => p.trial);
+  return statusFromFlags({
+    subscribed: paid.some((p) => periodStatus(p, now) === "active"),
+    ever: paid.length > 0,
+    trialRunning: trials.some((p) => periodStatus(p, now) === "active"),
+    trialUsed: trials.length > 0,
+  });
+}
+
+/**
+ * Paid periods that start exactly when a trial of the same faculty year ends: "Après l'essai"
+ * (a code or receipt bought during the trial starts at its end, T7).
+ */
+export function afterTrialIds(periods: readonly { id: string; facultyYearId: string; trial: boolean; startsAt: Date; expiresAt: Date }[]): Set<string> {
+  const trialEnds = new Set(periods.filter((p) => p.trial).map((p) => `${p.facultyYearId}|${p.expiresAt.getTime()}`));
+  return new Set(periods.filter((p) => !p.trial && trialEnds.has(`${p.facultyYearId}|${p.startsAt.getTime()}`)).map((p) => p.id));
+}
+
+/** A trial only ends now: no later day (a shorter trial would just be a confusing date). */
+export const TRIAL_END_NOW_ONLY = "Un essai gratuit se termine maintenant : pas de date plus tard.";
+
+export function trialEndProblem(trial: boolean, endAt: "now" | Date): string | null {
+  return trial && endAt !== "now" ? TRIAL_END_NOW_ONLY : null;
 }
 
 export function periodStatus(period: { startsAt: Date; expiresAt: Date }, now: Date): PeriodStatus {

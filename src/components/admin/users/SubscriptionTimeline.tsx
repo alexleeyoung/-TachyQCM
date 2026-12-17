@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRightLeft, CircleStop, Gift, Globe, Plus, Receipt } from "lucide-react";
+import { ArrowRightLeft, CircleStop, Gift, Globe, Plus, Receipt, Sparkles } from "lucide-react";
 import { useState } from "react";
 
 import { RowMenu } from "@/components/admin/kit/RowControls";
@@ -70,15 +70,24 @@ export function SubscriptionTimeline({ userId, groups, grantFaculties, transfer 
                     {period.status !== "expired" && (
                       <RowMenu name={period.label}>
                         <DropdownMenuItem onSelect={() => setEnding(period)}>
-                          <CircleStop /> Terminer / raccourcir
+                          <CircleStop /> {period.origin.kind === "trial" ? "Terminer l'essai" : "Terminer / raccourcir"}
                         </DropdownMenuItem>
-                        <DropdownMenuItem disabled={!transferable.has(period.id)} onSelect={() => setTransferring(period.id)}>
-                          <ArrowRightLeft /> Transférer
-                        </DropdownMenuItem>
+                        {/* A trial can't be transferred (free-trial part 1) */}
+                        {period.origin.kind !== "trial" && (
+                          <DropdownMenuItem disabled={!transferable.has(period.id)} onSelect={() => setTransferring(period.id)}>
+                            <ArrowRightLeft /> Transférer
+                          </DropdownMenuItem>
+                        )}
                       </RowMenu>
                     )}
                   </div>
                   <Origin origin={period.origin} onReceipt={setProofId} />
+                  {period.afterTrial && (
+                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Sparkles className="size-3.5" aria-hidden="true" />
+                      Après l&apos;essai : commence à la fin de l&apos;essai gratuit
+                    </p>
+                  )}
                   {period.opensAlso.length > 0 && (
                     <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                       <Globe className="size-3.5" aria-hidden="true" />
@@ -137,7 +146,12 @@ function Origin({ origin, onReceipt }: { origin: PeriodOrigin; onReceipt: (id: s
     case "payment":
       return <p className={line}>Paiement en ligne</p>;
     case "trial":
-      return <p className={line}>Essai gratuit</p>;
+      return (
+        <p className={line}>
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          Essai gratuit
+        </p>
+      );
     case "grant":
       return (
         <p className={line}>

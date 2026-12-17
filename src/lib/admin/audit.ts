@@ -9,7 +9,7 @@ import { ROLE_LABELS, type Role } from "@/lib/auth/roles";
 import { banSpan, commentReasonLabel } from "@/lib/comments/moderation";
 import { promoDayOf } from "@/lib/faculty/price";
 import { ADMIN_ROOT, adminFacultyPath } from "@/lib/faculty/paths";
-import { formatPrice, formatShortDate } from "@/lib/format";
+import { formatPrice, formatShortDate, formatTime } from "@/lib/format";
 import { examLabel } from "@/lib/sessions/exams";
 import { first, list, oneOf, type Params } from "@/lib/sessions/url";
 import type { AuditActionName, AuditEntityLink, AuditNames, AuditRow } from "@/types/admin-audit";
@@ -595,9 +595,16 @@ const summarizeSubscription: Summarizer = (row, names, n, b, a) => {
   const sub = names.subscriptions[row.entityId];
   const who = n.user(str(a.userId) ?? sub?.userId ?? null);
   const yearId = str(a.facultyYearId) ?? str(b.facultyYearId) ?? sub?.facultyYearId ?? null;
+  const trial = a.source === "TRIAL";
   if (row.action === "CREATE") {
     const end = str(a.expiresAt);
+    // Free trial: the actor is the student themself
+    if (trial) return `a commencé un essai gratuit de ${n.year(yearId)}${end ? ` (jusqu'au ${formatShortDate(end)} ${formatTime(end)})` : ""}`;
     return `a offert ${n.year(yearId)} à ${who}${end ? ` jusqu'au ${formatShortDate(end)}` : ""}`;
+  }
+  if (a.ended === true && trial) {
+    const reason = str(a.reason);
+    return `a terminé l'essai gratuit ${n.year(yearId)} de ${who}${reason ? ` « ${cut(reason, 80)} »` : ""}`;
   }
   const to = asObj(a.transferredTo);
   if (str(to.facultyYearId)) {

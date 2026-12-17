@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  afterTrialIds,
   deletionProblem,
   deletionSummary,
   initialsOf,
@@ -8,9 +9,14 @@ import {
   planEnd,
   roleChangeProblem,
   staffRemovalProblem,
+  statusFromFlags,
   subscriptionNotes,
+  trialChipLabel,
+  trialChipTitle,
+  trialEndProblem,
   userStatus,
   usersStateFromParams,
+  usersSummaryText,
 } from "@/lib/admin/users";
 import { grantWindow } from "@/lib/subscriptions/renewal";
 import { grantSubscriptionSchema, setRoleSchema } from "@/lib/validations/admin/users";
@@ -36,6 +42,53 @@ describe("statuses", () => {
     expect(userStatus([past], now)).toBe("expired");
     expect(userStatus([past, later], now)).toBe("expired");
     expect(userStatus([past, running], now)).toBe("subscribed");
+  });
+
+  it("reads free trials apart: En essai, Essai terminé, never Abonné", () => {
+    const trial = (p: { startsAt: Date; expiresAt: Date }) => ({ ...p, trial: true });
+    expect(userStatus([trial(running)], now)).toBe("trial");
+    expect(userStatus([trial(past)], now)).toBe("trialEnded");
+    // A paid period wins: running → Abonné, over → Expiré
+    expect(userStatus([trial(running), running], now)).toBe("subscribed");
+    expect(userStatus([trial(past), past], now)).toBe("expired");
+    // Bought during the trial, starting at its end: still "En essai" until then
+    expect(userStatus([trial(running), later], now)).toBe("trial");
+  });
+
+  it("matches the SQL flags", () => {
+    const f = { subscribed: false, ever: false, trialRunning: false, trialUsed: false };
+    expect(statusFromFlags(f)).toBe("never");
+    expect(statusFromFlags({ ...f, trialUsed: true, trialRunning: true })).toBe("trial");
+    expect(statusFromFlags({ ...f, trialUsed: true })).toBe("trialEnded");
+    expect(statusFromFlags({ ...f, ever: true, trialUsed: true })).toBe("expired");
+    expect(statusFromFlags({ ...f, subscribed: true, ever: true, trialRunning: true, trialUsed: true })).toBe("subscribed");
+  });
+
+  it("marks a paid period that starts at the end of a trial", () => {
+    const end = at("2026-12-11T10:00:00Z");
+    const periods = [
+      { id: "t", facultyYearId: "fy", trial: true, startsAt: at("2026-12-08T10:00:00Z"), expiresAt: end },
+      { id: "paid", facultyYearId: "fy", trial: false, startsAt: end, expiresAt: at("2027-12-11T10:00:00Z") },
+      { id: "other", facultyYearId: "fy2", trial: false, startsAt: end, expiresAt: at("2027-12-11T10:00:00Z") },
+    ];
+    expect([...afterTrialIds(periods)]).toEqual(["paid"]);
+  });
+
+  it("ends a trial now only, and labels its chip and tooltip", () => {
+    expect(trialEndProblem(true, "now")).toBeNull();
+    expect(trialEndProblem(true, at("2026-12-09T23:00:00Z"))).toMatch(/maintenant/);
+    expect(trialEndProblem(false, at("2026-12-09T23:00:00Z"))).toBeNull();
+    expect(trialChipLabel("3A · Alger")).toBe("3A · Alger · essai");
+    expect(trialChipTitle(at("2026-12-10T15:00:00Z"), now)).toBe("Essai gratuit · il reste 2 jours et 5 heures");
+    expect(trialChipTitle(now, now)).toBe("Essai terminé");
+  });
+
+  it("filters by the new statuses and writes the summary", () => {
+    expect(usersStateFromParams({ status: "trial,trialEnded,bogus" }).filters.status).toEqual(["trial", "trialEnded"]);
+    expect(usersSummaryText({ users: 4812, subscribers: 1290, trials: 37 })).toBe(
+      `${(4812).toLocaleString("fr-FR")} utilisateurs · ${(1290).toLocaleString("fr-FR")} abonnés actifs · 37 en essai`,
+    );
+    expect(usersSummaryText({ users: 1, subscribers: 0, trials: 0 })).toBe("1 utilisateur · 0 abonné actif");
   });
 });
 
