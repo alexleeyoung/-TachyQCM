@@ -2,10 +2,8 @@
 
 import { Copy, Flag, ImageIcon, NotebookPen } from "lucide-react";
 
-import { StatusBadge } from "@/components/admin/kit/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { bankStatus } from "@/lib/admin/question-bank";
 import { TYPE_FILTER_META } from "@/lib/constants/question-types";
 import { cn } from "@/lib/utils";
 import type { BankRow } from "@/types/admin-question-bank";
@@ -17,24 +15,6 @@ export function QuestionTypeBadge({ type, inCase }: { type: BankRow["type"]; inC
     <Badge variant="outline" className={cn("w-14 shrink-0 justify-center", meta.text)} title={inCase ? `${type} · cas clinique` : type}>
       {type}
     </Badge>
-  );
-}
-
-const BADGE = { published: "published", draft: "draft", review: "inReview" } as const;
-
-/** Publié / Brouillon / En relecture / Renvoyé; a sent-back question shows its comment on hover. */
-export function BankStatusBadge({ row }: { row: Pick<BankRow, "status" | "reviewNote" | "ready"> }) {
-  const status = bankStatus(row);
-  if (status !== "sentBack") return <StatusBadge status={BADGE[status]} />;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span tabIndex={0} className="relative z-10 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <StatusBadge status="sentBack" />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-xs whitespace-pre-line">{row.reviewNote}</TooltipContent>
-    </Tooltip>
   );
 }
 

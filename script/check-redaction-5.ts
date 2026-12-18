@@ -4,21 +4,18 @@
 // demo seed). Seeded content is never changed: the script creates two temporary Oran sub
 // admins and one Alger sub admin, a temporary Oran module with three exams and an Alger
 // module with one, then checks assignments (team and faculty refusals, one owner at a time,
-// "Terminé" by the owner only, cleared when someone leaves the team), requests (existing
-// exam / course refused, duplicate refused, done / rejected once, course created from a
-// request, admin badge), the team page numbers against direct counts, and the audit rows'
+// "Terminé" by the owner only, cleared when someone leaves the team), the team page numbers against direct counts, and the audit rows'
 // faculty. It deletes what it created. Runs tsx with `--conditions=react-server`.
 
 import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL on import
 
-import { acceptedRate, lastWeeks, monthStartDay } from "@/lib/admin/team";
+import { lastWeeks, monthStartDay } from "@/lib/admin/team";
 import { prisma } from "@/lib/prisma";
 import { algiersDay } from "@/lib/streak";
 import { listAssignedExams } from "@/server/admin/exams";
 import { unassignStaff } from "@/server/admin/faculties";
 import type { Actor } from "@/server/admin/questions";
 import * as team from "@/server/admin/team";
-import { getAdminHomeData, getStaffCounts } from "@/server/staff";
 
 import { assertDemoSeedAllowed } from "../prisma/seed-demo/guard";
 
@@ -107,61 +104,18 @@ async function main() {
     const examAudits = await prisma.auditLog.findMany({ where: { entityType: "exam", entityId: { in: o.exams } }, select: { facultyId: true } });
     expect("every assignment audit row carries Oran", examAudits.length >= 6 && examAudits.every((r) => r.facultyId === oran.id), `${examAudits.length} rows`);
 
-    console.log("Requests (T3)");
-    const examReq = { kind: "EXAM" as const, moduleId: o.moduleId, examKind: "EXTERNAT" as const, examYear: 2005, period: "P1" as const, note: "Sujet en photo" };
-    expect("an existing exam can't be requested", await refused(team.createContentRequest(a, oran.id, { ...examReq, examYear: 2004 }), team.EXAM_EXISTS));
-    expect("an existing course can't be requested (accents / case ignored)", await refused(team.createContentRequest(a, oran.id, { kind: "COURSE", moduleId: o.moduleId, courseName: `${PREFIX}COURS`, note: null }), team.COURSE_EXISTS));
-    expect("an Alger module can't be used from Oran", await refused(team.createContentRequest(algerSub, oran.id, { ...examReq, moduleId: g.moduleId }), "Introuvable"));
-    const r1 = await team.createContentRequest(a, oran.id, examReq);
-    expect("the same exam twice: refused, names who asked", await refused(team.createContentRequest(b, oran.id, examReq), "Déjà demandé par Check"));
-    const r2 = await team.createContentRequest(b, oran.id, { kind: "COURSE", moduleId: o.moduleId, courseName: `${PREFIX}Myocardite`, note: null });
-    const r3 = await team.createContentRequest(b, oran.id, { ...examReq, period: "P2", note: null });
-    const counts = await getStaffCounts(admin.id, "ADMIN");
-    const home = await getAdminHomeData(oran.id);
-    const open = await team.countOpenRequests(oran.id);
-    expect("admin badge and faculty home count the open requests", counts.requestsByFaculty[oran.slug] === open && home.requests === open && open >= 3, `${counts.requestsByFaculty[oran.slug]} / ${home.requests} / ${open}`);
-    expect("sub admins get no request badge", (await getStaffCounts(a.id, "SUB_ADMIN")).requests === 0);
-
-    // The admin creates the exam (like the pre-filled form), then marks the request done with it
-    const created = await prisma.exam.create({ data: { moduleId: o.moduleId, kind: "EXTERNAT", examYear: 2005, period: "P1" }, select: { id: true } });
-    await team.completeRequest(admin.id, oran.id, r1.id, created.id);
-    expect("done twice refused", await refused(team.completeRequest(admin.id, oran.id, r1.id, null), team.REQUEST_HANDLED));
-    expect("reject after done refused", await refused(team.rejectRequest(admin.id, oran.id, r1.id, null), team.REQUEST_HANDLED));
-    expect("an Alger exam can't close an Oran request", await refused(team.completeRequest(admin.id, oran.id, r3.id, g.exams[0]), "Introuvable"));
-    const { courseId } = await team.createRequestedCourse(admin.id, oran.id, r2.id, `${PREFIX}Myocardite aiguë`);
-    const r2Row = await prisma.contentRequest.findUniqueOrThrow({ where: { id: r2.id }, select: { status: true, resultId: true } });
-    expect("'Créer le cours' creates it and closes the request", r2Row.status === "DONE" && r2Row.resultId === courseId && (await prisma.course.count({ where: { id: courseId, moduleId: o.moduleId } })) === 1);
-    await team.rejectRequest(admin.id, oran.id, r3.id, "Pas encore disponible");
-    const aMine = await team.listMyRequests(a.id, oran.id);
-    const bMine = await team.listMyRequests(b.id, oran.id);
-    expect("A sees their handled request with the new exam", aMine.open.length === 0 && aMine.handled.length === 1 && aMine.handled[0].resultId === created.id);
-    expect("B sees the refusal note", bMine.handled.some((r) => r.id === r3.id && r.status === "REJECTED" && r.responseNote === "Pas encore disponible"));
-    expect("the handled exam request can be asked again once refused", (await team.createContentRequest(a, oran.id, { ...examReq, period: "P2", note: null })).id !== r3.id);
-    const reqAudits = await prisma.auditLog.findMany({ where: { entityType: "content_request", entityId: { in: [r1.id, r2.id, r3.id] } }, select: { facultyId: true, action: true } });
-    expect("request audit rows: 3 created + 3 handled, all in Oran", reqAudits.length === 6 && reqAudits.every((r) => r.facultyId === oran.id), `${reqAudits.length} rows`);
-
     console.log("Team page (T4)");
     const now = new Date();
-    const q = (createdById: string, examId: string, data: { status?: "DRAFT" | "PUBLISHED"; reviewNote?: string; createdAt?: Date } = {}) =>
+    const q = (createdById: string, examId: string, data: { createdAt?: Date } = {}) =>
       prisma.question.create({
         data: { examId, courseId: examId === g.exams[0] ? g.courseId : o.courseId, createdById, questionType: "QROC", position: 0, statement: `${PREFIX}q`, answerText: "x", ...data },
         select: { id: true },
       });
-    const accepted = await q(a.id, e1, { status: "PUBLISHED" });
-    const late = await q(a.id, e1, { status: "PUBLISHED" });
-    const sentBack = await q(a.id, e1, { reviewNote: "Revoir B" });
-    await q(a.id, e1);
+    const reported = await q(a.id, e1);
+    for (let i = 0; i < 3; i++) await q(a.id, e1);
     await q(a.id, e1, { createdAt: new Date(now.getTime() - 21 * DAY) }); // 3 weeks ago
-    await q(a.id, g.exams[0], { status: "PUBLISHED" }); // Alger: never counted in Oran
-    await prisma.auditLog.createMany({
-      data: [
-        { actorId: admin.id, action: "PUBLISH", entityType: "question", entityId: accepted.id, facultyId: oran.id },
-        { actorId: admin.id, action: "UPDATE", entityType: "question", entityId: late.id, facultyId: oran.id, after: { reviewNote: "Corrige C" } },
-        { actorId: admin.id, action: "PUBLISH", entityType: "question", entityId: late.id, facultyId: oran.id },
-        { actorId: admin.id, action: "UPDATE", entityType: "question", entityId: sentBack.id, facultyId: oran.id, after: { reviewNote: "Revoir B" } },
-      ],
-    });
-    await prisma.questionReport.create({ data: { userId: student.id, questionId: accepted.id, reason: "TYPO" } });
+    await q(a.id, g.exams[0]); // Alger: never counted in Oran
+    await prisma.questionReport.create({ data: { userId: student.id, questionId: reported.id, reason: "TYPO" } });
 
     const page = await team.getTeamPage(oran.id, now);
     const rowA = page.members.find((m) => m.id === a.id);
@@ -169,21 +123,15 @@ async function main() {
     expect("one row per Oran sub admin, the Alger one absent", !!rowA && !!rowB && !page.members.some((m) => m.id === algerSub.id));
     expect("8 weeks, the last one this week", page.weeks.length === 8 && page.weeks.join() === lastWeeks(now).join());
     if (rowA) {
-      const direct = await prisma.question.groupBy({
-        by: ["status"],
-        where: { createdById: a.id, deletedAt: null, exam: { module: { facultyYear: { facultyId: oran.id } } } },
-        _count: true,
-      });
-      const byStatus = Object.fromEntries(direct.map((d) => [d.status, d._count]));
-      expect("drafts / sent back / published vs direct counts", rowA.drafts + rowA.sentBack === byStatus.DRAFT && rowA.published === byStatus.PUBLISHED && rowA.drafts === 2 && rowA.sentBack === 1, JSON.stringify(rowA));
+      const direct = await prisma.question.count({ where: { createdById: a.id, deletedAt: null, exam: { module: { facultyYear: { facultyId: oran.id } } } } });
+      expect("questions vs a direct count (Alger left out)", rowA.published === direct && direct === 5, JSON.stringify(rowA));
       const oldInMonth = algiersDay(new Date(now.getTime() - 21 * DAY)) >= monthStartDay(now) ? 1 : 0;
       expect("this week 4, this month 4 (+ the old one if still this month; Alger left out)", rowA.thisWeek === 4 && rowA.thisMonth === 4 + oldInMonth, `${rowA.thisWeek} / ${rowA.thisMonth}`);
       expect("weekly bars: 4 this week, 1 three weeks ago", rowA.weekly[7] === 4 && rowA.weekly[4] === 1 && rowA.weekly.reduce((s, n) => s + n, 0) === 5, rowA.weekly.join());
-      expect("reviewed 3, accepted 1 → 33 %", rowA.reviewed === 3 && rowA.accepted === 1 && acceptedRate(rowA.accepted, rowA.reviewed) === 33);
       expect("open reports 1, open assignments 0 (E2 moved, E3 given back, E1 done)", rowA.openReports === 1 && rowA.assignedOpen === 0, `${rowA.openReports} / ${rowA.assignedOpen}`);
       expect("last activity from A's own audit rows", rowA.lastActivity !== null);
     }
-    if (rowB) expect("B: nothing typed, E2 open", rowB.published === 0 && rowB.thisWeek === 0 && rowB.assignedOpen === 1 && rowB.reviewed === 0);
+    if (rowB) expect("B: nothing typed, E2 open", rowB.published === 0 && rowB.thisWeek === 0 && rowB.assignedOpen === 1);
 
     console.log("Leaving the team");
     await team.assignExams(admin.id, oran.id, a.id, [e3]);
@@ -208,15 +156,13 @@ async function cleanup() {
   const examIds = (await prisma.exam.findMany({ where: { moduleId: { in: moduleIds } }, select: { id: true } })).map((e) => e.id);
   const courseIds = (await prisma.course.findMany({ where: { moduleId: { in: moduleIds } }, select: { id: true } })).map((c) => c.id);
   const questionIds = (await prisma.question.findMany({ where: { examId: { in: examIds } }, select: { id: true } })).map((q) => q.id);
-  const requestIds = (await prisma.contentRequest.findMany({ where: { moduleId: { in: moduleIds } }, select: { id: true } })).map((r) => r.id);
   await prisma.questionReport.deleteMany({ where: { questionId: { in: questionIds } } });
   await prisma.question.deleteMany({ where: { id: { in: questionIds } } });
   await prisma.examAssignment.deleteMany({ where: { examId: { in: examIds } } });
-  await prisma.contentRequest.deleteMany({ where: { id: { in: requestIds } } });
   await prisma.exam.deleteMany({ where: { id: { in: examIds } } });
   await prisma.course.deleteMany({ where: { id: { in: courseIds } } });
   await prisma.module.deleteMany({ where: { id: { in: moduleIds } } });
-  await prisma.auditLog.deleteMany({ where: { entityId: { in: [...examIds, ...courseIds, ...questionIds, ...requestIds] } } });
+  await prisma.auditLog.deleteMany({ where: { entityId: { in: [...examIds, ...courseIds, ...questionIds] } } });
   if (userIds.length > 0) {
     await prisma.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
     await prisma.auditLog.deleteMany({ where: { entityType: "faculty", OR: userIds.map((id) => ({ before: { path: ["staffRemoved"], equals: id } })) } });

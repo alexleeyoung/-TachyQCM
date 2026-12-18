@@ -13,8 +13,7 @@ interface PreviewRowProps {
   pending: boolean;
   onEdit: () => void;
   onToggleExclude: () => void;
-  /** Absent: the course can't be created here (sub admins), "Demande-le à un admin". */
-  onCreateCourse?: (name: string) => void;
+  onCreateCourse: (name: string) => void;
   /** The row editor, shown under the row when open. */
   editor?: React.ReactNode;
 }
@@ -152,14 +151,11 @@ export function PreviewRow({ row, pending, onEdit, onToggleExclude, onCreateCour
                 {issue.column && <span className="font-medium">{COLUMN_LABELS[issue.column]} : </span>}
                 {issue.message}
               </span>
-              {issue.unknownCourse &&
-                (onCreateCourse ? (
-                  <Button variant="outline" size="sm" className="h-6 px-2 text-xs" disabled={pending} onClick={() => onCreateCourse(issue.unknownCourse!)}>
-                    <Plus /> Créer le cours
-                  </Button>
-                ) : (
-                  <span className="text-muted-foreground">Demande-le à un admin.</span>
-                ))}
+              {issue.unknownCourse && (
+                <Button variant="outline" size="sm" className="h-6 px-2 text-xs" disabled={pending} onClick={() => onCreateCourse(issue.unknownCourse!)}>
+                  <Plus /> Créer le cours
+                </Button>
+              )}
             </li>
           ))}
         </ul>

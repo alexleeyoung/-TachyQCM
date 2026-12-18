@@ -50,7 +50,6 @@ export const questionFieldsSchema = z
       .max(MAX_OPTIONS, `${MAX_OPTIONS} propositions au plus.`),
     answerText: z.string().trim().max(ANSWER_MAX, `La réponse modèle fait au plus ${ANSWER_MAX} caractères.`),
     explanation: z.string().trim().max(EXPLANATION_MAX, `L'explication fait au plus ${EXPLANATION_MAX} caractères.`),
-    status: z.enum(["DRAFT", "PUBLISHED"]),
     // The URL is checked against the faculty's uploads by the service (isAllowedImageUrl)
     ...imageInputSchema,
   })
@@ -68,18 +67,14 @@ export const questionFieldsSchema = z
     options: v.type === "QROC" ? [] : normalizeOptions(v.options),
     answerText: v.type === "QROC" ? v.answerText : null,
     explanation: v.explanation === "" ? null : v.explanation,
-    status: v.status,
     ...imageFields(v),
   }));
 
 export type QuestionSave = z.output<typeof questionFieldsSchema>;
 export type { SavedOption };
 
-/** "Enregistrer et envoyer en relecture": the draft enters the admin review queue (redaction part 2, S3). */
-const sendToReview = z.boolean().default(false);
-
 /** `caseId`: the question goes at the end of this clinical case (of the same exam). */
-export const createQuestionSchema = z.object({ examId: id, caseId: id.optional(), values: questionFieldsSchema, sendToReview });
+export const createQuestionSchema = z.object({ examId: id, caseId: id.optional(), values: questionFieldsSchema });
 
 /**
  * `expectedUpdatedAt`: the version the form loaded (optimistic lock).
@@ -90,7 +85,6 @@ export const updateQuestionSchema = z.object({
   values: questionFieldsSchema,
   expectedUpdatedAt: z.iso.datetime(),
   confirmCorrection: z.boolean(),
-  sendToReview,
 });
 
 export const deleteQuestionSchema = z.object({ id });

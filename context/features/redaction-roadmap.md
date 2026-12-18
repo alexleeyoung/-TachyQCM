@@ -1,5 +1,7 @@
 # Sub admin workspace (`/redaction`) – Roadmap and shared rules
 
+> **Changed since:** drafts, the review queue and the requests described here are gone. Sub admins create exams and publish directly: @context/features/direct-publish-spec.md.
+
 The admin panel is finished (parts 1–14, @context/features/admin-roadmap.md). Sub admins can log in and see `/redaction` (faculty cards) and `/redaction/[faculty]` (a home with counts), but **they can't type a single question yet**: every item of their sidebar is "Bientôt". This roadmap opens the question tools to them, in small parts, one spec each.
 
 Most of the work is already done: the editor, cases, ordering, question bank, review and reports inbox were built **role-aware** (ownership checked in the services, `canEditQuestion`, `ownerId`, `assertStaffFaculty`). What is missing is routes under `/redaction/[faculty]/…`, links that point to the workspace instead of `/admin`, the sub admin's own view of their work, and two ownership holes (part 1).

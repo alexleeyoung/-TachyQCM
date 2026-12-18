@@ -13,10 +13,13 @@ const RULES = {
   "question.create": ["ADMIN", "SUB_ADMIN"],
   "question.editOwn": ["ADMIN", "SUB_ADMIN"],
   "question.editAny": ["ADMIN"],
-  "question.publish": ["ADMIN"],
-  // Import with publish and exam / course creation (admin part 8)
+  // Create an exam; edit and delete go through canEditExam
+  "exam.manage": ["ADMIN", "SUB_ADMIN"],
+  // Add a course to an existing module (everything else about courses is structure.manage)
+  "course.create": ["ADMIN", "SUB_ADMIN"],
+  // Every import of the faculty: no daily limit, undo anyone's (admin part 8)
   "question.import": ["ADMIN"],
-  // Import as drafts into existing exams, own history and undo (workspace part 4)
+  // Import, own history and undo (workspace part 4)
   "question.importOwn": ["ADMIN", "SUB_ADMIN"],
   "codes.generate": ["ADMIN"],
   "users.manage": ["ADMIN"],
@@ -50,5 +53,10 @@ export function canEditQuestion(user: { id: string; role: Role }, createdById: s
  * author (typed before cases had one) is for admins only.
  */
 export function canEditCase(user: { id: string; role: Role }, createdById: string | null): boolean {
+  return canEditQuestion(user, createdById);
+}
+
+/** Edit / delete an exam: admins any, sub admins the ones they created. Unknown author = admins only. */
+export function canEditExam(user: { id: string; role: Role }, createdById: string | null): boolean {
   return canEditQuestion(user, createdById);
 }

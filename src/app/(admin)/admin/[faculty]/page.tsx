@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { CreditCard, FilePenLine, FilePlus2, FileStack, Flag, KeyRound, MessageSquarePlus, MessagesSquare } from "lucide-react";
+import { CreditCard, FilePlus2, FileStack, Flag, KeyRound, MessagesSquare } from "lucide-react";
 
 import Link from "next/link";
 
@@ -15,7 +15,6 @@ import { codesPath } from "@/lib/admin/codes";
 import { commentsPath } from "@/lib/comments/moderation";
 import { reportsPath } from "@/lib/admin/reports";
 import { statRangeFromParams } from "@/lib/admin/stats";
-import { teamPath } from "@/lib/admin/team";
 import { ADMIN_ROOT, adminFacultyPath } from "@/lib/faculty/paths";
 import { resolveAdminFaculty } from "@/server/admin/resolve-faculty";
 import { requirePermission, requireStaffUser } from "@/server/auth";
@@ -68,22 +67,6 @@ async function AdminFacultyHome({ params, searchParams }: PageProps<"/admin/[fac
             label={data.reports === 1 ? "signalement ouvert" : "signalements ouverts"}
             emptyText="Aucun signalement ouvert"
             action={{ href: reportsPath(faculty.slug), label: "Voir les signalements" }}
-          />
-          <CountCard
-            icon={FilePenLine}
-            tone="bg-qroc/10 text-qroc"
-            count={data.drafts}
-            label={data.drafts === 1 ? "brouillon à relire" : "brouillons à relire"}
-            emptyText="Aucun brouillon à relire"
-            action={{ href: adminFacultyPath(faculty.slug, "/questions?tab=review"), label: "Relire" }}
-          />
-          <CountCard
-            icon={MessageSquarePlus}
-            tone="bg-primary/10 text-primary"
-            count={data.requests}
-            label={data.requests === 1 ? "demande de l'équipe" : "demandes de l'équipe"}
-            emptyText="Aucune demande de l'équipe"
-            action={{ href: teamPath(faculty.slug, "requests"), label: "Voir les demandes" }}
           />
           <CountCard
             icon={MessagesSquare}

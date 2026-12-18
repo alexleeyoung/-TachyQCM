@@ -8,6 +8,7 @@ import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { editorFacultyPath } from "@/lib/faculty/paths";
 import { first, type Params } from "@/lib/sessions/url";
+import { getExamFormOptions } from "@/server/admin/exams";
 import { listImportExams, listImports } from "@/server/admin/import";
 import { requireFacultyAccess } from "@/server/auth";
 
@@ -34,8 +35,8 @@ function ImportSkeleton() {
 }
 
 /**
- * The admin import wizard (part 8) for the workspace (part 4): existing exams only, drafts
- * only, no course creation; the history and the undo cover this staff member's imports.
+ * The admin import wizard (part 8) for the workspace (part 4): the questions are live at
+ * once; the history and the undo cover this staff member's imports only.
  */
 async function ImportFrame({ params, searchParams }: { params: FacultyParams; searchParams: Promise<Params> }) {
   const { user, faculty } = await requireFacultyAccess("question.importOwn", (await params).faculty);
@@ -43,7 +44,7 @@ async function ImportFrame({ params, searchParams }: { params: FacultyParams; se
     <AdminPage
       breadcrumb={[{ label: faculty.name, href: editorFacultyPath(faculty.slug) }, { label: "Import" }]}
       title="Import"
-      summary="Un examen entier depuis un fichier Excel ou CSV, vérifié ligne par ligne. Tes questions arrivent en brouillon : un admin les publie."
+      summary="Un examen entier depuis un fichier Excel ou CSV, vérifié ligne par ligne. Tes questions sont publiées dès l'import."
     >
       <Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
         <WizardSection facultyId={faculty.id} searchParams={searchParams} />
@@ -57,15 +58,13 @@ async function ImportFrame({ params, searchParams }: { params: FacultyParams; se
 }
 
 async function WizardSection({ facultyId, searchParams }: { facultyId: string; searchParams: Promise<Params> }) {
-  const [query, exams] = await Promise.all([searchParams, listImportExams(facultyId)]);
+  const [query, exams, formOptions] = await Promise.all([searchParams, listImportExams(facultyId), getExamFormOptions(facultyId)]);
   const examId = first(query.exam) ?? null;
   return (
     <ImportWizard
       exams={exams}
-      formOptions={null}
+      formOptions={formOptions}
       initialExamId={exams.some((e) => e.id === examId) ? examId : null}
-      canPublish={false}
-      canCreateCourse={false}
     />
   );
 }

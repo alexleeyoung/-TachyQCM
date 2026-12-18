@@ -74,8 +74,6 @@ export async function getCaseEditor(actor: Actor, facultyId: string, caseId: str
       imageUrl: row.imageUrl,
       imageAlt: row.imageAlt,
       questions,
-      published: questions.filter((q) => q.status === "PUBLISHED").length,
-      drafts: questions.filter((q) => q.status === "DRAFT").length,
       // Full name, like the question editor's "Créée par …" (the outline chip is the short one)
       createdByName: row.createdBy ? (row.createdBy.name ?? row.createdBy.email) : null,
     };
@@ -121,7 +119,7 @@ export async function updateCase(
     assertImageUrl(facultyId, values.imageUrl, before.imageUrl);
     const claimed = await tx.clinicalCase.updateMany({ where: { id, deletedAt: null, ...expected }, data: values });
     if (claimed.count !== 1) return { ok: false, reason: "stale" };
-    const published = await tx.question.count({ where: { clinicalCaseId: id, deletedAt: null, status: "PUBLISHED" } });
+    const published = await tx.question.count({ where: { clinicalCaseId: id, deletedAt: null } });
     await writeAudit(tx, { actorId: actor.id, facultyId, action: "UPDATE", entityType: "clinical_case", entityId: id, before, after: snapshot(values) });
     return { ok: true, id, touchedPublished: published > 0 };
   }, TX);

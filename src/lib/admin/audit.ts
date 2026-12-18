@@ -419,6 +419,7 @@ const summarizeCase: Summarizer = (row, names, n, b, a) => {
     case "DELETE":
       return b.importId ? `a supprimé un cas clinique de ${exam} en annulant un import` : `a supprimé un cas clinique de ${exam}`;
   }
+  if (b.deleted === true && a.deleted === false) return `a restauré un cas clinique de ${exam}`;
   if (onlyKeys(a, "position")) return `a déplacé un cas clinique de ${exam} (position ${num(b.position) ?? "?"} → ${num(a.position) ?? "?"})`;
   return `a modifié un cas clinique de ${exam}`;
 };
@@ -751,8 +752,6 @@ export function auditEntityLink(row: AuditRow, names: AuditNames): AuditEntityLi
     }
     case "user":
       return names.users[id] ? { href: userPath(id), label: "Ouvrir l'utilisateur" } : null;
-    case "content_request":
-      return inFaculty("/team?tab=requests", "Voir les demandes");
     case "comment": {
       // A decided comment is in "Traités"; a ban alone leaves it where it was ("Tous")
       const banOnly = ["banned", "unbanned", "pinned", "unpinned"].includes(String(asObj(row.after).moderation));

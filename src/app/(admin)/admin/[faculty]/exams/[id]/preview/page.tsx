@@ -57,9 +57,7 @@ async function PreviewContent({ params }: { params: Promise<{ faculty: string; i
         <EyeOff aria-hidden="true" />
         <AlertTitle>Lecture seule, sans les réponses</AlertTitle>
         <AlertDescription>
-          {exam.drafts > 0
-            ? `Les brouillons (${exam.drafts}) ont un cadre orange en pointillés : les étudiants ne les voient pas encore.`
-            : "Tout est publié : c'est exactement ce que voient les étudiants, une question à la fois."}
+          C&apos;est exactement ce que voient les étudiants, une question à la fois.
         </AlertDescription>
       </Alert>
       {items.length === 0 ? (

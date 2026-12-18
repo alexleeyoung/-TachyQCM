@@ -13,8 +13,6 @@ export interface EditorCase {
   questionsCount: number;
   /** Exam number a question added at the end of the case gets. */
   nextNumber: number;
-  /** Some questions published, some drafts: students get the case without its drafts. */
-  mixed: boolean;
 }
 
 /** A question of the case page, with its number in exam order. */
@@ -32,8 +30,6 @@ export interface CaseEditorData {
     imageUrl: string | null;
     imageAlt: string | null;
     questions: CaseQuestionRow[];
-    published: number;
-    drafts: number;
     /** Full name, else email (null: author unknown or deleted). */
     createdByName: string | null;
   } | null;

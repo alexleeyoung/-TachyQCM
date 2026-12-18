@@ -22,12 +22,11 @@ export default function EditorQuestionPage({ params, searchParams }: PageProps<"
 }
 
 /**
- * Opened from "Mes questions" (`?from=mine` / `?from=sentBack`) or the reports inbox
+ * Opened from "Mes questions" (`?from=mine`) or the reports inbox
  * (`?from=reports`): first in the breadcrumb, and where a save returns.
  */
 function backTo(slug: string, id: string, from: string | undefined) {
   if (from === "mine") return { href: editorFacultyPath(slug, "/questions"), label: "Mes questions" };
-  if (from === "sentBack") return { href: editorFacultyPath(slug, "/questions?tab=sentBack"), label: "Renvoyées" };
   if (from === "reports") return { href: reportsBackPath(slug, id, "editor"), label: "Signalements" };
   return undefined;
 }

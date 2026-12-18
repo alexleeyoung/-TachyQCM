@@ -6,6 +6,7 @@ import {
   convertType,
   correctionChanged,
   emptyForm,
+  formFromAutosave,
   formFromSaved,
   keepOnlyCorrect,
   normalizeOptions,
@@ -14,14 +15,14 @@ import {
   splitPastedOptions,
   toggleCorrect,
   validateCorrectSet,
-  type OptionDraft,
+  type OptionRow,
   type QuestionFormValues,
 } from "@/lib/admin/question-form";
 import { canEditQuestion } from "@/lib/permissions";
 import { formatSegments, plainText } from "@/lib/text/format";
 import { questionFieldsSchema, questionFormErrors } from "@/lib/validations/admin/question";
 
-const opts = (...rows: [string, boolean?][]): OptionDraft[] => rows.map(([text, isCorrect = false]) => ({ text, isCorrect }));
+const opts = (...rows: [string, boolean?][]): OptionRow[] => rows.map(([text, isCorrect = false]) => ({ text, isCorrect }));
 
 function form(patch: Partial<QuestionFormValues>): QuestionFormValues {
   return { ...emptyForm(), courseId: "c1", statement: "Concernant l'insuffisance cardiaque gauche :", ...patch };
@@ -142,9 +143,17 @@ describe("saved question", () => {
     expect(correctionChanged({ type: "QROC", options: [] }, { type: "QROC", options: [] })).toBe(false);
   });
   it("formFromSaved pads to 2 rows and round-trips through the schema", () => {
-    const values = formFromSaved({ type: "QCS", courseId: "c1", statement: "Énoncé assez long", options: saved, answerText: null, explanation: null, status: "PUBLISHED" });
+    const values = formFromSaved({ type: "QCS", courseId: "c1", statement: "Énoncé assez long", options: saved, answerText: null, explanation: null });
     expect(values.options).toEqual(opts(["Oui", true], ["Non"]));
     expect(questionFieldsSchema.parse(values).options).toEqual(saved);
+  });
+  it("formFromAutosave loads an autosave from before direct publish (its status is dropped)", () => {
+    const form = { type: "QCM", courseId: "c1", statement: "Énoncé", options: opts(["Oui", true], ["Non"]), answerText: "", explanation: "" };
+    expect(formFromAutosave({ ...form, status: "DRAFT" })).toEqual({ ...form, imageUrl: "", imageAlt: "" });
+    expect(formFromAutosave({ ...form, imageUrl: "u", imageAlt: "ECG" })).toEqual({ ...form, imageUrl: "u", imageAlt: "ECG" });
+    expect(formFromAutosave({ ...form, type: "XYZ" })).toBeNull();
+    expect(formFromAutosave({ ...form, options: [{ text: 1 }] })).toBeNull();
+    expect(formFromAutosave(null)).toBeNull();
   });
   it("appendPosition goes after standalone questions and cases", () => {
     expect(appendPosition([], [])).toBe(1);

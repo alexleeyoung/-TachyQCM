@@ -19,8 +19,7 @@ interface ExamStepProps {
   exam: ImportExamOption | null;
   /** May be set before the list knows it (an exam just created). */
   examId: string | null;
-  /** null: no "Nouvel examen" (sub admins import into existing exams only). */
-  formOptions: ExamFormOptions | null;
+  formOptions: ExamFormOptions;
   /** A preview is open: the exam can't change under it. */
   locked: boolean;
   onChoose: (id: string | null) => void;
@@ -37,11 +36,10 @@ function groupByModule(exams: readonly ImportExamOption[]): { title: string; exa
   return [...groups.values()];
 }
 
-/** ① The exam the questions go into: an existing one of this faculty, or a new one (admins). */
+/** ① The exam the questions go into: an existing one of this faculty, or a new one. */
 export function ExamStep({ exams, exam, examId, formOptions, locked, onChoose }: ExamStepProps) {
   const [creating, setCreating] = useState(false);
   const { slug, path } = useWorkPaths();
-  const emptyText = formOptions ? "Aucun examen : crée-le" : "Aucun examen : demande-le à un admin";
 
   return (
     <Card>
@@ -52,7 +50,7 @@ export function ExamStep({ exams, exam, examId, formOptions, locked, onChoose }:
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Select value={examId ?? ""} onValueChange={(v) => onChoose(v || null)} disabled={locked}>
             <SelectTrigger className="w-full sm:max-w-md" aria-label="Examen">
-              <SelectValue placeholder={exams.length > 0 ? "Choisir un examen" : emptyText} />
+              <SelectValue placeholder={exams.length > 0 ? "Choisir un examen" : "Aucun examen : crée-le"} />
             </SelectTrigger>
             <SelectContent className="max-h-80">
               {groupByModule(exams).map((group) => (
@@ -67,14 +65,10 @@ export function ExamStep({ exams, exam, examId, formOptions, locked, onChoose }:
               ))}
             </SelectContent>
           </Select>
-          {formOptions && (
-            <Button variant="outline" onClick={() => setCreating(true)} disabled={locked}>
-              <Plus /> Nouvel examen
-            </Button>
-          )}
+          <Button variant="outline" onClick={() => setCreating(true)} disabled={locked}>
+            <Plus /> Nouvel examen
+          </Button>
         </div>
-        {!formOptions && <p className="text-xs text-muted-foreground">Examen manquant ? Demande-le à un admin.</p>}
-
         {locked && <p className="text-xs text-muted-foreground">Annule la vérification pour changer d&apos;examen.</p>}
         {exam && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -96,7 +90,7 @@ export function ExamStep({ exams, exam, examId, formOptions, locked, onChoose }:
         {examId && !exam && <p className="text-sm text-muted-foreground">Examen créé : chargement…</p>}
       </CardContent>
 
-      {creating && formOptions && (
+      {creating && (
         <ExamFormSheet target={{ mode: "create" }} options={formOptions} onClose={() => setCreating(false)} onCreated={(id) => onChoose(id)} />
       )}
     </Card>

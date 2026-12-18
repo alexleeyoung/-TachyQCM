@@ -14,8 +14,6 @@ interface QuestionExtras {
   imageUrl?: string;
   /** Force the exam (index 0–3 in the module's exam list). Default: spread round-robin. */
   exam?: number;
-  /** DRAFT question by subadmin@: never visible to students. */
-  draft?: boolean;
   /** Soft-deleted question (deletedAt set). */
   deleted?: boolean;
 }

@@ -85,7 +85,6 @@ function AssignedExamCard({ faculty, exam, now }: { faculty: string; exam: Admin
   const assignee = exam.assignee!;
   const isDone = assignee.doneAt !== null;
   const mine = exam.mine ?? 0;
-  const total = exam.published + exam.drafts;
 
   function toggle() {
     start(async () => {
@@ -119,7 +118,7 @@ function AssignedExamCard({ faculty, exam, now }: { faculty: string; exam: Admin
         Tu as saisi <span className="font-semibold">{plural(mine, "question")}</span>
         <span className="text-muted-foreground">
           {" "}
-          · {total} au total ({exam.published} publiée{exam.published > 1 ? "s" : ""}, {plural(exam.drafts, "brouillon")}) · {exam.cases} cas
+          · {exam.published} au total · {exam.cases} cas
         </span>
       </p>
       <p className="text-xs text-muted-foreground">

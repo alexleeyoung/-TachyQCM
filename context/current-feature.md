@@ -1,18 +1,34 @@
-# Current Feature
+# Current Feature: Direct publish (no more drafts, no more requests)
 
 <!-- Feature name and a short description -->
 
+Saving a question publishes it, and sub admins create exams themselves. Spec: @context/features/direct-publish-spec.md
+
 ## Status
 
-<!--Not Started | In Progress | Complete -->
+In Progress
 
 ## Goals
 
-<!-- Goals and requirements -->
+- No draft, review queue or "Renvoyée" any more: every saved or imported question is published, for admins and sub admins
+- Sub admins create exams directly in their assigned faculties, and edit / delete only the exams they created (D3)
+- Sub admins create a missing course in an existing module (D2)
+- The requests system ("Demander un examen / un cours", "Demandes", "Mes demandes") is removed
+- Existing drafts are published; sent-back ones go to the Corbeille (D1)
+- "Restaurer" brings a question back published, with its clinical case when the case was deleted
+- Draft, sent-back and request counts removed from every home, table, card and badge
+- "brouillon", "relecture" and "Renvoyée" remain in `src/` only in the audit log sentences
+- `npm test`, the new `npm run direct-publish:check`, lint and build pass
 
 ## Notes
 
-<!-- any extra notes-->
+- Two deploys: step 1 = behavior and data migration; step 2 = drop the old columns and `content_requests`, in its own commit and deploy, never merged with step 1
+- Before the production migration: count drafts and sent-back drafts (read only) and show the numbers to the owner
+- "Échantillon gratuit" stays admin only (D4); sub admins still edit their own questions only (D5); hide a wrong question with Supprimer / Restaurer (D6)
+- D7: starting the spec unchanged is the permission to delete the 7 files it lists
+- Kept: exam assignments, "Demander à un admin" on student reports, old audit rows
+- Students see exams while they are being typed; importing a whole exam avoids it
+- O1 (card "n questions ajoutées cette semaine") not built unless asked
 
 ## History
 

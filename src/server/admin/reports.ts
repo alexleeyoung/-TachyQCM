@@ -325,7 +325,6 @@ export async function getReportGroup(facultyId: string, questionId: string, scop
       explanation: true,
       imageUrl: true,
       imageAlt: true,
-      status: true,
       updatedAt: true,
       createdBy: { select: { name: true, email: true } },
       course: { select: { name: true } },
@@ -376,7 +375,6 @@ export async function getReportGroup(facultyId: string, questionId: string, scop
 
   return {
     questionId,
-    status: question.status,
     values: formFromSaved({ ...question, type: question.questionType }),
     number: at.number,
     total: at.total,

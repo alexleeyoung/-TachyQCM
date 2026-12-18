@@ -34,6 +34,3 @@ export const deleteExamSchema = z.object({ id });
 
 /** Live duplicate check of the form (`exceptId`: the exam being edited). */
 export const findExamSchema = examKeySchema.extend({ exceptId: id.optional() });
-
-/** `expectedCount`: the number of drafts the confirmation showed. */
-export const publishExamDraftsSchema = z.object({ id, expectedCount: z.number().int().min(1).max(10_000) });

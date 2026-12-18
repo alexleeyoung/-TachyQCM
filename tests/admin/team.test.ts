@@ -4,20 +4,15 @@ import { emptyNames, summarizeAudit } from "@/lib/admin/audit";
 import { buildCoverage, EXAM_TABLE, queryExams } from "@/lib/admin/exams";
 import { tableStateFromParams } from "@/lib/admin/table-url";
 import {
-  acceptedRate,
   assignedToOther,
   assignmentState,
   authorBankPath,
   fillWeeks,
   lastWeeks,
   monthStartDay,
-  requestLabel,
-  requestResultPath,
   teamPath,
-  teamTabFrom,
   weekStart,
 } from "@/lib/admin/team";
-import { contentRequestSchema } from "@/lib/validations/admin/team";
 import { workNavFor } from "@/lib/work-navigation";
 import { editorExamsView } from "@/lib/work/paths";
 import type { AdminExamRow } from "@/types/admin-exams";
@@ -41,8 +36,8 @@ function exam(over: Partial<AdminExamRow>): AdminExamRow {
     period: "P1",
     isFreeSample: false,
     createdAt: "2026-01-01T00:00:00.000Z",
+    createdById: null,
     published: 10,
-    drafts: 0,
     deleted: 0,
     cases: 0,
     ...over,
@@ -89,28 +84,6 @@ describe("workspace exam picker views", () => {
   });
 });
 
-describe("requests (T3)", () => {
-  const base = { moduleName: "Cardiologie", examKind: null, examYear: null, period: null, courseName: null } as const;
-
-  it("labels an exam or a course request", () => {
-    expect(requestLabel({ ...base, kind: "EXAM", examKind: "EXTERNAT", examYear: 2024, period: "P2" })).toBe("Cardiologie 2024 · P2 · Externat");
-    expect(requestLabel({ ...base, kind: "COURSE", courseName: "Myocardite" })).toBe("cours « Myocardite » (Cardiologie)");
-  });
-
-  it("links a done exam request to the new exam in the workspace only", () => {
-    expect(requestResultPath("oran", { kind: "EXAM", status: "DONE", resultId: "ex1" })).toBe("/redaction/oran/exams/ex1");
-    expect(requestResultPath("oran", { kind: "EXAM", status: "REJECTED", resultId: null })).toBeNull();
-    expect(requestResultPath("oran", { kind: "COURSE", status: "DONE", resultId: "c1" })).toBeNull();
-  });
-
-  it("validates the request form (empty note → null, course name required)", () => {
-    const ok = contentRequestSchema.parse({ kind: "EXAM", moduleId: "m1", examKind: "EXTERNAT", examYear: "2024", period: "P1", note: "  " });
-    expect(ok).toMatchObject({ kind: "EXAM", examYear: 2024, note: null });
-    expect(contentRequestSchema.safeParse({ kind: "COURSE", moduleId: "m1", courseName: "x" }).success).toBe(false);
-    expect(contentRequestSchema.safeParse({ kind: "EXAM", moduleId: "m1", examKind: "EXTERNAT", examYear: 1900, period: "P1" }).success).toBe(false);
-  });
-});
-
 describe("team page (T4)", () => {
   const now = new Date("2026-12-09T10:00:00Z"); // Wednesday
 
@@ -128,18 +101,9 @@ describe("team page (T4)", () => {
     expect(fillWeeks(["2026-11-30", "2026-12-07"], [{ week: "2026-12-07", n: 4 }])).toEqual([0, 4]);
   });
 
-  it("accepted rate: published without being sent back, among reviewed", () => {
-    expect(acceptedRate(0, 0)).toBeNull();
-    expect(acceptedRate(3, 4)).toBe(75);
-    expect(acceptedRate(2, 3)).toBe(67);
-  });
-
-  it("paths and tabs", () => {
+  it("paths", () => {
     expect(teamPath("oran")).toBe("/admin/oran/team");
-    expect(teamPath("oran", "requests")).toBe("/admin/oran/team?tab=requests");
     expect(authorBankPath("oran", "u1")).toBe("/admin/oran/questions?author=u1");
-    expect(teamTabFrom("requests")).toBe("requests");
-    expect(teamTabFrom("nope")).toBe("team");
   });
 
   it("'Équipe' is in the admin faculty nav only", () => {
@@ -173,7 +137,7 @@ describe("audit sentences", () => {
     expect(say(row("exam", "UPDATE", { assignmentDone: false }, { assignmentDone: true }))).toBe("a marqué l'examen Cardiologie 2024 · P2 · Externat comme terminé");
   });
 
-  it("requests", () => {
+  it("old requests (removed with direct publish) stay readable", () => {
     expect(say(row("content_request", "CREATE", null, { kind: "EXAM", moduleId: "mod", examKind: "EXTERNAT", examYear: 2023, period: "P1" }))).toBe(
       "a demandé l'examen Cardiologie 2023 · P1 · Externat",
     );

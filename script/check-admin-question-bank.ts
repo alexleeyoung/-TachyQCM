@@ -10,9 +10,9 @@
 
 import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL on import
 
-import { bankStateFromParams, daysAgo } from "@/lib/admin/question-bank";
+import { bankStateFromParams } from "@/lib/admin/question-bank";
 import { algiersDay } from "@/lib/streak";
-import { emptyForm, type OptionDraft, type QuestionFormValues } from "@/lib/admin/question-form";
+import { emptyForm, type OptionRow, type QuestionFormValues } from "@/lib/admin/question-form";
 import { prisma } from "@/lib/prisma";
 import type { Params } from "@/lib/sessions/url";
 import { caseFieldsSchema } from "@/lib/validations/admin/cases";
@@ -49,13 +49,13 @@ async function refused(promise: Promise<unknown>, message: string): Promise<bool
   }
 }
 
-const opts = (...rows: [string, boolean?][]): OptionDraft[] => rows.map(([text, isCorrect = false]) => ({ text, isCorrect }));
+const opts = (...rows: [string, boolean?][]): OptionRow[] => rows.map(([text, isCorrect = false]) => ({ text, isCorrect }));
 const values = (patch: Partial<QuestionFormValues>) => questionFieldsSchema.parse({ ...emptyForm(), ...patch });
 
 type Actor = questions.Actor;
 
 /** The bank of a faculty for some URL params (tab "Toutes" unless given). */
-async function list(faculty: string, params: Params, tab: "all" | "review" | "trash" = "all") {
+async function list(faculty: string, params: Params, tab: "all" | "trash" = "all") {
   return bank.listQuestionsAdmin(faculty, tab, bankStateFromParams({ size: "100", ...params }));
 }
 
@@ -67,16 +67,15 @@ async function fixture(yearId: string, admin: Actor, sub: Actor | null) {
   const outside = await prisma.course.create({ data: { moduleId: other.id, name: `${PREFIX}ailleurs` }, select: { id: true } });
   const exam = await prisma.exam.create({ data: { moduleId: m.id, kind: "EXTERNAT", examYear: 2002, period: "P2" }, select: { id: true } });
 
-  // `sendToReview`: a sub admin's draft reaches the queue once sent (redaction part 2); admins' drafts always do
   const make = async (actor: Actor, patch: Partial<QuestionFormValues>, caseId: string | null = null) => {
-    const r = await questions.createQuestion(actor, facultyId, exam.id, values({ courseId: course.id, options: opts(["Oui", true], ["Non"]), ...patch }), new Date(), caseId, true);
+    const r = await questions.createQuestion(actor, facultyId, exam.id, values({ courseId: course.id, options: opts(["Oui", true], ["Non"]), ...patch }), new Date(), caseId);
     if (!r.ok) throw new Error("create failed");
     return r.id;
   };
   // Accented words in the statement and in an option only, to check the accent-insensitive search
   const q1 = await make(admin, { statement: `${PREFIX}La pénicilline G traite l'endocardite à streptocoque ?`, explanation: "Oui." });
   const q2 = await make(sub ?? admin, { statement: `${PREFIX}Quel souffle évoque un rétrécissement aortique serré ?`, options: opts(["Souffle éjectionnel", true], ["Roulement diastolique"]) });
-  const q3 = await make(admin, { statement: `${PREFIX}Question déjà publiée sur les valves cardiaques.`, status: "PUBLISHED", explanation: "Car." });
+  const q3 = await make(admin, { statement: `${PREFIX}Question déjà publiée sur les valves cardiaques.`, explanation: "Car." });
   const kase = await cases.createCase(admin, facultyId, exam.id, caseFieldsSchema.parse({ statement: `${PREFIX}Patient de 60 ans, dyspnée d'effort et syncope à l'effort.` }));
   const q4 = await make(admin, { statement: `${PREFIX}Dans ce cas, quel examen demander en premier ?` }, kase.id);
   return { moduleId: m.id, examId: exam.id, courseId: course.id, course2Id: course2.id, outsideId: outside.id, caseId: kase.id, q1, q2, q3, q4 };
@@ -97,14 +96,11 @@ async function checkSearch(f: Fixture) {
   const inModule = await list(facultyId, { module: f.moduleId });
   expect("module filter: the 4 fixture questions", inModule.total === 4, String(inModule.total));
   expect("case filter", ids(await list(facultyId, { module: f.moduleId, type: "CASE" })).join() === f.q4);
-  // Every fixture draft is ready (admins' drafts, the sub admin's sent): "En relecture", none "Brouillon"
-  expect("status filter: drafts in review", (await list(facultyId, { module: f.moduleId, status: "review" })).total === 3);
-  expect("status filter: no working draft", (await list(facultyId, { module: f.moduleId, status: "draft" })).total === 0);
   const noExplanation = ids(await list(facultyId, { module: f.moduleId, flag: "noExplanation" }));
   expect("flag: without explanation", noExplanation.length === 2 && !noExplanation.includes(f.q1) && !noExplanation.includes(f.q3));
   expect("course filter", (await list(facultyId, { course: f.course2Id })).total === 0);
   expect("created today", (await list(facultyId, { module: f.moduleId, createdFrom: algiersDay(new Date()) })).total === 4);
-  expect("created before yesterday: none", (await list(facultyId, { module: f.moduleId, createdTo: daysAgo(new Date(), 2) })).total === 0);
+  expect("created before yesterday: none", (await list(facultyId, { module: f.moduleId, createdTo: algiersDay(new Date(Date.now() - 2 * 24 * 3600_000)) })).total === 0);
   const sorted = ids(await list(facultyId, { module: f.moduleId, sort: "oldest" }));
   expect("oldest first", sorted[0] === f.q1 && sorted[3] === f.q4);
   expect("a page past the end shows the last one", (await list(facultyId, { module: f.moduleId, page: "9" })).rows.length === 4);
@@ -113,14 +109,13 @@ async function checkSearch(f: Fixture) {
 
   if (otherFacultyId) {
     expect("Oran's bank never lists Alger's questions", (await list(otherFacultyId, { q: PREFIX.trim() })).total === 0);
-    expect("Oran's review queue has none of them", !(await bank.getReviewQueue(otherFacultyId, "x")).items.some((i) => i.id === f.q1));
   }
 }
 
 async function checkScope(admin: Actor, f: Fixture) {
   console.log("Faculty scope of bulk actions");
   if (!otherFacultyId) return console.log("  (skipped: no Oran faculty on this branch)");
-  expect("ids of Alger refused from Oran", await refused(bank.bulkPublish(admin, otherFacultyId, [f.q1]), "introuvables"));
+  expect("ids of Alger refused from Oran", await refused(bank.bulkDelete(admin, otherFacultyId, [f.q1]), "introuvables"));
   const foreign = await prisma.question.findFirst({ where: { deletedAt: null, exam: { module: { facultyYear: { facultyId: otherFacultyId } } } }, select: { id: true } });
   if (foreign) {
     expect("a mixed selection is refused as a whole", await refused(bank.bulkDelete(admin, facultyId, [f.q1, foreign.id]), "introuvables"));
@@ -129,21 +124,7 @@ async function checkScope(admin: Actor, f: Fixture) {
 }
 
 async function checkBulk(admin: Actor, sub: Actor | null, f: Fixture) {
-  console.log("Bulk publish, unpublish, course");
-  const exam = () => prisma.exam.findUniqueOrThrow({ where: { id: f.examId }, select: { publishedAt: true } });
-  const firstPublish = (await exam()).publishedAt;
-  const published = await bank.bulkPublish(admin, facultyId, [f.q1, f.q3]);
-  expect("publish: drafts only (published one skipped)", published.changed === 1 && published.skipped === 1);
-  const q1 = await prisma.question.findUniqueOrThrow({ where: { id: f.q1 }, select: { status: true, reviewedById: true, reviewedAt: true } });
-  expect("published and marked reviewed by the admin", q1.status === "PUBLISHED" && q1.reviewedById === admin.id && q1.reviewedAt !== null);
-  expect("exam publishedAt kept from its first publish", (await exam()).publishedAt?.getTime() === firstPublish?.getTime());
-  const audits = await prisma.auditLog.count({ where: { entityType: "question", entityId: f.q1, action: "PUBLISH", facultyId, createdAt: { gte: startedAt } } });
-  expect("one PUBLISH audit row with the faculty", audits === 1);
-
-  const back = await bank.bulkUnpublish(admin, facultyId, [f.q1, f.q2]);
-  expect("unpublish: published ones only", back.changed === 1 && back.skipped === 1);
-  expect("…back to draft", (await prisma.question.findUniqueOrThrow({ where: { id: f.q1 }, select: { status: true } })).status === "DRAFT");
-
+  console.log("Bulk course change, ownership");
   expect("course of another module refused", await refused(bank.bulkChangeCourse(admin, facultyId, [f.q1, f.q2], f.outsideId), "module de toutes"));
   const moved = await bank.bulkChangeCourse(admin, facultyId, [f.q1, f.q2], f.course2Id);
   const courses = await prisma.question.findMany({ where: { id: { in: [f.q1, f.q2] } }, select: { courseId: true } });
@@ -152,52 +133,14 @@ async function checkBulk(admin: Actor, sub: Actor | null, f: Fixture) {
   expect("course change audited", JSON.stringify(courseAudit?.after).includes(f.course2Id));
 
   if (sub) {
-    expect("sub admin can't publish", await refused(bank.bulkPublish(sub, facultyId, [f.q2]), "administrateurs"));
     expect("sub admin can't delete someone else's question", await refused(bank.bulkDelete(sub, facultyId, [f.q1]), "tes propres"));
   }
-}
-
-async function checkReview(admin: Actor, sub: Actor | null, f: Fixture) {
-  console.log("Review queue");
-  const before = await bank.getReviewQueue(facultyId, admin.id);
-  const item = before.items.find((i) => i.id === f.q2);
-  if (before.total <= before.items.length) expect("draft in the queue, with its correction", item?.values.options[0]?.isCorrect === true);
-  const caseItem = before.items.find((i) => i.id === f.q4);
-  if (before.total <= before.items.length) expect("case question carries its case", caseItem?.clinicalCase?.info.caseNumber === 1 && caseItem.number === 4, String(caseItem?.number));
-  const counts = await bank.getBankCounts(facultyId);
-  expect("tab count matches the queue", counts.review === before.total);
-
-  const version = await prisma.question.findUniqueOrThrow({ where: { id: f.q2 }, select: { updatedAt: true } });
-  expect("stale version refused", await refused(bank.sendBack(admin, facultyId, f.q2, "Corrige", new Date(0)), "déjà été traitée"));
-  await bank.sendBack(admin, facultyId, f.q2, "Ajoute une explication.", version.updatedAt);
-  const sent = await prisma.question.findUniqueOrThrow({ where: { id: f.q2 }, select: { status: true, reviewNote: true, updatedAt: true } });
-  expect("sent back: still a draft with the comment", sent.status === "DRAFT" && sent.reviewNote === "Ajoute une explication.");
-  expect("…out of the queue", !(await bank.getReviewQueue(facultyId, admin.id)).items.some((i) => i.id === f.q2));
-  expect("…listed as Renvoyée", ids(await list(facultyId, { module: f.moduleId, status: "sentBack" })).join() === f.q2);
-  expect("sending back twice is refused", await refused(bank.sendBack(admin, facultyId, f.q2, "Encore", sent.updatedAt), "déjà été traitée"));
-
-  // The author saves it again: the comment is answered, it comes back to the queue
-  const author = sub ?? admin;
-  const loaded = await questions.getQuestionForEdit(author, facultyId, f.q2);
-  const saved = await questions.updateQuestion(author, facultyId, f.q2, questionFieldsSchema.parse({ ...loaded!.question!.values, explanation: "Souffle systolique éjectionnel." }), new Date(loaded!.question!.updatedAt), false);
-  const fixed = await prisma.question.findUniqueOrThrow({ where: { id: f.q2 }, select: { reviewNote: true, updatedAt: true } });
-  expect("author's save clears the comment", saved.ok && fixed.reviewNote === null);
-  expect("…back in the queue", (await bank.getBankCounts(facultyId)).review === before.total);
-
-  await bank.publishReviewed(admin, facultyId, f.q2, fixed.updatedAt);
-  const after = await bank.getReviewQueue(facultyId, admin.id);
-  expect("Publier: published, out of the queue", (await prisma.question.findUniqueOrThrow({ where: { id: f.q2 }, select: { status: true } })).status === "PUBLISHED" && !after.items.some((i) => i.id === f.q2));
-  // Counted once per question (q1 was already reviewed by the bulk publish before)
-  expect("reviewed today counts it", after.reviewedToday === before.reviewedToday + 1, `${before.reviewedToday} → ${after.reviewedToday}`);
-  expect("publishing it again is refused", await refused(bank.publishReviewed(admin, facultyId, f.q2, fixed.updatedAt), "déjà été traitée"));
-  const noteAudit = await prisma.auditLog.count({ where: { entityType: "question", entityId: f.q2, facultyId, createdAt: { gte: startedAt }, action: { in: ["UPDATE", "PUBLISH"] } } });
-  expect("send back and publish audited", noteAudit >= 3);
 }
 
 async function checkTrash(admin: Actor, f: Fixture) {
   console.log("Delete, trash, restore");
   const deleted = await bank.bulkDelete(admin, facultyId, [f.q1, f.q4]);
-  expect("two drafts deleted", deleted.changed === 2 && deleted.touchedPublished === false);
+  expect("two questions deleted", deleted.changed === 2);
   const live = await prisma.question.findMany({ where: { examId: f.examId, deletedAt: null, clinicalCaseId: null }, orderBy: { position: "asc" }, select: { position: true } });
   const casePos = (await prisma.clinicalCase.findUniqueOrThrow({ where: { id: f.caseId }, select: { position: true } })).position;
   expect("exam renumbered without gaps", [...live.map((q) => q.position), casePos].sort().join() === "1,2,3", [...live.map((q) => q.position), casePos].join());
@@ -212,16 +155,15 @@ async function checkTrash(admin: Actor, f: Fixture) {
 
   const restored = await bank.restoreQuestion(admin, facultyId, f.q1);
   const q1 = await prisma.question.findUniqueOrThrow({ where: { id: f.q1 }, select: { deletedAt: true, position: true, status: true } });
-  expect("restored at the end of its exam, status kept", q1.deletedAt === null && q1.position === 4 && q1.status === "DRAFT" && !restored.leftCase, String(q1.position));
+  expect("restored at the end of its exam, live", q1.deletedAt === null && q1.position === 4 && q1.status === "PUBLISHED" && !restored.restoredCase, String(q1.position));
 
-  // Its case deleted meanwhile (soft: a deleted question still points to it) → back standalone, as a draft
-  await prisma.question.update({ where: { id: f.q4 }, data: { status: "PUBLISHED" } });
+  // Its case deleted meanwhile (soft: a deleted question still points to it) → the case comes back with it
   await cases.deleteCase(admin, facultyId, f.caseId);
   const caseRow = await prisma.clinicalCase.findUniqueOrThrow({ where: { id: f.caseId }, select: { deletedAt: true } });
   expect("case soft-deleted", caseRow.deletedAt !== null);
   const r4 = await bank.restoreQuestion(admin, facultyId, f.q4);
-  const q4 = await prisma.question.findUniqueOrThrow({ where: { id: f.q4 }, select: { clinicalCaseId: true, status: true, deletedAt: true } });
-  expect("case gone: restored standalone and as a draft", r4.leftCase && q4.clinicalCaseId === null && q4.status === "DRAFT" && q4.deletedAt === null);
+  const q4 = await prisma.question.findUniqueOrThrow({ where: { id: f.q4 }, select: { clinicalCaseId: true, status: true, deletedAt: true, clinicalCase: { select: { deletedAt: true } } } });
+  expect("case gone: restored with its case, live", r4.restoredCase && q4.clinicalCaseId === f.caseId && q4.clinicalCase?.deletedAt === null && q4.status === "PUBLISHED" && q4.deletedAt === null);
   if (otherFacultyId) expect("restore from another faculty refused", await refused(bank.restoreQuestion(admin, otherFacultyId, f.q1), "corbeille"));
 }
 
@@ -256,7 +198,6 @@ async function main() {
     await checkSearch(f);
     await checkScope(admin, f);
     await checkBulk(admin, sub, f);
-    await checkReview(admin, sub, f);
     await checkTrash(admin, f);
   } catch (error) {
     failures++;

@@ -20,10 +20,10 @@ export interface AdminExamRow {
   isFreeSample: boolean;
   /** ISO date. */
   createdAt: string;
-  /** Published, not deleted. */
+  /** Who created it (sub admins edit and delete their own exams only); null: unknown. */
+  createdById: string | null;
+  /** Questions students get (not deleted). */
   published: number;
-  /** Drafts, not deleted. */
-  drafts: number;
   /** Soft-deleted questions (they still block a delete and a module change). */
   deleted: number;
   cases: number;
@@ -45,7 +45,7 @@ export interface AdminExamPage {
   window: PageWindow;
   /** Every exam, whatever the filters. */
   totalAll: number;
-  /** Published questions of every exam. */
+  /** Questions of every exam. */
   publishedAll: number;
   /** Workspace: exams of the faculty holding the viewer's questions ("Mes examens"). */
   mineAll?: number;
@@ -71,7 +71,7 @@ export interface ExamFormOptions {
 
 export interface CoverageCell {
   period: ExamPeriod;
-  exam: { id: string; published: number; drafts: number; assignee?: ExamAssignee | null } | null;
+  exam: { id: string; published: number; assignee?: ExamAssignee | null } | null;
 }
 
 export interface CoverageGrid {
@@ -91,8 +91,6 @@ export interface ExamCoverage {
 // Exam page
 // ------------------------------------------------------------
 
-export type OutlineStatus = "PUBLISHED" | "DRAFT";
-
 export interface OutlineQuestion {
   id: string;
   position: number;
@@ -100,7 +98,6 @@ export interface OutlineQuestion {
   /** First characters of the statement. */
   excerpt: string;
   courseName: string;
-  status: OutlineStatus;
   noExplanation: boolean;
   openReports: number;
   /** Who typed it (ownership: sub admins edit and move their own items only). */
@@ -150,7 +147,6 @@ export interface PreviewQuestion {
   imageUrl: string | null;
   imageAlt: string | null;
   courseName: string;
-  status: OutlineStatus;
   options: { label: string; text: string }[];
 }
 

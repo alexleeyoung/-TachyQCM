@@ -142,7 +142,6 @@ describe("coverage", () => {
     examYear,
     period,
     published: 1,
-    drafts: 0,
   });
 
   it("counts filled cells of every module's grid, an empty module as an empty grid", () => {

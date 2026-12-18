@@ -48,7 +48,6 @@ export async function getYearTree(facultyId: string, yearSlug: string | undefine
     prisma.$queryRaw<AdminCourse[]>`
       SELECT c.id, c.module_id AS "moduleId", c.name, c.sort_order AS "sortOrder",
              COALESCE(q.published, 0)::int AS "published",
-             COALESCE(q.drafts, 0)::int AS "drafts",
              COALESCE(q.total, 0)::int AS "questionsTotal",
              COALESCE(q.exams, 0)::int AS "examsCount",
              (SELECT COUNT(*) FROM session_courses sc WHERE sc.course_id = c.id)::int AS "sessionsCount",
@@ -56,8 +55,7 @@ export async function getYearTree(facultyId: string, yearSlug: string | undefine
       FROM courses c
       JOIN modules m ON m.id = c.module_id
       LEFT JOIN LATERAL (
-        SELECT COUNT(*) FILTER (WHERE status = 'PUBLISHED' AND deleted_at IS NULL) AS published,
-               COUNT(*) FILTER (WHERE status = 'DRAFT' AND deleted_at IS NULL) AS drafts,
+        SELECT COUNT(*) FILTER (WHERE deleted_at IS NULL) AS published,
                COUNT(*) AS total,
                COUNT(DISTINCT exam_id) FILTER (WHERE deleted_at IS NULL) AS exams
         FROM questions WHERE course_id = c.id

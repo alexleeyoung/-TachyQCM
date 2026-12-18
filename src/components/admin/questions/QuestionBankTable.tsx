@@ -8,7 +8,7 @@ import { DataTable, type Column } from "@/components/admin/kit/DataTable";
 import { Pagination } from "@/components/admin/kit/Pagination";
 import { RelativeTime } from "@/components/admin/kit/RelativeTime";
 import { RowMenu } from "@/components/admin/kit/RowControls";
-import { BankStatusBadge, QuestionTypeBadge, WarningIcons } from "@/components/admin/questions/BankBadges";
+import { QuestionTypeBadge, WarningIcons } from "@/components/admin/questions/BankBadges";
 import { BankToolbar } from "@/components/admin/questions/BankToolbar";
 import { BulkBar } from "@/components/admin/questions/BulkBar";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -25,13 +25,12 @@ interface QuestionBankTableProps {
   /** Live questions of the faculty (picks the empty-state text). */
   totalAll: number;
   now: number;
-  canPublish: boolean;
   /** "Mes questions" (workspace): one author's questions, no author column, back to the list after saving. */
   mine?: boolean;
 }
 
 /** Tab "Toutes": search, filters, the table with checkboxes and the bulk action bar. */
-export function QuestionBankTable({ page, size, options, views, activeView, totalAll, now, canPublish, mine = false }: QuestionBankTableProps) {
+export function QuestionBankTable({ page, size, options, views, activeView, totalAll, now, mine = false }: QuestionBankTableProps) {
   const { path } = useWorkPaths();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   // Only ids of the page shown count (a new page or a refresh drops the others)
@@ -61,7 +60,6 @@ export function QuestionBankTable({ page, size, options, views, activeView, tota
       ),
     },
     { key: "exam", header: "Examen", className: "text-xs text-muted-foreground whitespace-nowrap", cell: (r) => r.examLabel },
-    { key: "status", header: "Statut", cell: (r) => <BankStatusBadge row={r} /> },
     { key: "author", header: "Auteur", className: "max-w-32 truncate text-xs text-muted-foreground", cell: (r) => r.authorName ?? "—" },
     { key: "updated", header: "Modifiée", className: "text-xs text-muted-foreground whitespace-nowrap", cell: (r) => <RelativeTime iso={r.updatedAt} now={now} /> },
     { key: "warnings", header: <span className="sr-only">Alertes</span>, cell: (r) => <WarningIcons row={r} /> },
@@ -102,9 +100,7 @@ export function QuestionBankTable({ page, size, options, views, activeView, tota
             <span key="where" className="flex items-center gap-2">
               <QuestionTypeBadge type={r.type} inCase={r.inCase} /> {r.courseName} · {r.examLabel}
             </span>,
-            <span key="status" className="flex items-center gap-2">
-              <BankStatusBadge row={r} /> <WarningIcons row={r} />
-            </span>,
+            <WarningIcons key="warnings" row={r} />,
           ],
         })}
         rowActions={(r) => (
@@ -126,7 +122,7 @@ export function QuestionBankTable({ page, size, options, views, activeView, tota
       />
       {page.total > 0 && <Pagination total={page.total} window={page.window} size={size} />}
       {selectedRows.length > 0 && (
-        <BulkBar rows={selectedRows} courses={options.courses} canPublish={canPublish} canSendToReview={mine} onClear={() => setPicked(new Set())} />
+        <BulkBar rows={selectedRows} courses={options.courses} onClear={() => setPicked(new Set())} />
       )}
     </div>
   );

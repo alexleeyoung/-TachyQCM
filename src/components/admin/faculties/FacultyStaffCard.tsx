@@ -84,7 +84,7 @@ export function FacultyStaffCard({ facultyId, facultySlug, facultyName, staff }:
                 </span>
                 <span className="flex items-center gap-3">
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {plural(member.drafts, "brouillon")} · {member.published} publiée{member.published > 1 ? "s" : ""}
+                    {plural(member.published, "question")}
                   </span>
                   <Button variant="ghost" size="sm" onClick={() => setRemoving(member)} aria-label={`Retirer ${member.name ?? member.email}`}>
                     <UserMinus /> Retirer

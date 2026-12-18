@@ -25,7 +25,7 @@ function changeText(from: Role, to: AssignableRole, facultyNames: string[]): str
     const where = facultyNames.length > 0 ? facultyNames.join(", ") : "les facultés choisies";
     const session =
       from === "USER" ? " Son appareil est déconnecté maintenant : sa prochaine connexion ouvre l'espace Questions." : " Le changement s'applique à sa prochaine page.";
-    return `Il pourra écrire des questions (en brouillon) dans ${where}, sans accès au panneau admin.${session}`;
+    return `Il pourra créer des examens et publier des questions dans ${where}, sans accès au panneau admin.${session}`;
   }
   const lost = from === "ADMIN" ? "le panneau admin" : "l'espace Questions";
   return `Il perd ${lost} dès sa prochaine page et redevient un étudiant (ses abonnements restent). Les questions qu'il a écrites restent les siennes.`;

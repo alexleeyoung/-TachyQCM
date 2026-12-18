@@ -11,14 +11,12 @@ import {
   ListOrdered,
   Plus,
   Stethoscope,
-  TriangleAlert,
   UserRound,
 } from "lucide-react";
 
 import { MoveToPositionDialog } from "@/components/admin/cases/MoveToPositionDialog";
 import { useOrdering, type Ordering } from "@/components/admin/cases/use-ordering";
 import { ReorderButtons, RowMenu } from "@/components/admin/kit/RowControls";
-import { StatusBadge } from "@/components/admin/kit/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,11 +58,6 @@ interface ExamOutlineProps {
 type Viewer = { id: string; role: Role };
 
 type CaseItem = Extract<OutlineItem, { kind: "case" }>;
-
-/** Some questions published, some drafts: students get the case without the drafts. */
-export function isMixedCase(questions: Pick<OutlineQuestion, "status">[]): boolean {
-  return questions.some((q) => q.status === "PUBLISHED") && questions.some((q) => q.status === "DRAFT");
-}
 
 function caseLabel(c: CaseItem): string {
   return `Cas clinique ${c.number}`;
@@ -225,7 +218,6 @@ export function QuestionRow({ q, number, href, controls }: { q: OutlineQuestion;
             <span className="sr-only">{plural(q.openReports, "signalement")} ouvert{q.openReports > 1 ? "s" : ""}</span>
           </span>
         )}
-        <StatusBadge status={q.status === "PUBLISHED" ? "published" : "draft"} />
         {/* Above the row's link box */}
         {controls && <div className="relative z-10 ml-auto flex items-center sm:ml-0">{controls}</div>}
       </div>
@@ -242,7 +234,6 @@ interface CaseBlockProps {
 }
 
 function CaseBlock({ item, numbers, paths, controls, questionControls }: CaseBlockProps) {
-  const mixed = isMixedCase(item.questions);
   return (
     <li className="p-2">
       <div className="rounded-xl border border-l-4 border-l-cas-clinique">
@@ -258,12 +249,6 @@ function CaseBlock({ item, numbers, paths, controls, questionControls }: CaseBlo
             <span title="Avec image">
               <ImageIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
               <span className="sr-only">Avec image</span>
-            </span>
-          )}
-          {mixed && (
-            <span className="flex items-center gap-1 text-xs text-warning" title="Le cas sera servi incomplet (brouillons non publiés)">
-              <TriangleAlert className="size-3.5" aria-hidden="true" />
-              <span className="max-sm:sr-only">Incomplet</span>
             </span>
           )}
           {controls && <div className="relative z-10 flex items-center">{controls}</div>}

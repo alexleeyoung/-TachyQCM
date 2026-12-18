@@ -7,7 +7,6 @@ import { useState } from "react";
 import { UndoImportDialog, type UndoTarget } from "@/components/admin/import/UndoImportDialog";
 import { DataTable } from "@/components/admin/kit/DataTable";
 import { RelativeTime } from "@/components/admin/kit/RelativeTime";
-import { StatusBadge } from "@/components/admin/kit/StatusBadge";
 import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import { Button } from "@/components/ui/button";
 import { plural } from "@/lib/format";
@@ -18,10 +17,7 @@ function rowsLabel(row: ImportHistoryRow): string {
   return row.skipped > 0 ? `${base} · ${row.skipped} exclue${row.skipped > 1 ? "s" : ""}` : base;
 }
 
-function Status({ row }: { row: ImportHistoryRow }) {
-  if (row.undoneAt) return <span className="text-sm text-muted-foreground">Annulé</span>;
-  return <StatusBadge status={row.published ? "published" : "draft"} />;
-}
+const statusText = (row: ImportHistoryRow) => (row.undoneAt ? "Annulé" : "Publiées");
 
 /** This faculty's imports (a sub admin's own with `mine`), newest first, with "Annuler" during 24 h. */
 export function ImportHistory({ rows, now, mine = false }: { rows: ImportHistoryRow[]; now: number; mine?: boolean }) {
@@ -29,7 +25,7 @@ export function ImportHistory({ rows, now, mine = false }: { rows: ImportHistory
   const [undoing, setUndoing] = useState<UndoTarget | null>(null);
   const undoButton = (row: ImportHistoryRow) =>
     row.canUndo ? (
-      <Button variant="ghost" size="sm" onClick={() => setUndoing({ id: row.id, questions: row.questions, published: row.published })}>
+      <Button variant="ghost" size="sm" onClick={() => setUndoing({ id: row.id, questions: row.questions })}>
         <Undo2 /> Annuler
       </Button>
     ) : null;
@@ -57,11 +53,11 @@ export function ImportHistory({ rows, now, mine = false }: { rows: ImportHistory
           { key: "file", header: "Fichier", cell: (r) => <span className="line-clamp-1 break-all text-muted-foreground">{r.fileName}</span> },
           { key: "rows", header: "Lignes", cell: (r) => rowsLabel(r) },
           ...(mine ? [] : [{ key: "author", header: "Auteur", cell: (r: ImportHistoryRow) => r.authorName ?? "—" }]),
-          { key: "status", header: "Statut", cell: (r) => <Status row={r} /> },
+          { key: "status", header: "Statut", cell: (r) => <span className={r.undoneAt ? "text-muted-foreground" : undefined}>{statusText(r)}</span> },
         ]}
         mobileCard={(r) => ({
           title: r.examLabel,
-          meta: [`${rowsLabel(r)} · ${r.fileName}`, r.undoneAt ? "Annulé" : r.published ? "Publiées" : "En brouillon"],
+          meta: [`${rowsLabel(r)} · ${r.fileName}`, statusText(r)],
         })}
         rowActions={undoButton}
         empty={{

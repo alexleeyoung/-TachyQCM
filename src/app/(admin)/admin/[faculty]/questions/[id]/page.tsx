@@ -24,7 +24,7 @@ export default function EditQuestionPage({ params, searchParams }: PageProps<"/a
 
 async function EditQuestionContent({ params, searchParams }: { params: Promise<{ faculty: string; id: string }>; searchParams: Promise<Params> }) {
   const [user, { faculty: slug, id }, query] = await Promise.all([requirePermission("question.editOwn"), params, searchParams]);
-  // Opened from the review queue or the reports inbox ("Modifier"): saving comes back to it, on this question
+  // Opened from the reports inbox ("Modifier"): saving comes back to it, on this question
   const from = first(query.from);
   const faculty = await resolveAdminFaculty(slug);
   // A question of another faculty (or soft-deleted) is not found here
@@ -46,12 +46,7 @@ async function EditQuestionContent({ params, searchParams }: { params: Promise<{
           newQuestion: caseId ? adminFacultyPath(faculty.slug, `/cases/${caseId}/questions/new`) : adminFacultyPath(faculty.slug, `/exams/${examId}/questions/new`),
           questionBase: adminFacultyPath(faculty.slug, "/questions/"),
           clinicalCase: caseId ? adminFacultyPath(faculty.slug, `/cases/${caseId}`) : undefined,
-          back:
-            from === "review"
-              ? { href: adminFacultyPath(faculty.slug, `/questions?tab=review&id=${encodeURIComponent(id)}`), label: "File à relire" }
-              : from === "reports"
-                ? { href: reportsBackPath(faculty.slug, id), label: "Signalements" }
-                : undefined,
+          back: from === "reports" ? { href: reportsBackPath(faculty.slug, id), label: "Signalements" } : undefined,
         }}
       />
       <EntityHistory types={["question", "question_report"]} entityId={id} className="mx-auto mt-6 w-full max-w-7xl" />

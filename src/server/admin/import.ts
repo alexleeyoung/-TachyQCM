@@ -17,7 +17,7 @@ import { examLabel } from "@/lib/sessions/exams";
 import { writeAudits, type AuditEntry } from "@/server/audit";
 import { readImportFile } from "@/server/admin/import-file";
 import { appendPlace, compactExam, lockExam } from "@/server/admin/ordering";
-import { SIMILAR_MIN_LENGTH, SIMILAR_THRESHOLD, type Actor } from "@/server/admin/questions";
+import { markExamPublished, SIMILAR_MIN_LENGTH, SIMILAR_THRESHOLD, type Actor } from "@/server/admin/questions";
 import { NOT_IN_FACULTY } from "@/server/admin/scope";
 import { listFacultyExams } from "@/server/admin/exams";
 import type { CommitImportResult, ImportExamOption, ImportHistoryRow, ImportPreview, PreviewFileResult, UndoImportResult } from "@/types/admin-import";
@@ -33,7 +33,6 @@ type Db = Tx | typeof prisma;
 const TX = { timeout: 45_000, maxWait: 15_000 };
 
 export const NOT_ALLOWED = "Tu ne peux pas importer de questions.";
-export const DRAFTS_ONLY = "Tes questions importées restent en brouillon : un admin les publie.";
 export const NOT_YOUR_IMPORT = "Tu ne peux annuler que tes propres imports.";
 
 /** Ids written by hand so one statement per table creates the whole import (cuid-like). */
@@ -72,7 +71,7 @@ export async function listImportExams(facultyId: string): Promise<ImportExamOpti
       studyYearName: e.studyYearName,
       moduleId: e.moduleId,
       moduleName: e.moduleName,
-      questionsCount: e.published + e.drafts,
+      questionsCount: e.published,
     }));
 }
 
@@ -154,12 +153,9 @@ export interface CommitInput {
   rows: readonly RawRow[];
   /** Rows the admin excluded (history only). */
   skipped: number;
-  publish: boolean;
-  /** Sub admins: drafts straight into the review queue. Admin drafts are always in it. */
-  sendToReview?: boolean;
 }
 
-function questionSnapshot(q: ImportQuestion, status: string) {
+function questionSnapshot(q: ImportQuestion) {
   return {
     type: q.type,
     courseId: q.courseId,
@@ -168,24 +164,17 @@ function questionSnapshot(q: ImportQuestion, status: string) {
     explanation: q.explanation,
     imageUrl: null,
     imageAlt: null,
-    status,
     options: q.options.map((o) => ({ label: o.label, text: o.text, isCorrect: o.isCorrect })),
   };
 }
 
 /**
  * Cases, questions and options appended after the exam's last block, in one transaction:
- * nothing is saved when anything fails. Refused while a row has an error.
- * Sub admins (workspace part 4) import drafts only, owned by them (questions and cases).
+ * nothing is saved when anything fails, and students get the whole import at once. Refused
+ * while a row has an error. Questions and cases belong to whoever imports them.
  */
 export async function commitImport(actor: Actor, facultyId: string, input: CommitInput, now: Date = new Date()): Promise<CommitImportResult> {
   if (!can(actor.role, "question.importOwn")) throw new AdminError(NOT_ALLOWED);
-  if (input.publish && !(can(actor.role, "question.import") && can(actor.role, "question.publish"))) throw new AdminError(DRAFTS_ONLY);
-  const publish = input.publish;
-  const status = publish ? "PUBLISHED" : "DRAFT";
-  // Admin drafts count as ready anyway (`isReadyForReview`); a sub admin chooses
-  const sentToReview = !publish && !can(actor.role, "question.publish") && input.sendToReview === true;
-  const readyForReviewAt = sentToReview ? now : null;
 
   return prisma.$transaction(async (tx) => {
     const exam = await findExam(tx, facultyId, input.examId);
@@ -214,10 +203,8 @@ export async function commitImport(actor: Actor, facultyId: string, input: Commi
         statement: q.statement,
         answerText: q.answerText,
         explanation: q.explanation,
-        status,
         createdById: actor.id,
         updatedById: actor.id,
-        readyForReviewAt,
         createdAt: now,
         updatedAt: now,
       });
@@ -228,11 +215,8 @@ export async function commitImport(actor: Actor, facultyId: string, input: Commi
         action: "CREATE",
         entityType: "question",
         entityId: id,
-        after: { examId: exam.id, clinicalCaseId: caseId, position, ...questionSnapshot(q, status), ...(sentToReview ? { readyForReview: true } : {}) },
+        after: { examId: exam.id, clinicalCaseId: caseId, position, ...questionSnapshot(q) },
       });
-      if (publish) {
-        audits.push({ actorId: actor.id, facultyId, action: "PUBLISH", entityType: "question", entityId: id, before: { status: "DRAFT" }, after: { status: "PUBLISHED" } });
-      }
     };
 
     for (const block of blocks) {
@@ -250,7 +234,7 @@ export async function commitImport(actor: Actor, facultyId: string, input: Commi
     if (cases.length > 0) await tx.clinicalCase.createMany({ data: cases });
     await tx.question.createMany({ data: questions });
     if (options.length > 0) await tx.option.createMany({ data: options });
-    if (publish) await tx.exam.updateMany({ where: { id: exam.id, publishedAt: null }, data: { publishedAt: now } });
+    await markExamPublished(tx, exam.id, now);
 
     const importId = newId();
     const questionIds = questions.map((q) => q.id);
@@ -263,7 +247,7 @@ export async function commitImport(actor: Actor, facultyId: string, input: Commi
         questionsCount: questionIds.length,
         casesCount: caseIds.length,
         skippedCount: input.skipped,
-        published: publish,
+        published: true, // dropped in step 2 of direct publish
         questionIds,
         caseIds,
         createdById: actor.id,
@@ -283,14 +267,12 @@ export async function commitImport(actor: Actor, facultyId: string, input: Commi
         questions: questionIds.length,
         cases: caseIds.length,
         skipped: input.skipped,
-        published: publish,
-        ...(sentToReview ? { readyForReview: true } : {}),
         questionIds,
         caseIds,
       },
     });
     await writeAudits(tx, audits);
-    return { importId, examId: exam.id, questions: questionIds.length, cases: caseIds.length, published: publish, sentToReview };
+    return { importId, examId: exam.id, questions: questionIds.length, cases: caseIds.length };
   }, TX);
 }
 
@@ -321,7 +303,7 @@ export async function undoImport(actor: Actor, facultyId: string, importId: stri
     }
 
     await lockExam(tx, imp.examId);
-    const live = await tx.question.findMany({ where: { id: { in: imp.questionIds }, deletedAt: null }, select: { id: true, status: true } });
+    const live = await tx.question.findMany({ where: { id: { in: imp.questionIds }, deletedAt: null }, select: { id: true } });
     await tx.question.updateMany({ where: { id: { in: live.map((q) => q.id) } }, data: { deletedAt: now, updatedById: actor.id } });
 
     // Its cases go too, unless questions typed (or moved) there since still live in them
@@ -337,11 +319,11 @@ export async function undoImport(actor: Actor, facultyId: string, importId: stri
 
     await tx.questionImport.update({ where: { id: importId }, data: { undoneAt: now, undoneById: actor.id }, select: { id: true } });
     await writeAudits(tx, [
-      ...live.map((q): AuditEntry => ({ actorId: actor.id, facultyId, action: "DELETE", entityType: "question", entityId: q.id, before: { status: q.status, importId } })),
+      ...live.map((q): AuditEntry => ({ actorId: actor.id, facultyId, action: "DELETE", entityType: "question", entityId: q.id, before: { importId } })),
       ...emptied.map((id): AuditEntry => ({ actorId: actor.id, facultyId, action: "DELETE", entityType: "clinical_case", entityId: id, before: { importId } })),
       { actorId: actor.id, facultyId, action: "UPDATE", entityType: "import", entityId: importId, before: { undoneAt: null }, after: { undoneAt: now.toISOString(), questions: live.length, cases: emptied.length } },
     ]);
-    return { questions: live.length, wasPublished: live.some((q) => q.status === "PUBLISHED") };
+    return { questions: live.length };
   }, TX);
 }
 
@@ -365,7 +347,6 @@ export async function listImports(facultyId: string, now: Date = new Date(), sco
       questionsCount: true,
       casesCount: true,
       skippedCount: true,
-      published: true,
       exam: { select: { id: true, examYear: true, period: true, kind: true, module: { select: { name: true } } } },
       createdBy: { select: { name: true, email: true } },
     },
@@ -380,7 +361,6 @@ export async function listImports(facultyId: string, now: Date = new Date(), sco
     questions: r.questionsCount,
     cases: r.casesCount,
     skipped: r.skippedCount,
-    published: r.published,
     authorName: r.createdBy?.name ?? r.createdBy?.email ?? null,
     canUndo: canUndoImport(r, now),
   }));

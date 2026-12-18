@@ -69,7 +69,7 @@ describe("image fields of the forms", () => {
     const values = { ...emptyForm(), type: "QROC" as const, courseId: "c", statement: "Quel est le diagnostic ?", answerText: "IDM", imageUrl: "u", imageAlt: " ECG " };
     expect(questionFieldsSchema.parse(values)).toMatchObject({ imageUrl: "u", imageAlt: "ECG" });
     expect(isBlankForm({ ...emptyForm(), imageUrl: "u" })).toBe(false);
-    const saved = formFromSaved({ type: "QROC", courseId: "c", statement: "s", options: [], answerText: "a", explanation: null, status: "DRAFT", imageUrl: "u", imageAlt: null });
+    const saved = formFromSaved({ type: "QROC", courseId: "c", statement: "s", options: [], answerText: "a", explanation: null, imageUrl: "u", imageAlt: null });
     expect(saved).toMatchObject({ imageUrl: "u", imageAlt: "" });
   });
 

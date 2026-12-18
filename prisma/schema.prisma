@@ -163,6 +163,7 @@ model User {
   questionsUpdated    Question[]           @relation("QuestionUpdatedBy")
   questionsReviewed   Question[]           @relation("QuestionReviewedBy")
   casesCreated        ClinicalCase[]       @relation("CaseCreatedBy")
+  examsCreated        Exam[]               @relation("ExamCreatedBy")
   studySessions      StudySession[]
   favorites           Favorite[]
   notes               QuestionNote[]
@@ -499,9 +500,13 @@ model Exam {
   period       ExamPeriod
   isFreeSample Boolean    @default(false) @map("is_free_sample") // visible without subscription
   createdAt    DateTime   @default(now()) @map("created_at")
-  publishedAt  DateTime?  @map("published_at") // when its first questions were published ("Nouveau" badges)
+  publishedAt  DateTime?  @map("published_at") // when its first question was saved ("Nouveau" badges)
+  // Who created it (direct publish): sub admins edit and delete their own exams only;
+  // null (author unknown) = admins only
+  createdById  String?    @map("created_by_id")
 
   module        Module         @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  createdBy     User?          @relation("ExamCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   clinicalCases ClinicalCase[]
   questions     Question[]
   sessionExams  SessionExam[]
@@ -510,6 +515,7 @@ model Exam {
 
   @@unique([moduleId, kind, examYear, period])
   @@index([moduleId, examYear])
+  @@index([createdById])
   @@map("exams")
 }
 
@@ -548,7 +554,7 @@ model Question {
   imageAlt       String?        @map("image_alt") // screen-reader text of the image
   explanation    String?        @db.Text
   answerText     String?        @map("answer_text") @db.Text // model answer for QROC
-  status         QuestionStatus @default(DRAFT)
+  status         QuestionStatus @default(PUBLISHED) // always PUBLISHED since direct publish; dropped in its step 2
   createdById    String?        @map("created_by_id")
   updatedById    String?        @map("updated_by_id")
   createdAt      DateTime       @default(now()) @map("created_at")

@@ -8,25 +8,23 @@ import {
   algiersDayStart,
   idQuery,
   likeContains,
-  type BankListTab,
+  type BankTab,
   type BankSort,
   type BankState,
   type BankType,
 } from "@/lib/admin/question-bank";
-import { formFromSaved } from "@/lib/admin/question-form";
 import { pageWindow } from "@/lib/admin/table-url";
-import { can, canEditQuestion } from "@/lib/permissions";
+import { canEditCase, canEditQuestion } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { searchTerms } from "@/lib/sessions/exam-filters";
 import { examLabel } from "@/lib/sessions/exams";
-import { algiersDay } from "@/lib/streak";
 import { writeAudit, writeAudits, type AuditEntry } from "@/server/audit";
 import { appendPlace, compactExam, lockExam } from "@/server/admin/ordering";
 import { NOT_IN_FACULTY } from "@/server/admin/scope";
-import { NOT_YOURS, readyAudit, SIMILAR_THRESHOLD, type Actor } from "@/server/admin/questions";
-import type { BankCounts, BankOptions, EditorBankCounts, BankPage, BankRow, BulkResult, ReviewItem, ReviewQueue } from "@/types/admin-question-bank";
+import { markExamPublished, NOT_YOURS, SIMILAR_THRESHOLD, type Actor } from "@/server/admin/questions";
+import type { BankCounts, BankOptions, BankPage, BankRow, BulkResult } from "@/types/admin-question-bank";
 
-// Question bank, review queue and trash of one faculty (admin part 7). Every read starts
+// Question bank and trash of one faculty (admin part 7). Every read starts
 // from `fy.faculty_id = <faculty>`; every write first checks that all the ids it got
 // belong to the faculty (one count, refused as a whole otherwise).
 
@@ -36,11 +34,8 @@ const TX = { timeout: 20_000 };
 
 export const SOME_NOT_IN_FACULTY = "Certaines questions sont introuvables dans cette faculté (supprimées ou d'une autre faculté).";
 export const COURSE_NOT_SHARED = "Ce cours n'appartient pas au module de toutes les questions choisies.";
-export const ALREADY_REVIEWED = "Cette question a changé ou a déjà été traitée. La file a été mise à jour.";
 export const NOT_DELETED = "Cette question n'est pas dans la corbeille.";
-
-/** Questions loaded by the review queue at once (the count says how many wait in all). */
-export const REVIEW_QUEUE_SIZE = 50;
+export const CASE_DELETED_NOT_YOURS = "Son cas clinique a été supprimé : demande à un admin de la restaurer.";
 
 // ------------------------------------------------------------
 // Shared SQL
@@ -55,28 +50,8 @@ const FROM = Prisma.sql`
   JOIN courses c ON c.id = q.course_id
   LEFT JOIN users u ON u.id = q.created_by_id`;
 
-/** `isReadyForReview` in SQL (needs the author joined as `u`): sent by its author, or written by an admin / a deleted account. */
-const READY = Prisma.sql`(q.ready_for_review_at IS NOT NULL OR u.id IS NULL OR u.role = 'ADMIN')`;
-
-const AWAITING_REVIEW = Prisma.sql`q.deleted_at IS NULL AND q.status = 'DRAFT' AND q.review_note IS NULL AND ${READY}`;
-
-const SENT_BACK = Prisma.sql`q.deleted_at IS NULL AND q.status = 'DRAFT' AND q.review_note IS NOT NULL`;
-
-/** `isAwaitingReview` as a Prisma filter (review queue, faculty home counts). */
-export function awaitingReviewWhere(facultyId: string) {
-  return {
-    deletedAt: null,
-    status: "DRAFT" as const,
-    reviewNote: null,
-    exam: { module: { facultyYear: { facultyId } } },
-    OR: [{ readyForReviewAt: { not: null } }, { createdById: null }, { createdBy: { role: "ADMIN" as const } }],
-  };
-}
-
-function tabCondition(tab: BankListTab): Prisma.Sql {
+function tabCondition(tab: BankTab): Prisma.Sql {
   if (tab === "trash") return Prisma.sql`q.deleted_at IS NOT NULL`;
-  if (tab === "review") return AWAITING_REVIEW;
-  if (tab === "sentBack") return SENT_BACK;
   return Prisma.sql`q.deleted_at IS NULL`;
 }
 
@@ -111,16 +86,6 @@ function typeCondition(types: string[]): Prisma.Sql {
   return Prisma.sql`(${Prisma.join(parts, " OR ")})`;
 }
 
-function statusCondition(statuses: string[]): Prisma.Sql {
-  const parts = statuses.map((s) => {
-    if (s === "published") return Prisma.sql`q.status = 'PUBLISHED'`;
-    if (s === "draft") return Prisma.sql`(q.status = 'DRAFT' AND q.review_note IS NULL AND NOT ${READY})`;
-    if (s === "review") return Prisma.sql`(q.status = 'DRAFT' AND q.review_note IS NULL AND ${READY})`;
-    return Prisma.sql`(q.status = 'DRAFT' AND q.review_note IS NOT NULL)`;
-  });
-  return Prisma.sql`(${Prisma.join(parts, " OR ")})`;
-}
-
 const FLAG_SQL: Record<string, Prisma.Sql> = {
   noExplanation: Prisma.sql`(q.explanation IS NULL OR btrim(q.explanation) = '')`,
   image: Prisma.sql`q.image_url IS NOT NULL`,
@@ -141,7 +106,6 @@ function filterConditions(state: BankState, scope: BankScope = {}): Prisma.Sql[]
   if (f.exam.length) where.push(Prisma.sql`e.id IN (${Prisma.join(f.exam)})`);
   if (f.kind.length) where.push(Prisma.sql`e.kind::text IN (${Prisma.join(f.kind)})`);
   if (f.type.length) where.push(typeCondition(f.type));
-  if (f.status.length) where.push(statusCondition(f.status));
   for (const flag of f.flag) where.push(FLAG_SQL[flag]);
   const { createdFrom, createdTo, updatedFrom, updatedTo } = state.dates;
   if (createdFrom) where.push(Prisma.sql`q.created_at >= ${algiersDayStart(createdFrom)}`);
@@ -157,11 +121,8 @@ const SORT_SQL: Record<BankSort, Prisma.Sql> = {
   oldest: Prisma.sql`q.created_at ASC, q.id`,
 };
 
-function orderFor(tab: BankListTab, sort: BankSort): Prisma.Sql {
+function orderFor(tab: BankTab, sort: BankSort): Prisma.Sql {
   if (tab === "trash") return Prisma.sql`q.deleted_at DESC, q.id`;
-  if (tab === "review") return SORT_SQL.oldest;
-  // Sent back the longest ago first: they've waited for their author the longest
-  if (tab === "sentBack") return Prisma.sql`q.reviewed_at ASC NULLS FIRST, q.id`;
   return SORT_SQL[sort];
 }
 
@@ -174,11 +135,6 @@ type RawRow = {
   statement: string;
   type: BankRow["type"];
   inCase: boolean;
-  status: BankRow["status"];
-  reviewNote: string | null;
-  reviewedByName: string | null;
-  reviewedAt: Date | null;
-  ready: boolean;
   courseId: string;
   courseName: string;
   moduleId: string;
@@ -197,7 +153,7 @@ type RawRow = {
   total: bigint;
 };
 
-async function queryPage(facultyId: string, tab: BankListTab, state: BankState, scope: BankScope, skip: number, take: number): Promise<RawRow[]> {
+async function queryPage(facultyId: string, tab: BankTab, state: BankState, scope: BankScope, skip: number, take: number): Promise<RawRow[]> {
   const where = [Prisma.sql`fy.faculty_id = ${facultyId}`, tabCondition(tab), ...filterConditions(state, scope)];
   // Who deleted it: the latest DELETE audit row (bulk or editor), else the last editor
   const deletedBy =
@@ -208,9 +164,6 @@ async function queryPage(facultyId: string, tab: BankListTab, state: BankState, 
       : Prisma.sql`NULL`;
   return prisma.$queryRaw<RawRow[]>`
     SELECT q.id, q.statement, q.question_type::text AS "type", (q.clinical_case_id IS NOT NULL) AS "inCase",
-           q.status::text AS "status", q.review_note AS "reviewNote",
-           (SELECT COALESCE(ru.name, ru.email) FROM users ru WHERE ru.id = q.reviewed_by_id) AS "reviewedByName",
-           q.reviewed_at AS "reviewedAt", ${READY} AS "ready",
            c.id AS "courseId", c.name AS "courseName", m.id AS "moduleId", m.name AS "moduleName",
            e.id AS "examId", e.exam_year AS "examYear", e.period::text AS "period",
            COALESCE(u.name, u.email) AS "authorName",
@@ -249,11 +202,6 @@ function toRow(r: RawRow, similar: Set<string>): BankRow {
     excerpt: excerpt(r.statement, 200),
     type: r.type,
     inCase: r.inCase,
-    status: r.status,
-    reviewNote: r.reviewNote,
-    reviewedByName: r.reviewedByName,
-    reviewedAt: r.reviewedAt?.toISOString() ?? null,
-    ready: r.ready,
     courseId: r.courseId,
     courseName: r.courseName,
     moduleId: r.moduleId,
@@ -277,7 +225,7 @@ function toRow(r: RawRow, similar: Set<string>): BankRow {
  * (`COUNT(*) OVER ()`), then the look-alike check for the page's rows only. A page past
  * the end is clamped to the last one. `scope.authorId`: "Mes questions" (one author only).
  */
-export async function listQuestionsAdmin(facultyId: string, tab: BankListTab, state: BankState, scope: BankScope = {}): Promise<BankPage> {
+export async function listQuestionsAdmin(facultyId: string, tab: BankTab, state: BankState, scope: BankScope = {}): Promise<BankPage> {
   const skip = (state.page - 1) * state.size;
   let rows = await queryPage(facultyId, tab, state, scope, skip, state.size);
   let total = Number(rows[0]?.total ?? 0);
@@ -292,33 +240,18 @@ export async function listQuestionsAdmin(facultyId: string, tab: BankListTab, st
   return { rows: rows.map((r) => toRow(r, similar)), total, window };
 }
 
-/** Tab counts: live questions, drafts waiting for review, trash. */
-export async function getBankCounts(facultyId: string): Promise<BankCounts> {
-  const [row] = await prisma.$queryRaw<{ all: number; review: number; trash: number }[]>`
+/** Tab counts: live questions and trash (`scope.authorId`: "Mes questions"). */
+export async function getBankCounts(facultyId: string, scope: BankScope = {}): Promise<BankCounts> {
+  const author = scope.authorId ? Prisma.sql`AND q.created_by_id = ${scope.authorId}` : Prisma.empty;
+  const [row] = await prisma.$queryRaw<BankCounts[]>`
     SELECT COUNT(*) FILTER (WHERE q.deleted_at IS NULL)::int AS "all",
-           COUNT(*) FILTER (WHERE ${AWAITING_REVIEW})::int AS "review",
            COUNT(*) FILTER (WHERE q.deleted_at IS NOT NULL)::int AS "trash"
     FROM questions q
     JOIN exams e ON e.id = q.exam_id
     JOIN modules m ON m.id = e.module_id
     JOIN faculty_years fy ON fy.id = m.faculty_year_id
-    LEFT JOIN users u ON u.id = q.created_by_id
-    WHERE fy.faculty_id = ${facultyId}`;
-  return row ?? { all: 0, review: 0, trash: 0 };
-}
-
-/** Tab counts of "Mes questions": one author's live, sent-back and deleted questions in the faculty. */
-export async function getEditorBankCounts(facultyId: string, authorId: string): Promise<EditorBankCounts> {
-  const [row] = await prisma.$queryRaw<EditorBankCounts[]>`
-    SELECT COUNT(*) FILTER (WHERE q.deleted_at IS NULL)::int AS "all",
-           COUNT(*) FILTER (WHERE ${SENT_BACK})::int AS "sentBack",
-           COUNT(*) FILTER (WHERE q.deleted_at IS NOT NULL)::int AS "trash"
-    FROM questions q
-    JOIN exams e ON e.id = q.exam_id
-    JOIN modules m ON m.id = e.module_id
-    JOIN faculty_years fy ON fy.id = m.faculty_year_id
-    WHERE fy.faculty_id = ${facultyId} AND q.created_by_id = ${authorId}`;
-  return row ?? { all: 0, sentBack: 0, trash: 0 };
+    WHERE fy.faculty_id = ${facultyId} ${author}`;
+  return row ?? { all: 0, trash: 0 };
 }
 
 /** Levels, modules, courses, exams and authors of the faculty, for the filters and the course dialog. */
@@ -357,7 +290,7 @@ export async function getBankOptions(facultyId: string): Promise<BankOptions> {
 }
 
 // ------------------------------------------------------------
-// Read: the review queue
+// Read: exam order (reports inbox)
 // ------------------------------------------------------------
 
 /** Number of each question in its exam, and its case's place, for every exam involved (2 queries). */
@@ -387,75 +320,6 @@ export async function examOrders(examIds: string[]) {
   return { place, cases: new Map(cases.map((c) => [c.id, c])) };
 }
 
-/**
- * The oldest drafts waiting for review (first 50), as students will see them with their
- * correction, the total waiting and what this admin reviewed today (Algiers day).
- */
-export async function getReviewQueue(facultyId: string, actorId: string, now: Date = new Date()): Promise<ReviewQueue> {
-  const where = awaitingReviewWhere(facultyId);
-  const [total, reviewedToday, questions] = await Promise.all([
-    prisma.question.count({ where }),
-    prisma.question.count({
-      where: { reviewedById: actorId, reviewedAt: { gte: algiersDayStart(algiersDay(now)) }, exam: { module: { facultyYear: { facultyId } } } },
-    }),
-    prisma.question.findMany({
-      where,
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      take: REVIEW_QUEUE_SIZE,
-      select: {
-        id: true,
-        examId: true,
-        clinicalCaseId: true,
-        courseId: true,
-        questionType: true,
-        statement: true,
-        answerText: true,
-        explanation: true,
-        imageUrl: true,
-        imageAlt: true,
-        status: true,
-        createdAt: true,
-        updatedAt: true,
-        createdBy: { select: { name: true, email: true } },
-        course: { select: { name: true } },
-        exam: { select: { examYear: true, period: true, kind: true, module: { select: { name: true } } } },
-        options: { orderBy: { label: "asc" }, select: { label: true, text: true, isCorrect: true } },
-      },
-    }),
-  ]);
-  const { place, cases } = await examOrders([...new Set(questions.map((q) => q.examId))]);
-
-  const items = questions.map((q): ReviewItem => {
-    const at = place.get(q.id) ?? { number: 1, total: 1, caseNumber: null, index: 0, caseSize: 0 };
-    const kase = q.clinicalCaseId ? cases.get(q.clinicalCaseId) : undefined;
-    const exam = { moduleName: q.exam.module.name, examYear: q.exam.examYear, period: q.exam.period, kind: q.exam.kind };
-    return {
-      id: q.id,
-      values: formFromSaved({ ...q, type: q.questionType }),
-      updatedAt: q.updatedAt.toISOString(),
-      createdAt: q.createdAt.toISOString(),
-      authorName: q.createdBy?.name ?? q.createdBy?.email ?? null,
-      number: at.number,
-      total: at.total,
-      courseName: q.course.name,
-      examAdminLabel: examAdminLabel(exam),
-      examStudentLabel: examLabel(exam),
-      examId: q.examId,
-      clinicalCase:
-        kase && at.caseNumber
-          ? {
-              id: kase.id,
-              statement: kase.statement,
-              imageUrl: kase.imageUrl,
-              imageAlt: kase.imageAlt,
-              info: { caseNumber: at.caseNumber, index: at.index, total: at.caseSize, first: true, last: at.index === at.caseSize },
-            }
-          : null,
-    };
-  });
-  return { total, reviewedToday, items };
-}
-
 // ------------------------------------------------------------
 // Write: shared checks
 // ------------------------------------------------------------
@@ -464,13 +328,10 @@ interface TargetRow {
   id: string;
   examId: string;
   moduleId: string;
-  status: "DRAFT" | "PUBLISHED";
   courseId: string;
   createdById: string | null;
   clinicalCaseId: string | null;
   position: number;
-  reviewNote: string | null;
-  readyForReviewAt: Date | null;
 }
 
 /**
@@ -479,9 +340,8 @@ interface TargetRow {
  */
 async function loadTargets(tx: Tx, facultyId: string, ids: readonly string[], deleted = false): Promise<TargetRow[]> {
   const rows = await tx.$queryRaw<TargetRow[]>`
-    SELECT q.id, q.exam_id AS "examId", e.module_id AS "moduleId", q.status::text AS "status", q.course_id AS "courseId",
-           q.created_by_id AS "createdById", q.clinical_case_id AS "clinicalCaseId", q.position,
-           q.review_note AS "reviewNote", q.ready_for_review_at AS "readyForReviewAt"
+    SELECT q.id, q.exam_id AS "examId", e.module_id AS "moduleId", q.course_id AS "courseId",
+           q.created_by_id AS "createdById", q.clinical_case_id AS "clinicalCaseId", q.position
     FROM questions q
     JOIN exams e ON e.id = q.exam_id
     JOIN modules m ON m.id = e.module_id
@@ -498,10 +358,6 @@ function assertCanEdit(actor: Actor, rows: readonly TargetRow[]): void {
   if (rows.some((r) => !canEditQuestion(actor, r.createdById))) throw new AdminError(NOT_YOURS);
 }
 
-function assertCanPublish(actor: Actor): void {
-  if (!can(actor.role, "question.publish")) throw new AdminError("Seuls les administrateurs publient des questions.");
-}
-
 /** Exams of the questions, locked in a fixed order (two bulk actions never wait on each other in a cycle). */
 async function lockExams(tx: Tx, examIds: Iterable<string>): Promise<string[]> {
   const sorted = [...new Set(examIds)].sort();
@@ -509,71 +365,9 @@ async function lockExams(tx: Tx, examIds: Iterable<string>): Promise<string[]> {
   return sorted;
 }
 
-/** Publishes drafts: reviewed now by the actor, comment cleared, exams marked "Nouveau" the first time. */
-async function publishRows(tx: Tx, actor: Actor, facultyId: string, drafts: readonly TargetRow[], now: Date): Promise<void> {
-  if (drafts.length === 0) return;
-  await tx.question.updateMany({
-    where: { id: { in: drafts.map((d) => d.id) } },
-    data: { status: "PUBLISHED", reviewNote: null, reviewedById: actor.id, reviewedAt: now, updatedById: actor.id, updatedAt: now },
-  });
-  // Roadmap rule: the first published question of an exam sets its publishedAt, once
-  await tx.exam.updateMany({ where: { id: { in: [...new Set(drafts.map((d) => d.examId))] }, publishedAt: null }, data: { publishedAt: now } });
-  await writeAudits(
-    tx,
-    drafts.map((d): AuditEntry => ({
-      actorId: actor.id,
-      facultyId,
-      action: "PUBLISH",
-      entityType: "question",
-      entityId: d.id,
-      before: { status: "DRAFT" },
-      after: { status: "PUBLISHED" },
-    })),
-  );
-}
-
 // ------------------------------------------------------------
 // Write: bulk actions (one transaction, one audit row per question)
 // ------------------------------------------------------------
-
-/** "Publier": drafts become visible to students; already published ones are skipped. */
-export async function bulkPublish(actor: Actor, facultyId: string, ids: readonly string[], now: Date = new Date()): Promise<BulkResult> {
-  assertCanPublish(actor);
-  return prisma.$transaction(async (tx) => {
-    const rows = await loadTargets(tx, facultyId, ids);
-    const drafts = rows.filter((r) => r.status === "DRAFT");
-    await publishRows(tx, actor, facultyId, drafts, now);
-    return { changed: drafts.length, skipped: rows.length - drafts.length, touchedPublished: drafts.length > 0 };
-  }, TX);
-}
-
-/** "Repasser en brouillon": students stop getting them in new sessions; sessions already made keep them. */
-export async function bulkUnpublish(actor: Actor, facultyId: string, ids: readonly string[], now: Date = new Date()): Promise<BulkResult> {
-  assertCanPublish(actor);
-  return prisma.$transaction(async (tx) => {
-    const rows = await loadTargets(tx, facultyId, ids);
-    const published = rows.filter((r) => r.status === "PUBLISHED");
-    if (published.length > 0) {
-      await tx.question.updateMany({
-        where: { id: { in: published.map((r) => r.id) } },
-        data: { status: "DRAFT", updatedById: actor.id, updatedAt: now },
-      });
-      await writeAudits(
-        tx,
-        published.map((r): AuditEntry => ({
-          actorId: actor.id,
-          facultyId,
-          action: "UPDATE",
-          entityType: "question",
-          entityId: r.id,
-          before: { status: "PUBLISHED" },
-          after: { status: "DRAFT" },
-        })),
-      );
-    }
-    return { changed: published.length, skipped: rows.length - published.length, touchedPublished: published.length > 0 };
-  }, TX);
-}
 
 /** "Changer de cours": the course must belong to the module of every chosen question. */
 export async function bulkChangeCourse(actor: Actor, facultyId: string, ids: readonly string[], courseId: string, now: Date = new Date()): Promise<BulkResult> {
@@ -599,7 +393,7 @@ export async function bulkChangeCourse(actor: Actor, facultyId: string, ids: rea
         })),
       );
     }
-    return { changed: moving.length, skipped: rows.length - moving.length, touchedPublished: moving.some((r) => r.status === "PUBLISHED") };
+    return { changed: moving.length, skipped: rows.length - moving.length };
   }, TX);
 }
 
@@ -619,28 +413,10 @@ export async function bulkDelete(actor: Actor, facultyId: string, ids: readonly 
         action: "DELETE",
         entityType: "question",
         entityId: r.id,
-        before: { status: r.status, courseId: r.courseId, clinicalCaseId: r.clinicalCaseId, position: r.position },
+        before: { courseId: r.courseId, clinicalCaseId: r.clinicalCaseId, position: r.position },
       })),
     );
-    return { changed: rows.length, skipped: 0, touchedPublished: rows.some((r) => r.status === "PUBLISHED") };
-  }, TX);
-}
-
-/**
- * "Envoyer en relecture" (S3): the author's working drafts enter the admin review queue.
- * Published, sent-back (they are fixed by saving them) and already ready drafts are skipped.
- */
-export async function bulkSendToReview(actor: Actor, facultyId: string, ids: readonly string[], now: Date = new Date()): Promise<BulkResult> {
-  return prisma.$transaction(async (tx) => {
-    const rows = await loadTargets(tx, facultyId, ids);
-    assertCanEdit(actor, rows);
-    const sending = rows.filter((r) => r.status === "DRAFT" && r.reviewNote === null && r.readyForReviewAt === null);
-    if (sending.length > 0) {
-      // updatedAt untouched: the question itself didn't change (an open editor stays valid)
-      await tx.question.updateMany({ where: { id: { in: sending.map((r) => r.id) } }, data: { readyForReviewAt: now } });
-      await writeAudits(tx, sending.map((r) => readyAudit(actor.id, facultyId, r.id)));
-    }
-    return { changed: sending.length, skipped: rows.length - sending.length, touchedPublished: false };
+    return { changed: rows.length, skipped: 0 };
   }, TX);
 }
 
@@ -650,17 +426,16 @@ export async function bulkSendToReview(actor: Actor, facultyId: string, ids: rea
 
 export interface RestoreResult {
   examId: string;
-  status: "DRAFT" | "PUBLISHED";
-  /** Its case was deleted meanwhile: it comes back standalone, as a draft. */
-  leftCase: boolean;
-  touchedPublished: boolean;
+  /** Its case had been deleted: it came back with the question. */
+  restoredCase: boolean;
 }
 
 /**
- * "Restaurer": back at the end of its exam (or of its case, when the case still exists).
- * When the case was deleted meanwhile, it comes back standalone and as a draft, so
- * students never get a case question without its case. Its course always exists
- * (Restrict foreign key; merges move deleted questions too).
+ * "Restaurer": back for students at the end of its exam, or of its case. A case deleted
+ * meanwhile comes back with it (it is only soft-deleted while deleted questions point to
+ * it), so students never get a case question without its case; sub admins only when the
+ * case is theirs too. Its course always exists (Restrict foreign key; merges move deleted
+ * questions too).
  */
 export async function restoreQuestion(actor: Actor, facultyId: string, id: string, now: Date = new Date()): Promise<RestoreResult> {
   return prisma.$transaction(async (tx) => {
@@ -669,78 +444,44 @@ export async function restoreQuestion(actor: Actor, facultyId: string, id: strin
     });
     assertCanEdit(actor, [row]);
     await lockExam(tx, row.examId);
-    const caseAlive = row.clinicalCaseId
-      ? (await tx.clinicalCase.count({ where: { id: row.clinicalCaseId, deletedAt: null } })) === 1
-      : false;
-    const leftCase = row.clinicalCaseId !== null && !caseAlive;
-    const caseId = caseAlive ? row.clinicalCaseId : null;
-    const position = await appendPlace(tx, row.examId, caseId);
-    const status = leftCase ? "DRAFT" : row.status;
+    const restoredCase = row.clinicalCaseId !== null && (await restoreCase(tx, actor, facultyId, row.examId, row.clinicalCaseId));
+    const position = await appendPlace(tx, row.examId, row.clinicalCaseId);
 
     await tx.question.update({
       where: { id },
-      data: { deletedAt: null, position, clinicalCaseId: caseId, status, updatedById: actor.id, updatedAt: now },
+      // Step 1 only (status is dropped in step 2): a draft deleted before direct publish
+      data: { deletedAt: null, position, status: "PUBLISHED", updatedById: actor.id, updatedAt: now },
       select: { id: true },
     });
-    if (status === "PUBLISHED") await tx.exam.updateMany({ where: { id: row.examId, publishedAt: null }, data: { publishedAt: now } });
+    await markExamPublished(tx, row.examId, now);
     await writeAudit(tx, {
       actorId: actor.id,
       facultyId,
       action: "UPDATE",
       entityType: "question",
       entityId: id,
-      before: { deleted: true, status: row.status, clinicalCaseId: row.clinicalCaseId, position: row.position },
-      after: { deleted: false, status, clinicalCaseId: caseId, position },
+      before: { deleted: true, clinicalCaseId: row.clinicalCaseId, position: row.position },
+      after: { deleted: false, clinicalCaseId: row.clinicalCaseId, position },
     });
-    return { examId: row.examId, status, leftCase, touchedPublished: status === "PUBLISHED" };
+    return { examId: row.examId, restoredCase };
   }, TX);
 }
 
-// ------------------------------------------------------------
-// Write: review queue
-// ------------------------------------------------------------
-
-/** The queue's question, unchanged since the admin read it and still waiting. */
-async function loadWaiting(tx: Tx, facultyId: string, id: string, expectedUpdatedAt: Date): Promise<TargetRow> {
-  const [row] = await loadTargets(tx, facultyId, [id]);
-  const current = await tx.question.findUniqueOrThrow({ where: { id }, select: { status: true, reviewNote: true, updatedAt: true } });
-  if (current.status !== "DRAFT" || current.reviewNote !== null || current.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
-    throw new AdminError(ALREADY_REVIEWED);
-  }
-  return row;
-}
-
-/** "Publier" (Enter) in the review queue. */
-export async function publishReviewed(actor: Actor, facultyId: string, id: string, expectedUpdatedAt: Date, now: Date = new Date()): Promise<void> {
-  assertCanPublish(actor);
-  await prisma.$transaction(async (tx) => {
-    const row = await loadWaiting(tx, facultyId, id, expectedUpdatedAt);
-    await publishRows(tx, actor, facultyId, [row], now);
-  }, TX);
-}
-
-/**
- * "Renvoyer": the draft goes back to its author with the comment. It leaves the queue
- * until its author saves it again (saving clears the comment).
- */
-export async function sendBack(actor: Actor, facultyId: string, id: string, note: string, expectedUpdatedAt: Date, now: Date = new Date()): Promise<void> {
-  assertCanPublish(actor);
-  await prisma.$transaction(async (tx) => {
-    await loadWaiting(tx, facultyId, id, expectedUpdatedAt);
-    await tx.question.update({
-      where: { id },
-      // Out of the queue until its author fixes it (saving sends it back: readyAfterSave)
-      data: { reviewNote: note, reviewedById: actor.id, reviewedAt: now, updatedAt: now, readyForReviewAt: null },
-      select: { id: true },
-    });
-    await writeAudit(tx, {
-      actorId: actor.id,
-      facultyId,
-      action: "UPDATE",
-      entityType: "question",
-      entityId: id,
-      before: { reviewNote: null },
-      after: { reviewNote: note },
-    });
-  }, TX);
+/** Brings a deleted case back at the end of its exam (false: it was live). The exam must be locked. */
+async function restoreCase(tx: Tx, actor: Actor, facultyId: string, examId: string, caseId: string): Promise<boolean> {
+  const clinicalCase = await tx.clinicalCase.findUniqueOrThrow({ where: { id: caseId }, select: { deletedAt: true, createdById: true, position: true } });
+  if (clinicalCase.deletedAt === null) return false;
+  if (!canEditCase(actor, clinicalCase.createdById)) throw new AdminError(CASE_DELETED_NOT_YOURS);
+  const position = await appendPlace(tx, examId);
+  await tx.clinicalCase.update({ where: { id: caseId }, data: { deletedAt: null, position }, select: { id: true } });
+  await writeAudit(tx, {
+    actorId: actor.id,
+    facultyId,
+    action: "UPDATE",
+    entityType: "clinical_case",
+    entityId: caseId,
+    before: { deleted: true, position: clinicalCase.position },
+    after: { deleted: false, position },
+  });
+  return true;
 }

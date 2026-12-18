@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { deleteExamAction } from "@/actions/admin/exams";
 import { BlockedDelete } from "@/components/admin/kit/BlockedDelete";
 import { ConfirmDialog } from "@/components/admin/kit/ConfirmDialog";
-import { useAdminFacultyPath, useFaculty } from "@/components/faculty/FacultyProvider";
+import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import { examAdminLabel } from "@/lib/admin/exams";
 import { plural } from "@/lib/format";
 import { kindLabel } from "@/lib/sessions/filters";
@@ -22,7 +22,7 @@ export interface ExamBlocked {
 
 /** What still points to an exam (soft-deleted questions included), from its row. */
 export function examUsage(exam: AdminExamRow) {
-  return { questions: exam.published + exam.drafts + exam.deleted, cases: exam.cases };
+  return { questions: exam.published + exam.deleted, cases: exam.cases };
 }
 
 /** "Il contient 12 questions et 1 cas clinique." */
@@ -37,12 +37,12 @@ function reasonOf(b: ExamBlocked): string {
 }
 
 export function ExamBlockedDelete({ blocked, showLink = true }: { blocked: ExamBlocked; showLink?: boolean }) {
-  const adminPath = useAdminFacultyPath();
+  const { path } = useWorkPaths();
   return (
     <BlockedDelete
       title={`Impossible de supprimer « ${blocked.label} »`}
       reason={reasonOf(blocked)}
-      links={showLink ? [{ href: adminPath(`/exams/${blocked.id}`), label: "Voir son contenu" }] : []}
+      links={showLink ? [{ href: path(`/exams/${blocked.id}`), label: "Voir son contenu" }] : []}
     />
   );
 }
@@ -58,7 +58,7 @@ interface ExamDeleteDialogProps {
 export function ExamDeleteDialog({ exam, onOpenChange, onBlocked, onDeleted }: ExamDeleteDialogProps) {
   const [pending, startTransition] = useTransition();
   const label = exam ? examAdminLabel(exam) : "";
-  const { slug: faculty } = useFaculty();
+  const { slug: faculty } = useWorkPaths();
 
   function remove() {
     if (!exam) return;
@@ -77,7 +77,7 @@ export function ExamDeleteDialog({ exam, onOpenChange, onBlocked, onDeleted }: E
       open={exam !== null}
       onOpenChange={onOpenChange}
       title={`Supprimer « ${label} » ?`}
-      description={`${exam ? kindLabel(exam.kind) : ""} · ${exam?.studyYearName ?? ""}. L'examen est vide : il disparaîtra de l'administration.`}
+      description={`${exam ? kindLabel(exam.kind) : ""} · ${exam?.studyYearName ?? ""}. L'examen est vide : il disparaîtra de la liste.`}
       confirmLabel="Supprimer"
       destructive
       pending={pending}

@@ -261,7 +261,6 @@ interface HealthRaw {
   name: string;
   isActive: boolean;
   published: number;
-  drafts: number;
   withoutExplanation: number;
   emptyExams: number;
   openReports: number;
@@ -273,7 +272,6 @@ export async function loadContentHealth(facultyId: string, now: Date = new Date(
     prisma.$queryRaw<HealthRaw[]>`
       SELECT fy.id, y.slug, y.name, fy.is_active AS "isActive",
              COALESCE(q.published, 0)::int AS "published",
-             COALESCE(q.drafts, 0)::int AS "drafts",
              COALESCE(q.without_explanation, 0)::int AS "withoutExplanation",
              (SELECT COUNT(*) FROM exams e JOIN modules m ON m.id = e.module_id
                WHERE m.faculty_year_id = fy.id
@@ -287,9 +285,8 @@ export async function loadContentHealth(facultyId: string, now: Date = new Date(
       FROM faculty_years fy
       JOIN study_years y ON y.id = fy.study_year_id
       LEFT JOIN LATERAL (
-        SELECT COUNT(*) FILTER (WHERE qq.status = 'PUBLISHED') AS published,
-               COUNT(*) FILTER (WHERE qq.status = 'DRAFT') AS drafts,
-               COUNT(*) FILTER (WHERE qq.status = 'PUBLISHED' AND COALESCE(btrim(qq.explanation), '') = '') AS without_explanation
+        SELECT COUNT(*) AS published,
+               COUNT(*) FILTER (WHERE COALESCE(btrim(qq.explanation), '') = '') AS without_explanation
         FROM questions qq JOIN exams e ON e.id = qq.exam_id JOIN modules m ON m.id = e.module_id
         WHERE m.faculty_year_id = fy.id AND qq.deleted_at IS NULL
       ) q ON true
@@ -297,8 +294,7 @@ export async function loadContentHealth(facultyId: string, now: Date = new Date(
       ORDER BY y.sort_order, y.name`,
     prisma.$queryRaw<CoverageExamRow[]>`
       SELECT e.id, e.module_id AS "moduleId", e.kind::text AS "kind", e.exam_year AS "examYear", e.period::text AS "period",
-             COUNT(qq.id) FILTER (WHERE qq.status = 'PUBLISHED')::int AS "published",
-             COUNT(qq.id) FILTER (WHERE qq.status = 'DRAFT')::int AS "drafts"
+             COUNT(qq.id)::int AS "published"
       FROM exams e
       JOIN modules m ON m.id = e.module_id
       JOIN faculty_years fy ON fy.id = m.faculty_year_id
@@ -311,7 +307,6 @@ export async function loadContentHealth(facultyId: string, now: Date = new Date(
     label: levelShort(l),
     hidden: !l.isActive,
     published: l.published,
-    drafts: l.drafts,
     withoutExplanation: l.withoutExplanation,
     emptyExams: l.emptyExams,
     openReports: l.openReports,

@@ -25,7 +25,7 @@ export default function EditorExamPreviewPage({ params }: PageProps<"/redaction/
   );
 }
 
-/** The exam as students see it, without the answers (drafts outlined). */
+/** The exam as students see it, without the answers. */
 async function PreviewContent({ params }: { params: Promise<{ faculty: string; id: string }> }) {
   const { faculty: slug, id } = await params;
   const { faculty } = await requireFacultyAccess("editor.access", slug);
@@ -57,9 +57,7 @@ async function PreviewContent({ params }: { params: Promise<{ faculty: string; i
         <EyeOff aria-hidden="true" />
         <AlertTitle>Lecture seule, sans les réponses</AlertTitle>
         <AlertDescription>
-          {exam.drafts > 0
-            ? `Les brouillons (${exam.drafts}) ont un cadre orange en pointillés : les étudiants ne les voient qu'une fois publiés par un admin.`
-            : "Tout est publié : c'est exactement ce que voient les étudiants, une question à la fois."}
+          C&apos;est exactement ce que voient les étudiants, une question à la fois.
         </AlertDescription>
       </Alert>
       {items.length === 0 ? <p className="text-sm text-muted-foreground">Cet examen n&apos;a encore aucune question.</p> : <ExamPreviewList items={items} />}

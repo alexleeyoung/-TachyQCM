@@ -193,7 +193,6 @@ export interface CoverageExamRow {
   examYear: number;
   period: ExamPeriod;
   published: number;
-  drafts: number;
 }
 
 /**

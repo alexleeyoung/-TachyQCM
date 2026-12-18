@@ -26,19 +26,16 @@ export function examAdminLabel(exam: { moduleName: string; examYear: number; per
 // Content state
 // ------------------------------------------------------------
 
-export const EXAM_CONTENTS = ["empty", "drafts", "complete"] as const;
+export const EXAM_CONTENTS = ["empty", "filled"] as const;
 export type ExamContent = (typeof EXAM_CONTENTS)[number];
 
 export const EXAM_CONTENT_LABELS: Record<ExamContent, string> = {
   empty: "Vide",
-  drafts: "Avec brouillons",
-  complete: "Complet",
+  filled: "Avec questions",
 };
 
-/** Vide: no question; Avec brouillons: at least one draft; Complet: published questions only. */
-export function examContent(exam: Pick<AdminExamRow, "published" | "drafts">): ExamContent {
-  if (exam.drafts > 0) return "drafts";
-  return exam.published > 0 ? "complete" : "empty";
+export function examContent(exam: Pick<AdminExamRow, "published">): ExamContent {
+  return exam.published > 0 ? "filled" : "empty";
 }
 
 // ------------------------------------------------------------
@@ -124,7 +121,7 @@ const SORTERS: Record<ExamSort, (a: AdminExamRow, b: AdminExamRow) => number> = 
   module: (a, b) =>
     a.studyYearOrder - b.studyYearOrder || a.moduleName.localeCompare(b.moduleName, "fr") || compareExamYear(a, b),
   year: (a, b) => compareExamYear(a, b) || a.moduleName.localeCompare(b.moduleName, "fr"),
-  fewest: (a, b) => a.published + a.drafts - (b.published + b.drafts) || compareRecent(a, b),
+  fewest: (a, b) => a.published - b.published || compareRecent(a, b),
 };
 
 export function sortExamRows(rows: AdminExamRow[], sort: ExamSort): AdminExamRow[] {
@@ -205,7 +202,7 @@ const BASE_PERIODS: ExamPeriod[] = ["P1", "P2", "P3", "RATTRAPAGE", "SYNTHESE"];
 /** At least this many years shown, so the gaps of recent years are visible. */
 const MIN_YEARS_SHOWN = 5;
 
-type CoverageExam = Pick<AdminExamRow, "id" | "kind" | "examYear" | "period" | "published" | "drafts" | "assignee">;
+type CoverageExam = Pick<AdminExamRow, "id" | "kind" | "examYear" | "period" | "published" | "assignee">;
 
 /** The kind with the most exams in the module (ties: Externat first). */
 export function pickCoverageKind(exams: Pick<AdminExamRow, "kind">[]): SourceKind {
@@ -239,7 +236,7 @@ export function buildCoverage(moduleExams: CoverageExam[], kind: SourceKind, now
         const exam = byCell.get(`${year}:${period}`);
         return {
           period,
-          exam: exam ? { id: exam.id, published: exam.published, drafts: exam.drafts, assignee: exam.assignee ?? null } : null,
+          exam: exam ? { id: exam.id, published: exam.published, assignee: exam.assignee ?? null } : null,
         };
       }),
     });

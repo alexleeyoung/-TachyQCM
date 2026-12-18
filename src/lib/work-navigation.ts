@@ -22,7 +22,7 @@ import { ADMIN_ROOT, adminFacultyPath, EDITOR_ROOT, editorFacultyPath } from "@/
 import { can, type Permission } from "@/lib/permissions";
 import type { WorkView } from "@/lib/view";
 
-export type WorkBadge = "receipts" | "reports" | "sentBack" | "requests" | "comments";
+export type WorkBadge = "receipts" | "reports" | "comments";
 
 export interface WorkNavItem {
   label: string;
@@ -64,8 +64,8 @@ function adminFacultyNav(slug: string): WorkNavSection[] {
         { label: "Codes", href: path("/codes"), icon: KeyRound, permission: "codes.generate", ready: true },
         { label: "Signalements", href: path("/reports"), icon: Flag, permission: "reports.handleAny", ready: true, badge: "reports" },
         { label: "Commentaires", href: path("/comments"), icon: MessagesSquare, permission: "comments.moderate", ready: true, badge: "comments" },
-        // Sub admins of the faculty: numbers, exam assignments and their requests
-        { label: "Équipe", href: path("/team"), icon: UsersRound, permission: "structure.manage", ready: true, badge: "requests" },
+        // Sub admins of the faculty: numbers and exam assignments
+        { label: "Équipe", href: path("/team"), icon: UsersRound, permission: "structure.manage", ready: true },
       ],
     },
   ];
@@ -103,7 +103,7 @@ function editorNav(slug: string | null): WorkNavSection[] {
         { label: "Accueil", href: path("/"), icon: House, permission: "editor.access", ready: true, exact: true },
         // A question always starts from an exam ("+ Question" on the exam page)
         { label: "Examens", href: path("/exams"), icon: FileStack, permission: "question.create", ready: true, alsoActiveOn: [path("/cases")] },
-        { label: "Mes questions", href: path("/questions"), icon: FilePenLine, permission: "question.editOwn", ready: true, badge: "sentBack" },
+        { label: "Mes questions", href: path("/questions"), icon: FilePenLine, permission: "question.editOwn", ready: true },
         { label: "Import", href: path("/import"), icon: Upload, permission: "question.importOwn", ready: true },
         { label: "Signalements", href: path("/reports"), icon: Flag, permission: "reports.handleOwn", ready: true, badge: "reports" },
         { label: "Commentaires", href: path("/comments"), icon: MessagesSquare, permission: "comments.moderateOwn", ready: true, badge: "comments" },

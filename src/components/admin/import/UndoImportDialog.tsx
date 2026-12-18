@@ -11,7 +11,6 @@ import { plural } from "@/lib/format";
 export interface UndoTarget {
   id: string;
   questions: number;
-  published: boolean;
 }
 
 interface UndoImportDialogProps {
@@ -45,8 +44,7 @@ export function UndoImportDialog({ target, onClose, onUndone }: UndoImportDialog
         target && (
           <>
             <p>
-              Les {plural(target.questions, "question")} de cet import et ses cas cliniques vont dans la corbeille
-              {target.published ? " : les étudiants ne les verront plus" : ""}.
+              Les {plural(target.questions, "question")} de cet import et ses cas cliniques vont dans la corbeille : les étudiants ne les verront plus.
             </p>
             <p>Refusé si un étudiant a déjà répondu à l&apos;une d&apos;elles.</p>
           </>

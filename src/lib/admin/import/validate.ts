@@ -178,7 +178,6 @@ function checkRow(row: CheckedRow, courseByKey: ReadonlyMap<string, string>, ctx
     options: OPTION_COLUMNS.map((c) => ({ text: cells[c], isCorrect: correct.includes(c) })),
     answerText: type === "QROC" ? cells.reponse_modele : "",
     explanation: cells.explication,
-    status: "DRAFT",
     imageUrl: "",
     imageAlt: "",
   });

@@ -31,7 +31,6 @@ export interface FacultyStaffMember {
   email: string;
   /** ISO date of the assignment. */
   assignedAt: string;
-  drafts: number;
   published: number;
 }
 
@@ -85,7 +84,6 @@ export interface FacultyCardRow extends FacultyRef {
   /** JSON array of FacultyCardLevel (the driver may give it parsed or as text). */
   levels: unknown;
   published: number;
-  drafts: number;
   activeSubscribers: number;
   pendingReceipts: number;
   /** People who left their email and weren't told yet. */
@@ -103,7 +101,6 @@ export interface FacultyCard extends FacultyRef {
   /** Opened levels that are hidden from students. */
   hiddenLevels: number;
   published: number;
-  drafts: number;
   activeSubscribers: number;
   pendingReceipts: number;
   /** Only for a faculty without any level open to students, else null. */

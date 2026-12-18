@@ -30,8 +30,8 @@ export default function EditorExamsPage({ params, searchParams }: PageProps<"/re
 }
 
 /**
- * The faculty's exams, read-only (an admin creates them): a sub admin picks the one they
- * type into. "Mes qst" = their live questions in it; "Mes examens" = only those.
+ * The faculty's exams: a sub admin picks the one they type into, or creates the missing one.
+ * "Mes qst" = their live questions in it; "Mes examens" = only those.
  */
 async function ExamsFrame({ params, searchParams }: { params: Promise<{ faculty: string }>; searchParams: Promise<Params> }) {
   const { user, faculty } = await requireFacultyAccess("editor.access", (await params).faculty);

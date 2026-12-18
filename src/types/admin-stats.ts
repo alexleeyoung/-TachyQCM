@@ -80,7 +80,6 @@ export interface ContentHealthRow {
   label: string;
   hidden: boolean;
   published: number;
-  drafts: number;
   /** Published questions without an explanation. */
   withoutExplanation: number;
   /** Exams without any (live) question. */

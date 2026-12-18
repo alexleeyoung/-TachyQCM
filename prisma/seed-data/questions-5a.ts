@@ -142,8 +142,7 @@ const gyneco: SeedModuleContent = {
       ["Des céphalées intenses", "Des troubles visuels", "Une barre épigastrique", "Une PA systolique ≥ 160 mmHg", "Des œdèmes isolés des chevilles"], "ABCD",
       "Les œdèmes déclives isolés sont fréquents au cours d'une grossesse normale."),
     qroc(PREE, "Quel syndrome associe hémolyse, cytolyse hépatique et thrombopénie ?", "Le HELLP syndrome",
-      "HELLP : Hemolysis, Elevated Liver enzymes, Low Platelets.",
-      { draft: true }),
+      "HELLP : Hemolysis, Elevated Liver enzymes, Low Platelets."),
 
     qcs(HPP, "L'hémorragie du post-partum est définie par une perte sanguine, dans les 24 heures suivant l'accouchement, d'au moins :",
       ["500 mL", "100 mL", "200 mL", "50 mL", "3000 mL"], "A",

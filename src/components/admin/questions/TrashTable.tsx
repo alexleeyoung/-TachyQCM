@@ -8,14 +8,14 @@ import { restoreQuestionAction } from "@/actions/admin/question-bank";
 import { DataTable, type Column } from "@/components/admin/kit/DataTable";
 import { Pagination } from "@/components/admin/kit/Pagination";
 import { RelativeTime } from "@/components/admin/kit/RelativeTime";
-import { BankStatusBadge, QuestionTypeBadge } from "@/components/admin/questions/BankBadges";
+import { QuestionTypeBadge } from "@/components/admin/questions/BankBadges";
 import { useFaculty } from "@/components/faculty/FacultyProvider";
 import { Button } from "@/components/ui/button";
 import type { BankPage, BankRow } from "@/types/admin-question-bank";
 
 /**
  * Tab "Corbeille": soft-deleted questions, newest deletion first, with who deleted them.
- * "Restaurer" puts one back at the end of its exam; nothing here deletes for good
+ * "Restaurer" puts one back at the end of its exam (with its case), live at once; nothing here deletes for good
  * (sessions may contain them).
  */
 export function TrashTable({ page, size, now }: { page: BankPage; size: number; now: number }) {
@@ -30,8 +30,8 @@ export function TrashTable({ page, size, now }: { page: BankPage; size: number; 
       setRestoring(null);
       if (!result.success) return void toast.error(result.error);
       toast.success(
-        result.data.leftCase
-          ? "Question restaurée en brouillon, hors cas : son cas clinique a été supprimé."
+        result.data.restoredCase
+          ? `Question et cas clinique restaurés à la fin de « ${row.examLabel} ».`
           : `Question restaurée à la fin de « ${row.examLabel} ».`,
       );
     });
@@ -47,7 +47,6 @@ export function TrashTable({ page, size, now }: { page: BankPage; size: number; 
     { key: "statement", header: "Énoncé", className: "min-w-64 max-w-md", cell: (r) => <span className="line-clamp-2 text-sm whitespace-normal">{r.excerpt}</span> },
     { key: "type", header: "Type", cell: (r) => <QuestionTypeBadge type={r.type} inCase={r.inCase} /> },
     { key: "exam", header: "Examen", className: "text-xs text-muted-foreground whitespace-nowrap", cell: (r) => r.examLabel },
-    { key: "status", header: "Avant", cell: (r) => <BankStatusBadge row={r} /> },
     { key: "by", header: "Supprimée par", className: "max-w-32 truncate text-xs text-muted-foreground", cell: (r) => r.deletedByName ?? "—" },
     {
       key: "when",

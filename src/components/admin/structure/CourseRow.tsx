@@ -59,7 +59,7 @@ export function CourseRow({ course, isFirst, isLast, otherModules, canMerge, onM
         <ReorderButtons name={course.name} isFirst={isFirst} isLast={isLast} onMove={onMove} />
       </div>
 
-      <div className="min-w-0 flex-1 md:grid md:grid-cols-[1fr_5rem_5rem_5rem] md:items-center md:gap-2">
+      <div className="min-w-0 flex-1 md:grid md:grid-cols-[1fr_5rem_5rem] md:items-center md:gap-2">
         {renaming ? (
           <InlineNameInput
             label={`Renommer ${course.name}`}
@@ -79,10 +79,9 @@ export function CourseRow({ course, isFirst, isLast, otherModules, canMerge, onM
           </p>
         )}
         <Stat value={course.published} label="publiées" />
-        <Stat value={course.drafts} label="brouillons" muted />
         <Stat value={course.examsCount} label="examens" />
         <p className="text-xs text-muted-foreground md:hidden">
-          {plural(course.published, "publiée")} · {plural(course.drafts, "brouillon")} · {plural(course.examsCount, "examen")}
+          {plural(course.published, "publiée")} · {plural(course.examsCount, "examen")}
         </p>
       </div>
 

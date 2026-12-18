@@ -27,9 +27,6 @@ export const commitImportSchema = z.object({
   /** The included rows only. */
   rows: rowsSchema,
   skipped: z.number().int().min(0).max(MAX_IMPORT_ROWS),
-  publish: z.boolean(),
-  /** Sub admin drafts straight into the review queue ("Prête à relire", workspace part 2). */
-  sendToReview: z.boolean().default(false),
 });
 
 export const undoImportSchema = z.object({ id });

@@ -11,7 +11,7 @@
 
 import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL on import
 
-import { emptyForm, type OptionDraft, type QuestionFormValues } from "@/lib/admin/question-form";
+import { emptyForm, type OptionRow, type QuestionFormValues } from "@/lib/admin/question-form";
 import { reportStateFromParams, type ReportTab } from "@/lib/admin/reports";
 import { prisma } from "@/lib/prisma";
 import type { Params } from "@/lib/sessions/url";
@@ -51,7 +51,7 @@ async function refused(promise: Promise<unknown>, message: string): Promise<bool
 
 type Actor = questions.Actor;
 
-const opts = (...rows: [string, boolean?][]): OptionDraft[] => rows.map(([text, isCorrect = false]) => ({ text, isCorrect }));
+const opts = (...rows: [string, boolean?][]): OptionRow[] => rows.map(([text, isCorrect = false]) => ({ text, isCorrect }));
 const values = (patch: Partial<QuestionFormValues>) => questionFieldsSchema.parse({ ...emptyForm(), ...patch });
 
 async function list(faculty: string, tab: ReportTab, params: Params) {
@@ -67,7 +67,7 @@ async function fixture(yearId: string, admin: Actor, students: string[]) {
       admin,
       facultyId,
       exam.id,
-      values({ courseId: course.id, status: "PUBLISHED", explanation: "Car.", options: opts(["Oui", true], ["Non"], ["Peut-être"]), ...patch }),
+      values({ courseId: course.id, explanation: "Car.", options: opts(["Oui", true], ["Non"], ["Peut-être"]), ...patch }),
       new Date(),
     );
     if (!r.ok) throw new Error("create failed");

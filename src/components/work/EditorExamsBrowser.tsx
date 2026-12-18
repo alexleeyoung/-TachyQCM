@@ -1,15 +1,15 @@
 "use client";
 
-import { ClipboardList, Grid3x3, MessageSquarePlus, Table2 } from "lucide-react";
+import { ClipboardList, Grid3x3, Plus, Table2 } from "lucide-react";
 import { useState } from "react";
 
 import { CoverageGrid } from "@/components/admin/exams/CoverageGrid";
+import { ExamFormSheet, type ExamSheetTarget } from "@/components/admin/exams/ExamFormSheet";
 import { ExamTable } from "@/components/admin/exams/ExamTable";
 import { Pagination } from "@/components/admin/kit/Pagination";
 import { TableToolbar } from "@/components/admin/kit/TableToolbar";
 import { useTableParams } from "@/components/admin/kit/use-table-params";
 import { AssignedExamList } from "@/components/work/AssignedExamList";
-import { RequestExamDialog, type ExamRequestPrefill } from "@/components/work/requests/RequestDialogs";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { EXAM_SORT_LABELS, EXAM_SORTS } from "@/lib/admin/exams";
@@ -33,11 +33,11 @@ type EditorExamsBrowserProps = {
 
 /**
  * Workspace exam picker: the exams assigned to the viewer (T1), the admin table and the
- * coverage grid read-only (no create / edit / delete); a missing exam is asked of an admin (T3).
+ * coverage grid. "Nouvel examen" (or an empty cell) creates a missing one, no admin needed.
  */
 export function EditorExamsBrowser(props: EditorExamsBrowserProps) {
   const { setParams } = useTableParams();
-  const [requesting, setRequesting] = useState<ExamRequestPrefill | null>(null);
+  const [sheet, setSheet] = useState<ExamSheetTarget | null>(null);
 
   return (
     <div className="grid gap-4">
@@ -61,8 +61,8 @@ export function EditorExamsBrowser(props: EditorExamsBrowserProps) {
             <Grid3x3 aria-hidden="true" /> Couverture
           </ToggleGroupItem>
         </ToggleGroup>
-        <Button variant="outline" className="h-9" onClick={() => setRequesting({})}>
-          <MessageSquarePlus /> Demander un examen
+        <Button className="h-9" onClick={() => setSheet({ mode: "create" })}>
+          <Plus /> Nouvel examen
         </Button>
       </div>
 
@@ -89,12 +89,12 @@ export function EditorExamsBrowser(props: EditorExamsBrowserProps) {
           {props.page.total > 0 && <Pagination total={props.page.total} window={props.page.window} size={props.size} />}
         </>
       ) : props.coverage ? (
-        <CoverageGrid coverage={props.coverage} options={props.options} onRequest={setRequesting} />
+        <CoverageGrid coverage={props.coverage} options={props.options} onCreate={(prefill) => setSheet({ mode: "create", prefill })} />
       ) : (
         <p className="text-sm text-muted-foreground">Aucun module dans cette faculté pour l&apos;instant. Un admin doit d&apos;abord les créer.</p>
       )}
 
-      <RequestExamDialog faculty={props.faculty} options={props.options} prefill={requesting} onClose={() => setRequesting(null)} />
+      {sheet && <ExamFormSheet target={sheet} options={props.options} onClose={() => setSheet(null)} />}
     </div>
   );
 }

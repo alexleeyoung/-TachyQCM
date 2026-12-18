@@ -1,22 +1,21 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Eye } from "lucide-react";
 import { Suspense } from "react";
 
 import { CourseCoverageCard } from "@/components/admin/exams/CourseCoverageCard";
+import { ExamActions } from "@/components/admin/exams/ExamActions";
 import { ExamOutline } from "@/components/admin/exams/ExamOutline";
 import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { SourceKindBadge } from "@/components/admin/kit/SourceKindBadge";
 import { AssignmentBanner } from "@/components/work/AssignmentBanner";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { examAdminLabel } from "@/lib/admin/exams";
 import { editorFacultyPath } from "@/lib/faculty/paths";
 import { plural } from "@/lib/format";
+import { canEditExam } from "@/lib/permissions";
 import { editorExamPaths } from "@/lib/work/paths";
-import { getExamOutline } from "@/server/admin/exams";
+import { getExamFormOptions, getExamOutline } from "@/server/admin/exams";
 import { requireFacultyAccess } from "@/server/auth";
 import type { OutlineItem } from "@/types/admin-exams";
 
@@ -30,22 +29,21 @@ export default function EditorExamPage({ params }: PageProps<"/redaction/[facult
   );
 }
 
-/** The viewer's own questions in the exam: "Tu as saisi 12 questions sur 18 · 3 brouillons". */
+/** The viewer's own questions in the exam: "Tu as saisi 12 questions sur 18". */
 function ownCounts(items: OutlineItem[], userId: string) {
   const questions = items.flatMap((i) => (i.kind === "question" ? [i.question] : i.questions));
-  const mine = questions.filter((q) => q.createdById === userId);
-  return { total: questions.length, mine: mine.length, drafts: mine.filter((q) => q.status === "DRAFT").length };
+  return { total: questions.length, mine: questions.filter((q) => q.createdById === userId).length };
 }
 
 /**
  * An exam in the workspace: everything already typed (others' items read-only with their
- * author), "+ Question" / "+ Cas" for new drafts. No publish, edit, delete, import or export.
+ * author), "+ Question" / "+ Cas", live at once. "Modifier" / "Supprimer" on the exams they created.
  */
 async function ExamContent({ params }: { params: Promise<{ faculty: string; id: string }> }) {
   const { faculty: slug, id } = await params;
   const { user, faculty } = await requireFacultyAccess("editor.access", slug);
   // An exam of another faculty is not found here
-  const outline = await getExamOutline(faculty.id, id);
+  const [outline, options] = await Promise.all([getExamOutline(faculty.id, id), getExamFormOptions(faculty.id)]);
   if (!outline) notFound();
   const { exam } = outline;
   const label = examAdminLabel(exam);
@@ -64,21 +62,11 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
           <SourceKindBadge kind={exam.kind} /> · {exam.studyYearName}
         </span>
       }
-      actions={
-        <Button variant="outline" asChild>
-          <Link href={editorFacultyPath(faculty.slug, `/exams/${exam.id}/preview`)}>
-            <Eye /> Aperçu étudiant
-          </Link>
-        </Button>
-      }
+      actions={<ExamActions exam={exam} options={options} sessionsCount={outline.sessionsCount} canEdit={canEditExam(user, exam.createdById)} />}
     >
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
         <span>
           Tu as saisi {plural(counts.mine, "question")} sur {counts.total}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-warning" aria-hidden="true" />
-          {plural(counts.drafts, "brouillon")}
         </span>
         <span className="text-muted-foreground">
           {exam.cases} cas clinique{exam.cases > 1 ? "s" : ""}

@@ -16,8 +16,6 @@ import {
   BANK_FLAGS,
   BANK_SORT_LABELS,
   BANK_SORTS,
-  BANK_STATUS_LABELS,
-  BANK_STATUSES,
   BANK_TYPE_LABELS,
   BANK_TYPES,
   type BankDateKey,
@@ -53,7 +51,6 @@ export function BankToolbar({ options, views, activeView }: BankToolbarProps) {
       { key: "exam", label: "Examen", options: inModules(options.exams) },
       { key: "kind", label: "Type d'examen", options: SOURCE_KINDS.map((k) => ({ value: k, label: kindLabel(k) })) },
       { key: "type", label: "Type", options: BANK_TYPES.map((t) => ({ value: t, label: BANK_TYPE_LABELS[t] })) },
-      { key: "status", label: "Statut", options: BANK_STATUSES.map((s) => ({ value: s, label: BANK_STATUS_LABELS[s] })) },
       { key: "author", label: "Auteur", options: options.authors },
       { key: "flag", label: "Contenu", options: BANK_FLAGS.map((f) => ({ value: f, label: BANK_FLAG_LABELS[f] })) },
     ];

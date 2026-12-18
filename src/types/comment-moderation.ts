@@ -86,7 +86,6 @@ export interface CommentDetail {
   alerts: CommentAlert[];
   question: {
     id: string;
-    status: "DRAFT" | "PUBLISHED";
     values: QuestionFormValues;
     number: number;
     total: number;

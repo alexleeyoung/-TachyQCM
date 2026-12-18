@@ -230,7 +230,6 @@ export async function getCommentDetail(facultyId: string, commentId: string, sco
           explanation: true,
           imageUrl: true,
           imageAlt: true,
-          status: true,
           course: { select: { name: true } },
           exam: { select: { examYear: true, period: true, kind: true, module: { select: { name: true } } } },
           options: { orderBy: { label: "asc" }, select: { label: true, text: true, isCorrect: true } },
@@ -293,7 +292,6 @@ export async function getCommentDetail(facultyId: string, commentId: string, sco
     })),
     question: {
       id: question.id,
-      status: question.status,
       values: formFromSaved({ ...question, type: question.questionType }),
       number: at.number,
       total: at.total,

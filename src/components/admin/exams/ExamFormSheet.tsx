@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { createExamAction, findExamAction, updateExamAction } from "@/actions/admin/exams";
 import { FormSheet } from "@/components/admin/kit/FormSheet";
-import { useAdminFacultyPath, useFaculty } from "@/components/faculty/FacultyProvider";
+import { useWorkPaths } from "@/components/work/WorkPathsProvider";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -74,7 +74,7 @@ function initialValues(target: ExamSheetTarget, options: ExamFormOptions): FormV
 function moduleLocked(target: ExamSheetTarget): boolean {
   if (target.mode !== "edit") return false;
   const e = target.exam;
-  return e.published + e.drafts + e.deleted + e.cases > 0;
+  return e.published + e.deleted + e.cases > 0;
 }
 
 export function ExamFormSheet({ target, options, onClose, onCreated }: ExamFormSheetProps) {
@@ -90,8 +90,7 @@ export function ExamFormSheet({ target, options, onClose, onCreated }: ExamFormS
   const bounds = examYearBounds(new Date());
   const dirty = (Object.keys(initial) as (keyof FormValues)[]).some((k) => values[k] !== initial[k]);
   const yearModules = options.modules.filter((m) => m.facultyYearId === values.facultyYearId);
-  const { slug: faculty } = useFaculty();
-  const adminPath = useAdminFacultyPath();
+  const { area, slug: faculty, path } = useWorkPaths();
 
   // Live unique check once module, kind, year and period are all set
   const key = examKeySchema.safeParse(values);
@@ -143,7 +142,7 @@ export function ExamFormSheet({ target, options, onClose, onCreated }: ExamFormS
       }
       toast.success(editing ? "Examen enregistré." : "Examen créé. Tu peux y ajouter ses questions.");
       close();
-      if (!editing) router.push(adminPath(`/exams/${result.data.id}`));
+      if (!editing) router.push(path(`/exams/${result.data.id}`));
     });
   }
 
@@ -190,7 +189,9 @@ export function ExamFormSheet({ target, options, onClose, onCreated }: ExamFormS
         </Select>
         {locked && <FieldDescription>Le module ne peut plus changer : l&apos;examen a déjà des questions.</FieldDescription>}
         {values.facultyYearId && yearModules.length === 0 && (
-          <FieldDescription>Cette année n&apos;a aucun module. Crée-le dans Structure › Modules et cours.</FieldDescription>
+          <FieldDescription>
+            Cette année n&apos;a aucun module. {area === "admin" ? "Crée-le dans Structure › Modules et cours." : "Un admin doit d'abord le créer."}
+          </FieldDescription>
         )}
         <FieldError>{errors.moduleId?.[0]}</FieldError>
       </Field>
@@ -256,20 +257,23 @@ export function ExamFormSheet({ target, options, onClose, onCreated }: ExamFormS
           <CopyX className="text-warning" aria-hidden="true" />
           <AlertTitle>Cet examen existe déjà</AlertTitle>
           <AlertDescription>
-            <Link href={adminPath(`/exams/${shownDuplicate}`)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+            <Link href={path(`/exams/${shownDuplicate}`)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
               Ouvrir l&apos;examen existant <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>
           </AlertDescription>
         </Alert>
       )}
 
-      <Field orientation="horizontal" className="rounded-lg border px-3 py-3">
-        <FieldContent>
-          <FieldLabel htmlFor="exam-free">Échantillon gratuit</FieldLabel>
-          <FieldDescription>Lisible par tout étudiant connecté, sans abonnement.</FieldDescription>
-        </FieldContent>
-        <Switch id="exam-free" checked={values.isFreeSample} onCheckedChange={(v) => set("isFreeSample", v)} />
-      </Field>
+      {/* Gives the exam away: admin panel only (the service ignores a sub admin's value) */}
+      {area === "admin" && (
+        <Field orientation="horizontal" className="rounded-lg border px-3 py-3">
+          <FieldContent>
+            <FieldLabel htmlFor="exam-free">Échantillon gratuit</FieldLabel>
+            <FieldDescription>Lisible par tout étudiant connecté, sans abonnement.</FieldDescription>
+          </FieldContent>
+          <Switch id="exam-free" checked={values.isFreeSample} onCheckedChange={(v) => set("isFreeSample", v)} />
+        </Field>
+      )}
     </FormSheet>
   );
 }

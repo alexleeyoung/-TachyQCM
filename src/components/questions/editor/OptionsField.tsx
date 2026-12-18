@@ -6,11 +6,11 @@ import type { ClipboardEvent, KeyboardEvent, RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
-import { labelAt, MAX_OPTIONS, OPTION_MAX, type OptionDraft, type OptionIssue } from "@/lib/admin/question-form";
+import { labelAt, MAX_OPTIONS, OPTION_MAX, type OptionRow, type OptionIssue } from "@/lib/admin/question-form";
 import { cn } from "@/lib/utils";
 
 interface OptionsFieldProps {
-  options: OptionDraft[];
+  options: OptionRow[];
   single: boolean;
   /** Shown after a save attempt. */
   issues: OptionIssue[];

@@ -15,7 +15,7 @@ interface Cell {
   text: string;
   value: string;
   href: string;
-  /** Something to fix (drafts, gaps, reports): the number is emphasised when not 0. */
+  /** Something to fix (gaps, reports): the number is emphasised when not 0. */
   warn: boolean;
 }
 
@@ -24,14 +24,13 @@ function cellsOf(slug: string, row: ContentHealthRow): Cell[] {
   const noExplanation = percent(row.withoutExplanation, row.published);
   const coverage = percent(row.coverage.filled, row.coverage.total);
   return [
-    { key: "published", label: "Publiées", text: "questions publiées", value: String(row.published), href: bank({ status: "published" }), warn: false },
-    { key: "drafts", label: "Brouillons", text: "brouillons", value: String(row.drafts), href: bank({ status: "draft" }), warn: row.drafts > 0 },
+    { key: "published", label: "Publiées", text: "questions publiées", value: String(row.published), href: bank({}), warn: false },
     {
       key: "explanation",
       label: "Sans explication",
       text: `des questions publiées sans explication (${row.withoutExplanation})`,
       value: `${noExplanation} %`,
-      href: bank({ status: "published", flag: "noExplanation" }),
+      href: bank({ flag: "noExplanation" }),
       warn: row.withoutExplanation > 0,
     },
     {
@@ -54,7 +53,7 @@ function cellsOf(slug: string, row: ContentHealthRow): Cell[] {
   ];
 }
 
-/** Per level of the faculty: what is published, what waits, what is missing; each number opens the filtered page. */
+/** Per level of the faculty: what is published and what is missing; each number opens the filtered page. */
 export function ContentHealthTable({ slug, rows }: { slug: string; rows: ContentHealthRow[] }) {
   if (rows.length === 0) {
     return <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Aucun niveau ouvert dans cette faculté.</p>;

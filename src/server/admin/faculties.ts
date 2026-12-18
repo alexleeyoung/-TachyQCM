@@ -64,7 +64,6 @@ export async function getFacultyCards(now: Date = new Date()): Promise<FacultyCa
              WHERE fy.faculty_id = f.id
            ), '[]'::json) AS "levels",
            COALESCE(q.published, 0)::int AS "published",
-           COALESCE(q.drafts, 0)::int AS "drafts",
            (SELECT COUNT(DISTINCT s.user_id) FROM subscriptions s JOIN faculty_years fy ON fy.id = s.faculty_year_id
              WHERE fy.faculty_id = f.id AND s.starts_at <= ${now} AND s.expires_at > ${now} AND s.source <> 'TRIAL')::int AS "activeSubscribers",
            (SELECT COUNT(*) FROM payment_proofs p JOIN faculty_years fy ON fy.id = p.faculty_year_id
@@ -74,8 +73,7 @@ export async function getFacultyCards(now: Date = new Date()): Promise<FacultyCa
            COALESCE(q.wrong_reports, 0)::int AS "wrongAnswerReports"
     FROM faculties f
     LEFT JOIN LATERAL (
-      SELECT COUNT(*) FILTER (WHERE qq.status = 'PUBLISHED') AS published,
-             COUNT(*) FILTER (WHERE qq.status = 'DRAFT') AS drafts,
+      SELECT COUNT(*) AS published,
              SUM((SELECT COUNT(*) FROM question_reports r WHERE r.question_id = qq.id AND r.status = 'OPEN')) AS open_reports,
              SUM((SELECT COUNT(*) FROM question_reports r WHERE r.question_id = qq.id AND r.status = 'OPEN' AND r.reason = 'WRONG_ANSWER')) AS wrong_reports
       FROM questions qq
@@ -382,12 +380,11 @@ export async function removeFacultyEmblem(actorId: string, id: string): Promise<
 
 // Team: sub admins assigned to the faculty (E1) ---------------------------
 
-/** The faculty's sub admins with their own drafts / published questions in it, one query. */
+/** The faculty's sub admins with their own questions in it, one query. */
 export async function listFacultyStaff(facultyId: string): Promise<FacultyStaffMember[]> {
   const rows = await prisma.$queryRaw<(Omit<FacultyStaffMember, "assignedAt"> & { assignedAt: Date })[]>`
     SELECT u.id, u.name, u.email, sf.created_at AS "assignedAt",
-           COUNT(q.id) FILTER (WHERE q.status = 'DRAFT')::int AS "drafts",
-           COUNT(q.id) FILTER (WHERE q.status = 'PUBLISHED')::int AS "published"
+           COUNT(q.id)::int AS "published"
     FROM staff_faculties sf
     JOIN users u ON u.id = sf.user_id
     LEFT JOIN questions q ON q.created_by_id = u.id AND q.deleted_at IS NULL

@@ -3,7 +3,7 @@
 // Calls the real services against the seeded dev branch (refused anywhere else, like the
 // demo seed). Seeded content is never changed: the script builds its own fixture (two
 // temporary modules in Alger 3A, an exam, courses), then checks create (append, course of
-// the exam's module only, sub admin drafts), publish (`Exam.publishedAt` once), the
+// the exam's module only, live at once for admins and sub admins, `Exam.publishedAt` once), the
 // editor data, the optimistic lock, the correction change of an answered question (no
 // regrade), ownership, duplicates (pg_trgm), soft delete, audit rows with their faculty,
 // and that another faculty's URL reaches nothing. It deletes everything it created.
@@ -11,7 +11,7 @@
 
 import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL on import
 
-import { emptyForm, type OptionDraft, type QuestionFormValues } from "@/lib/admin/question-form";
+import { emptyForm, type OptionRow, type QuestionFormValues } from "@/lib/admin/question-form";
 import { prisma } from "@/lib/prisma";
 import { questionFieldsSchema } from "@/lib/validations/admin/question";
 import * as exams from "@/server/admin/exams";
@@ -45,7 +45,7 @@ async function refused(promise: Promise<unknown>, message: string): Promise<bool
   }
 }
 
-const opts = (...rows: [string, boolean?][]): OptionDraft[] => rows.map(([text, isCorrect = false]) => ({ text, isCorrect }));
+const opts = (...rows: [string, boolean?][]): OptionRow[] => rows.map(([text, isCorrect = false]) => ({ text, isCorrect }));
 
 function values(patch: Partial<QuestionFormValues>) {
   return questionFieldsSchema.parse({ ...emptyForm(), ...patch });
@@ -68,25 +68,24 @@ type Fixture = Awaited<ReturnType<typeof fixture>>;
 const STATEMENT = "Concernant l'insuffisance cardiaque gauche chronique, quels sont les signes cliniques ?";
 
 async function checkCreate(admin: Actor, sub: Actor | null, f: Fixture) {
-  console.log("Create, publish, append");
+  console.log("Create (live at once), append");
   const publishedAt = async () => (await prisma.exam.findUniqueOrThrow({ where: { id: f.examId }, select: { publishedAt: true } })).publishedAt;
 
-  const q1 = await questions.createQuestion(admin, facultyId, f.examId, values({ courseId: f.courseId, statement: STATEMENT, options: opts(["Dyspnée", true], ["Fièvre"]) }));
-  expect("QCM draft created", q1.ok && !q1.published);
+  const first = new Date("2026-11-01T10:00:00Z");
+  const q1 = await questions.createQuestion(admin, facultyId, f.examId, values({ courseId: f.courseId, statement: STATEMENT, options: opts(["Dyspnée", true], ["Fièvre"]) }), first);
   if (!q1.ok) throw new Error("create failed");
-  expect("a draft leaves publishedAt empty", (await publishedAt()) === null);
+  expect("QCM created published", (await prisma.question.findUnique({ where: { id: q1.id }, select: { status: true } }))?.status === "PUBLISHED");
+  expect("the first question sets publishedAt", (await publishedAt())?.getTime() === first.getTime());
 
   expect(
     "course of another module refused",
     await refused(questions.createQuestion(admin, facultyId, f.examId, values({ courseId: f.outsideId, statement: STATEMENT, options: opts(["A", true], ["B"]) })), "module de l'examen"),
   );
 
-  const first = new Date("2026-11-01T10:00:00Z");
-  const q2 = await questions.createQuestion(admin, facultyId, f.examId, values({ type: "QROC", courseId: f.course2Id, statement: "Quel peptide oriente vers une insuffisance cardiaque ?", answerText: "Le BNP", status: "PUBLISHED" }), first);
-  expect("published QROC created", q2.ok && q2.published);
-  expect("first publish sets publishedAt", (await publishedAt())?.getTime() === first.getTime());
-  const q3 = await questions.createQuestion(admin, facultyId, f.examId, values({ type: "QCS", courseId: f.courseId, statement: "Quel est le traitement de première intention ?", options: opts(["IEC", true], ["AINS"]), status: "PUBLISHED" }), new Date("2026-11-20T10:00:00Z"));
-  expect("a second publish keeps publishedAt", q3.ok && (await publishedAt())?.getTime() === first.getTime());
+  const q2 = await questions.createQuestion(admin, facultyId, f.examId, values({ type: "QROC", courseId: f.course2Id, statement: "Quel peptide oriente vers une insuffisance cardiaque ?", answerText: "Le BNP" }));
+  expect("QROC created", q2.ok);
+  const q3 = await questions.createQuestion(admin, facultyId, f.examId, values({ type: "QCS", courseId: f.courseId, statement: "Quel est le traitement de première intention ?", options: opts(["IEC", true], ["AINS"]) }), new Date("2026-11-20T10:00:00Z"));
+  expect("a later question keeps publishedAt", q3.ok && (await publishedAt())?.getTime() === first.getTime());
   if (!q2.ok || !q3.ok) throw new Error("create failed");
 
   const rows = await prisma.question.findMany({ where: { examId: f.examId }, orderBy: { position: "asc" }, select: { id: true, position: true, options: { select: { label: true } } } });
@@ -94,14 +93,14 @@ async function checkCreate(admin: Actor, sub: Actor | null, f: Fixture) {
   expect("QROC stored without options", rows.find((r) => r.id === q2.id)?.options.length === 0);
 
   const audits = await prisma.auditLog.findMany({ where: { entityType: "question", entityId: { in: [q1.id, q2.id] }, createdAt: { gte: startedAt } }, select: { action: true, facultyId: true, after: true } });
-  expect("CREATE + PUBLISH audit rows, all with the faculty", audits.length === 3 && audits.every((a) => a.facultyId === facultyId), `${audits.length} rows`);
+  expect("one CREATE audit row each, with the faculty", audits.length === 2 && audits.every((a) => a.action === "CREATE") && audits.every((a) => a.facultyId === facultyId), `${audits.length} rows`);
   expect("CREATE row stores the options", JSON.stringify(audits).includes("Dyspnée"));
 
   let subQuestion: string | null = null;
   if (sub) {
-    const s = await questions.createQuestion(sub, facultyId, f.examId, values({ courseId: f.courseId, statement: "Question d'un sous-admin, assez longue.", options: opts(["A", true], ["B"]), status: "PUBLISHED" }));
+    const s = await questions.createQuestion(sub, facultyId, f.examId, values({ courseId: f.courseId, statement: "Question d'un sous-admin, assez longue.", options: opts(["A", true], ["B"]) }));
     const stored = s.ok ? await prisma.question.findUnique({ where: { id: s.id }, select: { status: true } }) : null;
-    expect("a sub admin's question stays a draft", stored?.status === "DRAFT");
+    expect("a sub admin's question is live at once", stored?.status === "PUBLISHED");
     subQuestion = s.ok ? s.id : null;
   }
   return { q1: q1.id, q2: q2.id, q3: q3.id, subQuestion };
@@ -112,7 +111,7 @@ async function checkEditor(admin: Actor, f: Fixture, ids: { q1: string; q2: stri
   const created = await questions.getNewQuestionEditor(admin, facultyId, f.examId);
   const count = await prisma.question.count({ where: { examId: f.examId, deletedAt: null } });
   expect("new form: exam counts and the module's courses (most used first)", created?.exam.questionsCount === count && created.courses[0]?.id === f.courseId && created.courses.length === 2);
-  expect("new form: admin may publish and create courses", created?.canPublish === true && created.canCreateCourse === true);
+  expect("new form: admin may create courses", created?.canCreateCourse === true);
   expect("student label has no city", created?.exam.studentLabel === `${PREFIX}module 2001 · P1 · Externat`, created?.exam.studentLabel);
 
   const edit = await questions.getQuestionForEdit(admin, facultyId, ids.q1);
@@ -164,14 +163,13 @@ async function checkUpdate(admin: Actor, sub: Actor | null, f: Fixture, ids: { q
 
   if (sub) {
     const adminQ = await questions.getQuestionForEdit(sub, facultyId, ids.q1);
-    expect("sub admin: someone else's question is read-only", adminQ?.canEdit === false && adminQ.canPublish === false);
+    expect("sub admin: someone else's question is read-only", adminQ?.canEdit === false);
     expect("sub admin: can't save it", await refused(questions.updateQuestion(sub, facultyId, ids.q1, questionFieldsSchema.parse(adminQ!.question!.values), new Date(adminQ!.question!.updatedAt), false), "tes propres"));
     expect("sub admin: can't delete it", await refused(questions.softDeleteQuestion(sub, facultyId, ids.q1), "tes propres"));
     if (ids.subQuestion) {
       const own = await questions.getQuestionForEdit(sub, facultyId, ids.subQuestion);
-      const saved = await questions.updateQuestion(sub, facultyId, ids.subQuestion, questionFieldsSchema.parse({ ...own!.question!.values, status: "PUBLISHED" }), new Date(own!.question!.updatedAt), false);
-      const status = (await prisma.question.findUnique({ where: { id: ids.subQuestion }, select: { status: true } }))?.status;
-      expect("sub admin: edits their own, can't publish it", saved.ok && status === "DRAFT");
+      const saved = await questions.updateQuestion(sub, facultyId, ids.subQuestion, questionFieldsSchema.parse({ ...own!.question!.values, explanation: "Car." }), new Date(own!.question!.updatedAt), false);
+      expect("sub admin: edits their own, may create a course", saved.ok && own?.canCreateCourse === true);
     }
   }
 }
@@ -196,7 +194,7 @@ async function checkDelete(admin: Actor, f: Fixture, ids: { q1: string }) {
   console.log("Soft delete");
   const result = await questions.softDeleteQuestion(admin, facultyId, ids.q1);
   const row = await prisma.question.findUnique({ where: { id: ids.q1 }, select: { deletedAt: true } });
-  expect("soft-deleted (row kept)", row?.deletedAt !== null && result.wasPublished === false);
+  expect("soft-deleted (row kept)", row?.deletedAt !== null && result.emptiedCaseId === null);
   expect("editor no longer opens it", (await questions.getQuestionForEdit(admin, facultyId, ids.q1)) === null);
   const outline = await exams.getExamOutline(facultyId, f.examId);
   expect("exam outline hides it and counts it as deleted", outline?.exam.deleted === 1 && !JSON.stringify(outline.items).includes(ids.q1));

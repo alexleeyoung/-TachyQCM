@@ -32,7 +32,7 @@ export const TX = { timeout: 20_000 };
 export const NOT_YOURS_TO_MOVE = "Tu ne peux déplacer que tes questions.";
 
 export interface MoveResult {
-  /** The exam has published questions: students' caches must move. */
+  /** The exam has questions: students' caches must move. */
   touchedPublished: boolean;
 }
 
@@ -50,7 +50,7 @@ export async function lockExam(tx: Tx, examId: string): Promise<void> {
 /** The exam's live content (deleted questions and cases are left out) in exam order. */
 export async function loadLayout(tx: Tx | typeof prisma, examId: string): Promise<LoadedLayout> {
   const [questions, cases] = await Promise.all([
-    tx.question.findMany({ where: { examId, deletedAt: null }, select: { id: true, position: true, clinicalCaseId: true, status: true } }),
+    tx.question.findMany({ where: { examId, deletedAt: null }, select: { id: true, position: true, clinicalCaseId: true } }),
     tx.clinicalCase.findMany({ where: { examId, deletedAt: null }, select: { id: true, position: true } }),
   ]);
   const rows = questions.map((q) => ({ id: q.id, position: q.position, caseId: q.clinicalCaseId }));
@@ -60,7 +60,7 @@ export async function loadLayout(tx: Tx | typeof prisma, examId: string): Promis
       questions: new Map(rows.map((q) => [q.id, { position: q.position, caseId: q.caseId }])),
       cases: new Map(cases.map((c) => [c.id, c.position])),
     },
-    publishedCount: questions.filter((q) => q.status === "PUBLISHED").length,
+    publishedCount: questions.length,
   };
 }
 

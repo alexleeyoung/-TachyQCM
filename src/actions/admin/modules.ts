@@ -53,7 +53,8 @@ export const moveModuleAction = facultyAction("structure.manage", moveSchema, as
 
 // Courses -----------------------------------------------------
 
-export const createCoursesAction = facultyAction("structure.manage", createCoursesSchema, async (input, user, faculty) => {
+/** Sub admins too: a missing course never stops the typing (direct publish, D2). */
+export const createCoursesAction = facultyAction("course.create", createCoursesSchema, async (input, user, faculty) => {
   const created = await createCourses(user.id, faculty.id, input.moduleId, input.names);
   contentChanged(faculty.id);
   return created;

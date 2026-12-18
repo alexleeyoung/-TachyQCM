@@ -7,7 +7,6 @@ import { AdminPage } from "@/components/admin/kit/AdminPage";
 import { DataTableSkeleton } from "@/components/admin/kit/DataTable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { adminFacultyPath } from "@/lib/faculty/paths";
-import { can } from "@/lib/permissions";
 import { first, type Params } from "@/lib/sessions/url";
 import { getExamFormOptions } from "@/server/admin/exams";
 import { listImportExams, listImports } from "@/server/admin/import";
@@ -37,7 +36,7 @@ function ImportSkeleton() {
 }
 
 async function ImportFrame({ params, searchParams }: { params: FacultyParams; searchParams: Promise<Params> }) {
-  const [user, faculty] = await Promise.all([requirePermission("question.import"), params.then((p) => resolveAdminFaculty(p.faculty))]);
+  const [, faculty] = await Promise.all([requirePermission("question.import"), params.then((p) => resolveAdminFaculty(p.faculty))]);
   return (
     <AdminPage
       breadcrumb={[{ label: faculty.name, href: adminFacultyPath(faculty.slug) }, { label: "Contenu" }, { label: "Import" }]}
@@ -45,7 +44,7 @@ async function ImportFrame({ params, searchParams }: { params: FacultyParams; se
       summary="Un examen entier depuis un fichier Excel ou CSV, vérifié ligne par ligne avant tout enregistrement."
     >
       <Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
-        <WizardSection facultyId={faculty.id} searchParams={searchParams} canPublish={can(user.role, "question.publish")} />
+        <WizardSection facultyId={faculty.id} searchParams={searchParams} />
       </Suspense>
       <Suspense fallback={<DataTableSkeleton label="l'historique des imports" rows={3} />}>
         <HistorySection facultyId={faculty.id} />
@@ -54,7 +53,7 @@ async function ImportFrame({ params, searchParams }: { params: FacultyParams; se
   );
 }
 
-async function WizardSection({ facultyId, searchParams, canPublish }: { facultyId: string; searchParams: Promise<Params>; canPublish: boolean }) {
+async function WizardSection({ facultyId, searchParams }: { facultyId: string; searchParams: Promise<Params> }) {
   const [query, exams, formOptions] = await Promise.all([searchParams, listImportExams(facultyId), getExamFormOptions(facultyId)]);
   const examId = first(query.exam) ?? null;
   return (
@@ -62,8 +61,6 @@ async function WizardSection({ facultyId, searchParams, canPublish }: { facultyI
       exams={exams}
       formOptions={formOptions}
       initialExamId={exams.some((e) => e.id === examId) ? examId : null}
-      canPublish={canPublish}
-      canCreateCourse
     />
   );
 }

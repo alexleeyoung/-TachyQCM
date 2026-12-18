@@ -1,6 +1,5 @@
 import { Stethoscope } from "lucide-react";
 
-import { StatusBadge } from "@/components/admin/kit/StatusBadge";
 import { QuestionImage } from "@/components/sessions/player/ImageViewer";
 import { FormattedText } from "@/components/shared/FormattedText";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +16,7 @@ function PreviewCard({ q, total, inCase }: { q: PreviewQuestion; total: number; 
   return (
     <article
       aria-label={`Question ${q.number}`}
-      className={cn("grid gap-4 rounded-2xl border bg-card p-4 shadow-card sm:p-6", q.status === "DRAFT" && "border-dashed border-warning/60")}
+      className="grid gap-4 rounded-2xl border bg-card p-4 shadow-card sm:p-6"
     >
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="eyebrow">
@@ -26,7 +25,6 @@ function PreviewCard({ q, total, inCase }: { q: PreviewQuestion; total: number; 
         <Badge variant="outline" className={cn("gap-1", meta.text)}>
           <meta.icon aria-hidden="true" /> {q.type}
         </Badge>
-        {q.status === "DRAFT" && <StatusBadge status="draft" className="ml-auto" />}
       </header>
       <div className="grid gap-1.5">
         <h2 className="text-lg leading-snug font-semibold tracking-tight text-pretty">

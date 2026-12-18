@@ -146,7 +146,7 @@ async function checkMerge(adminId: string, yearId: string, moduleId: string, kee
 
   const tree = await modules.getYearTree(facultyId, "3a");
   const shown = tree?.courses.find((c) => c.id === merged);
-  expect("tree counts of the merged course", shown?.published === 2 && shown.drafts === 1 && shown.questionsTotal === 3 && shown.sessionsCount === 1 && shown.statsCount === 2 && shown.examsCount === 1);
+  expect("tree counts of the merged course", shown?.published === 3 && shown.questionsTotal === 3 && shown.sessionsCount === 1 && shown.statsCount === 2 && shown.examsCount === 1);
 
   const blocked = await modules.deleteCourse(adminId, facultyId, merged);
   expect("used course can't be deleted (right counts)", !blocked.ok && blocked.questions === 3 && blocked.sessions === 1 && blocked.stats === 2);

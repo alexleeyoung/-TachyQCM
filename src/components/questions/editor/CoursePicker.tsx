@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronsUpDown, MessageSquarePlus, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -8,7 +8,6 @@ import { createCoursesAction } from "@/actions/admin/modules";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { RequestCourseDialog } from "@/components/work/requests/RequestDialogs";
 import { cleanName, nameKey } from "@/lib/admin/courses";
 import { normalizeSearch, searchTerms } from "@/lib/sessions/exam-filters";
 import { cn } from "@/lib/utils";
@@ -23,7 +22,7 @@ interface CoursePickerProps {
   value: string;
   invalid: boolean;
   disabled: boolean;
-  /** Admins only (structure.manage). */
+  /** Admins and sub admins (course.create). */
   canCreate: boolean;
   onChange: (courseId: string) => void;
   onCreated: (course: EditorCourse) => void;
@@ -35,7 +34,6 @@ export function CoursePicker(props: CoursePickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [creating, startCreate] = useTransition();
-  const [requesting, setRequesting] = useState<string | null>(null);
   const selected = courses.find((c) => c.id === value);
   const typed = cleanName(search);
   const exists = courses.some((c) => nameKey(c.name) === nameKey(typed));
@@ -96,28 +94,9 @@ export function CoursePicker(props: CoursePickerProps) {
                 </CommandItem>
               </CommandGroup>
             )}
-            {/* Sub admins can't create a course: they ask an admin for it (T3) */}
-            {!props.canCreate && !exists && (
-              <CommandGroup forceMount>
-                <CommandItem
-                  forceMount
-                  value={`__request__ ${typed}`}
-                  onSelect={() => {
-                    setOpen(false);
-                    setRequesting(typed);
-                  }}
-                >
-                  <MessageSquarePlus aria-hidden="true" />
-                  {typed.length >= 2 ? `Demander le cours « ${typed} » à un admin` : "Cours manquant ? Demande-le à un admin"}
-                </CommandItem>
-              </CommandGroup>
-            )}
           </CommandList>
         </Command>
       </PopoverContent>
-      {!props.canCreate && (
-        <RequestCourseDialog faculty={props.faculty} moduleId={props.moduleId} moduleName={props.moduleName} name={requesting} onClose={() => setRequesting(null)} />
-      )}
     </Popover>
   );
 }

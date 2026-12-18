@@ -30,7 +30,6 @@ export function ReportGroupDetail({ detail, now }: { detail: Detail; now: number
           <span>
             {detail.examAdminLabel} · Q{detail.number}
           </span>
-          {detail.status === "DRAFT" && <StatusBadge status="draft" />}
         </h2>
         <p className="text-xs text-muted-foreground">
           Par {detail.authorName ?? "un auteur supprimé"} · {detail.courseName}

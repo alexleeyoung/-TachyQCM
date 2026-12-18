@@ -61,10 +61,12 @@ One `role` column on `User`, not separate `isAdmin` / `isSubAdmin` booleans: two
 | Read published questions (subscribed years)             |  ✅   | ✅ (assigned faculties) |  ✅  |
 | Create / edit / delete own study sessions               |  ✅   |          ✅           |  ✅  |
 | Favorites, private notes, report a question             |  ✅   |          ✅           |  ✅  |
-| Create questions                                        |  ✅   | ✅ (start as `DRAFT`) |  ❌  |
+| Create questions (live for students at once)            |  ✅   |          ✅           |  ❌  |
 | Edit / delete questions                                 |  All  |       Own only        |  ❌  |
-| Publish questions                                       |  ✅   |          ❌           |  ❌  |
-| Manage faculties, levels, modules, courses, exams       |  ✅   |          ❌           |  ❌  |
+| Create exams, add a missing course to a module          |  ✅   | ✅ (assigned faculties) |  ❌  |
+| Edit / delete exams (delete only when empty)            |  All  | The ones they created |  ❌  |
+| Set "Échantillon gratuit" on an exam                    |  ✅   |          ❌           |  ❌  |
+| Manage faculties, levels, modules; rename / merge / delete courses | ✅ | ❌      |  ❌  |
 | Assign sub admins to faculties, transfer subscriptions  |  ✅   |          ❌           |  ❌  |
 | Add / delete users, promote to sub admin                |  ✅   |          ❌           |  ❌  |
 | Generate approval codes                                 |  ✅   |          ❌           |  ❌  |
@@ -135,7 +137,7 @@ From the dashboard the student sees two entry points.
 - Question types: **QCM** (several correct options), **QCS** (one correct option), **QROC** (short open answer).
 - **Clinical cases**: one shared statement (and optional image) followed by several questions. A clinical case is always served as a whole block, in order.
 - Each question has options A–E, a verified correction, an optional **explanation**, and an optional **image** (ECG, X-ray, histology…).
-- Content workflow: sub admins create questions as `DRAFT` and send them to review when finished ("Prête à relire"); admins review them, then `PUBLISH` or send them back with a comment. Sub admins see and fix their sent-back drafts in "Mes questions".
+- **Direct publish** (spec: `context/features/direct-publish-spec.md`): a saved or imported question is live for students at once, typed by an admin or a sub admin. No draft, no review queue. A wrong question is hidden with "Supprimer" and brought back with "Restaurer" (Corbeille; a case question returns with its clinical case). An exam shows in the catalog from its first question: to publish a whole exam in one go, use Import.
 - Questions are **soft-deleted**, so sessions that already contain them keep working.
 
 ### D. Student features
@@ -159,7 +161,7 @@ From the dashboard the student sees two entry points.
 
 - **Faculties** (`/admin`, `/admin/faculties`): one card per faculty; create, edit, hide, delete faculties; global levels; the faculty page lists its years, interested people and its **team** of sub admins (add by email, remove).
 - **Structure** (`/admin/<faculty>/structure`): the faculty's years (price, launch price, visibility), modules and courses.
-- **Exams & questions** (`/admin/<faculty>/exams`): create an exam (module + type + year + period), then add its questions and clinical cases.
+- **Exams & questions** (`/admin/<faculty>/exams`, `/redaction/<faculty>/exams`): create an exam (module + type + year + period), then add its questions and clinical cases. Sub admins do the same in their assigned faculties.
 - **Transfer a subscription** (global block of `/admin`): move a student's subscription to the same level in another faculty, days kept.
 - **Bulk import (suggested, high value)**: upload a CSV/Excel file of an exam's questions instead of typing them one by one. The import is validated row by row, and the preview shows errors before saving.
 - **Duplicate detection (suggested)**: warn when a new question statement is very similar to an existing one (Postgres `pg_trgm`).
@@ -309,7 +311,7 @@ erDiagram
         string courseId FK
         string clinicalCaseId FK "nullable"
         enum questionType "QCM, QCS, QROC"
-        enum status "DRAFT, PUBLISHED"
+        enum status "always PUBLISHED (dropped in direct publish step 2)"
         datetime deletedAt
     }
     OPTION {
@@ -550,6 +552,7 @@ model User {
   questionsCreated    Question[]           @relation("QuestionCreatedBy")
   questionsUpdated    Question[]           @relation("QuestionUpdatedBy")
   questionsReviewed   Question[]           @relation("QuestionReviewedBy")
+  examsCreated        Exam[]               @relation("ExamCreatedBy")
   studySessions       StudySession[]
   favorites           Favorite[]
   notes               QuestionNote[]
@@ -868,15 +871,20 @@ model Exam {
   period       ExamPeriod
   isFreeSample Boolean    @default(false) @map("is_free_sample") // visible without subscription
   createdAt    DateTime   @default(now()) @map("created_at")
-  publishedAt  DateTime?  @map("published_at") // when its first questions were published ("Nouveau" badges)
+  publishedAt  DateTime?  @map("published_at") // when its first question was saved ("Nouveau" badges)
+  // Who created it (direct publish): sub admins edit and delete their own exams only;
+  // null (author unknown) = admins only
+  createdById  String?    @map("created_by_id")
 
   module        Module         @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  createdBy     User?          @relation("ExamCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   clinicalCases ClinicalCase[]
   questions     Question[]
   sessionExams  SessionExam[]
 
   @@unique([moduleId, kind, examYear, period])
   @@index([moduleId, examYear])
+  @@index([createdById])
   @@map("exams")
 }
 
@@ -908,7 +916,7 @@ model Question {
   imageAlt       String?        @map("image_alt") // text alternative of the image (player)
   explanation    String?        @db.Text
   answerText     String?        @map("answer_text") @db.Text // model answer for QROC
-  status         QuestionStatus @default(DRAFT)
+  status         QuestionStatus @default(PUBLISHED) // always PUBLISHED since direct publish; dropped in its step 2
   createdById    String?        @map("created_by_id")
   updatedById    String?        @map("updated_by_id")
   createdAt      DateTime       @default(now()) @map("created_at")
@@ -1321,7 +1329,8 @@ enum ContentRequestStatus {
   REJECTED
 }
 
-// T3: a sub admin asks an admin for a missing exam or course of a module.
+// No longer used (direct publish: sub admins create exams and courses themselves); dropped in its step 2.
+// T3: a sub admin asked an admin for a missing exam or course of a module.
 // EXAM: examKind + examYear + period; COURSE: courseName (CHECK constraint in the migration).
 model ContentRequest {
   id            String               @id @default(cuid())
@@ -1590,6 +1599,7 @@ export async function redeemCode(userId: string, rawCode: string) {
 
 ### 7. Sub admin ownership
 
+- Sub admins create exams (`exam.manage`) and missing courses (`course.create`) in their assigned faculties; they edit and delete only the exams they created (`canEditExam`, `Exam.createdById`). "Échantillon gratuit" is admin only: the service ignores a sub admin's value.
 - Every question mutation checks `role === 'ADMIN' || question.createdById === currentUser.id`, **and** that the question's faculty is one of the sub admin's assigned faculties (`assertStaffFaculty`). A sub admin removed from a faculty keeps authorship of their questions there; admins can still edit them.
 - Every mutation on questions, options, exams, users, roles and codes writes an `AuditLog` row with `before` / `after`.
 - The service layer validates that a question's course belongs to the **same module** as its exam.

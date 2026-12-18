@@ -45,7 +45,7 @@ function buildFacultyRows(people: People, ctx: SeedContext) {
   return { visits, interests };
 }
 
-const visible = (q: BuiltQuestion) => q.status === "PUBLISHED" && !q.deletedAt;
+const visible = (q: BuiltQuestion) => !q.deletedAt;
 
 function pick(content: Content, moduleName: string, count: number, predicate: (q: BuiltQuestion) => boolean = () => true) {
   const found = content.questions.filter((q) => q.moduleName === moduleName && visible(q) && predicate(q)).slice(0, count);
@@ -104,7 +104,6 @@ function buildAuditLogs(content: Content, people: People, ctx: SeedContext): Pri
     before: Prisma.InputJsonValue | undefined, after: Prisma.InputJsonValue | undefined, daysAgo: number) =>
     ({ id: newId(), actorId, action, entityType, entityId, before, after, createdAt: at(daysAgo) });
 
-  const drafts = content.questions.filter((q) => q.status === "DRAFT").slice(0, 3);
   const sub2Questions = content.questions.filter((q) => visible(q) && q.createdById === ids.subadmin2 && q.explanation).slice(0, 4);
   const subQuestions = content.questions.filter((q) => visible(q) && q.createdById === ids.subadmin).slice(0, 4);
   const deleted = content.questions.filter((q) => q.deletedAt);
@@ -114,13 +113,11 @@ function buildAuditLogs(content: Content, people: People, ctx: SeedContext): Pri
     log(ids.admin, "UPDATE", "user", ids.subadmin2, { role: "USER" }, { role: "SUB_ADMIN", email: subadmin2.email }, 200),
     log(ids.admin, "CREATE", "approval_code_batch", "Seed – Rentrée 2026 – 3A", undefined,
       { batchLabel: "Seed – Rentrée 2026 – 3A", studyYear: "3a", count: 10 }, 15),
-    ...drafts.map((q, i) => log(ids.subadmin, "CREATE", "question", q.id, undefined,
-      { statement: q.statement, questionType: q.type, status: "DRAFT" }, 12 - i)),
     log(ids.subadmin2, "CREATE", "question", sub2Questions[0].id, undefined,
-      { statement: sub2Questions[0].statement, questionType: sub2Questions[0].type, status: "DRAFT" }, 60),
+      { statement: sub2Questions[0].statement, questionType: sub2Questions[0].type }, 60),
     ...sub2Questions.slice(1, 4).map((q, i) => log(ids.subadmin2, "UPDATE", "question", q.id,
       { explanation: null }, { explanation: q.explanation }, 40 - i * 5)),
-    ...subQuestions.map((q, i) => log(ids.admin, "PUBLISH", "question", q.id, { status: "DRAFT" }, { status: "PUBLISHED" }, 50 - i * 3)),
+    ...subQuestions.map((q, i) => log(ids.subadmin, "CREATE", "question", q.id, undefined, { statement: q.statement, questionType: q.type }, 50 - i * 3)),
     ...deleted.map((q) => log(ids.admin, "DELETE", "question", q.id, { deletedAt: null }, { deletedAt: q.deletedAt!.toISOString() }, 2)),
   ];
 }

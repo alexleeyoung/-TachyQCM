@@ -82,7 +82,6 @@ function row(over: Partial<FacultyCardRow>): FacultyCardRow {
     sortOrder: 0,
     levels: [],
     published: 0,
-    drafts: 0,
     activeSubscribers: 0,
     pendingReceipts: 0,
     interested: 0,

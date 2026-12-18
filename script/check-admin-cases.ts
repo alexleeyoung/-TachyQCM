@@ -110,29 +110,29 @@ async function checkTyping(admin: Actor, f: Fixture): Promise<Ids> {
     if (!r.ok) throw new Error("create failed");
     return r.id;
   };
-  const q1 = await create("Q1 question standalone, assez longue", { status: "PUBLISHED" });
+  const q1 = await create("Q1 question standalone, assez longue");
   const caseA = (await cases.createCase(admin, facultyId, f.examId, caseValues("CA Un homme de 54 ans, tabagique, consulte…"))).id;
-  const a1 = await create("A1 premier examen à demander ?", { status: "PUBLISHED" }, caseA);
-  const a2 = await create("A2 diagnostic le plus probable ?", {}, caseA, f.course2); // draft, another course of the module
-  const q2 = await create("Q2 seconde question standalone", { status: "PUBLISHED" });
+  const a1 = await create("A1 premier examen à demander ?", {}, caseA);
+  const a2 = await create("A2 diagnostic le plus probable ?", {}, caseA, f.course2); // another course of the module
+  const q2 = await create("Q2 seconde question standalone");
   const caseB = (await cases.createCase(admin, facultyId, f.examId, caseValues("CB Une femme de 30 ans, enceinte…"))).id;
-  const b1 = await create("B1 conduite à tenir ?", { status: "PUBLISHED" }, caseB);
+  const b1 = await create("B1 conduite à tenir ?", {}, caseB);
 
   expect("order as typed", (await outline(f.examId)) === "Q1 CA[A1 A2] Q2 CB[B1]", await outline(f.examId));
   expect("positions 1…n", await compact(f.examId));
 
   const editor = await cases.getCaseEditor(admin, facultyId, caseA);
-  expect("case page: number, questions in order, mixed counts", editor?.clinicalCase?.number === 1 && editor.clinicalCase.questions.map((q) => q.id).join() === [a1, a2].join() && editor.clinicalCase.published === 1 && editor.clinicalCase.drafts === 1);
+  expect("case page: number, questions in order", editor?.clinicalCase?.number === 1 && editor.clinicalCase.questions.map((q) => q.id).join() === [a1, a2].join());
   expect("case page: exam numbers follow the exam order", editor?.clinicalCase?.questions.map((q) => q.number).join() === "2,3");
   const inCase = await questions.getQuestionForEdit(admin, facultyId, a1);
-  expect("question editor: case shown, mixed, next stays in the case", inCase?.clinicalCase?.id === caseA && inCase.clinicalCase.mixed && inCase.question?.numberInCase === 1 && inCase.question.nextQuestionId === a2);
+  expect("question editor: case shown, next stays in the case", inCase?.clinicalCase?.id === caseA && inCase.question?.numberInCase === 1 && inCase.question.nextQuestionId === a2);
   const last = await questions.getQuestionForEdit(admin, facultyId, a2);
   expect("last question of a case: no next (a new one in the case)", last?.question?.nextQuestionId === null);
   const fresh = await questions.getNewQuestionEditor(admin, facultyId, f.examId, caseB);
   expect("new question in case B: its exam number", fresh?.clinicalCase?.nextNumber === 6, String(fresh?.clinicalCase?.nextNumber));
 
   const student = await listExamQuestionIds([f.examId]);
-  expect("students get cases whole in order, drafts left out", student.join() === [q1, a1, q2, b1].join());
+  expect("students get every question at once, cases whole in order", student.join() === [q1, a1, a2, q2, b1].join());
   return { q1, q2, caseA, a1, a2, caseB, b1 };
 }
 
@@ -166,7 +166,7 @@ async function checkMoves(admin: Actor, f: Fixture, ids: Ids, studentId: string,
   await ordering.moveQuestionToCase(admin, facultyId, ids.q2, ids.caseA);
   expect("across cases (Q2 from B to A)", (await outline(f.examId)) === "CB[B1] CA[A2 Q2] A1 Q1", await outline(f.examId));
   expect("positions 1…n after every move", await compact(f.examId));
-  expect("student order follows", (await listExamQuestionIds([f.examId])).join() === [ids.b1, ids.q2, ids.a1, ids.q1].join());
+  expect("student order follows", (await listExamQuestionIds([f.examId])).join() === [ids.b1, ids.a2, ids.q2, ids.a1, ids.q1].join());
 
   const kept = await prisma.sessionQuestion.findMany({ where: { sessionId: session.id }, orderBy: { position: "asc" }, select: { questionId: true, position: true } });
   expect("existing session unchanged", kept.map((k) => `${k.position}:${k.questionId}`).join() === `1:${ids.q1},2:${ids.a1}`);

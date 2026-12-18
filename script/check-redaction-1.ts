@@ -3,9 +3,10 @@
 // Calls the real services against the seeded dev branch (refused anywhere else, like the
 // demo seed). Seeded content is never changed: the script creates two temporary sub admins
 // (one assigned to Oran, one "other author"), a temporary module with an exam in Oran and
-// one in Alger, then checks that the Oran sub admin types drafts they own (questions and
-// a case), is refused on the Alger exam, on another author's (or an admin's) case (edit,
-// delete, add a question, move), on publishing, and on reordering someone else's block;
+// one in Alger, then checks that the Oran sub admin types questions and a case they own,
+// live at once, is refused on the Alger exam, on another author's (or an admin's) case (edit,
+// delete, add a question, move) and on reordering someone else's block; that "Mes
+// questions", its bulk actions and its trash reach their own questions only;
 // that the admin's rows stay as they were; the "Mes qst" count, the home's last exam and
 // the case author backfill. It deletes what it created.
 // Runs tsx with `--conditions=react-server` (see check-dashboard.ts).
@@ -14,14 +15,15 @@ import "dotenv/config"; // must stay first: src/lib/prisma.ts reads DATABASE_URL
 
 import { EXAM_TABLE } from "@/lib/admin/exams";
 import { emptyForm, type QuestionFormValues } from "@/lib/admin/question-form";
+import { bankStateFromParams } from "@/lib/admin/question-bank";
 import { tableStateFromParams } from "@/lib/admin/table-url";
-import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { caseFieldsSchema } from "@/lib/validations/admin/cases";
 import { questionFieldsSchema } from "@/lib/validations/admin/question";
 import * as cases from "@/server/admin/cases";
 import * as exams from "@/server/admin/exams";
 import * as ordering from "@/server/admin/ordering";
+import * as bank from "@/server/admin/question-bank";
 import * as questions from "@/server/admin/questions";
 import { getEditorHomeData } from "@/server/staff";
 import { assertStaffFaculty, NOT_YOUR_FACULTY } from "@/server/staff-faculties";
@@ -91,16 +93,16 @@ async function main() {
 
     console.log("Ownership of new content");
     // The admin types first (an admin's question and case)
-    const adminQ = await questions.createQuestion(admin, oran.id, o.examId, values(o.courseId, "Question de l'admin, assez longue", { status: "PUBLISHED" }));
+    const adminQ = await questions.createQuestion(admin, oran.id, o.examId, values(o.courseId, "Question de l'admin, assez longue"));
     const adminCase = (await cases.createCase(admin, oran.id, o.examId, caseValues("Cas de l'admin : un homme de 60 ans…"))).id;
     const otherCase = (await cases.createCase(other, oran.id, o.examId, caseValues("Cas d'un autre rédacteur : une femme de 30 ans…"))).id;
     if (!adminQ.ok) throw new Error("admin question failed");
 
-    const subQ = await questions.createQuestion(sub, oran.id, o.examId, values(o.courseId, "Question du rédacteur d'Oran, assez longue", { status: "PUBLISHED" }));
+    const subQ = await questions.createQuestion(sub, oran.id, o.examId, values(o.courseId, "Question du rédacteur d'Oran, assez longue"));
     const subQ2 = await questions.createQuestion(sub, oran.id, o.examId, values(o.courseId, "Deuxième question du rédacteur d'Oran"));
     if (!subQ.ok || !subQ2.ok) throw new Error("sub admin question failed");
     const subRow = await prisma.question.findUnique({ where: { id: subQ.id }, select: { status: true, createdById: true } });
-    expect("sub admin's question is a draft they own (Publié asked)", subRow?.status === "DRAFT" && subRow.createdById === sub.id);
+    expect("sub admin's question is live at once and theirs", subRow?.status === "PUBLISHED" && subRow.createdById === sub.id);
     const subCase = (await cases.createCase(sub, oran.id, o.examId, caseValues("Cas du rédacteur : un enfant de 4 ans…"))).id;
     const caseRow = await prisma.clinicalCase.findUnique({ where: { id: subCase }, select: { createdById: true } });
     expect("a new case records its author", caseRow?.createdById === sub.id);
@@ -151,12 +153,21 @@ async function main() {
     await ordering.moveBlock(admin, oran.id, o.examId, { kind: "case", id: otherCase }, 1);
     expect("admin moves another author's case", (await ordering.loadLayout(prisma, o.examId)).layout.blocks[0]?.id === otherCase);
 
-    console.log("Publishing");
-    expect("sub admins have no publish permission", !can(sub.role, "question.publish"));
+    console.log("Mes questions: own questions only");
     const loaded = await questions.getQuestionForEdit(sub, oran.id, subQ.id);
-    const saved = await questions.updateQuestion(sub, oran.id, subQ.id, values(o.courseId, "Question du rédacteur d'Oran, corrigée", { status: "PUBLISHED" }), new Date(loaded!.question!.updatedAt), false);
-    const afterSave = await prisma.question.findUnique({ where: { id: subQ.id }, select: { status: true } });
-    expect("saving with Publié keeps it a draft", saved.ok && afterSave?.status === "DRAFT");
+    const saved = await questions.updateQuestion(sub, oran.id, subQ.id, values(o.courseId, "Question du rédacteur d'Oran, corrigée"), new Date(loaded!.question!.updatedAt), false);
+    expect("own live question edited (D5)", saved.ok);
+    const mine = (page: { rows: { id: string }[] }) => page.rows.map((r) => r.id);
+    const list = mine(await bank.listQuestionsAdmin(oran.id, "all", bankStateFromParams({ author: admin.id, size: "100" }), { authorId: sub.id }));
+    expect("list: own 4 only, URL author= ignored", list.length === 4 && list.includes(subQ.id) && !list.includes(adminQ.id), String(list.length));
+    expect("bulk delete with someone else's question refused as a whole", await refused(bank.bulkDelete(sub, oran.id, [subQ.id, adminQ.id]), questions.NOT_YOURS));
+    expect("bulk course change on someone else's refused", await refused(bank.bulkChangeCourse(sub, oran.id, [adminQ.id], o.courseId), questions.NOT_YOURS));
+    expect("nothing deleted", (await prisma.question.count({ where: { id: { in: [subQ.id, adminQ.id] }, deletedAt: null } })) === 2);
+    await bank.bulkDelete(sub, oran.id, [subQ.id]);
+    expect("own trash lists it, the other sub admin's doesn't", mine(await bank.listQuestionsAdmin(oran.id, "trash", bankStateFromParams({}), { authorId: sub.id })).join() === subQ.id && mine(await bank.listQuestionsAdmin(oran.id, "trash", bankStateFromParams({}), { authorId: other.id })).length === 0);
+    expect("someone else can't restore it", await refused(bank.restoreQuestion(other, oran.id, subQ.id), questions.NOT_YOURS));
+    await bank.restoreQuestion(sub, oran.id, subQ.id);
+    expect("its author restores it, live again", (await prisma.question.count({ where: { id: subQ.id, deletedAt: null, status: "PUBLISHED" } })) === 1);
 
     console.log("Admin rows unchanged");
     const [aq, ac] = await Promise.all([

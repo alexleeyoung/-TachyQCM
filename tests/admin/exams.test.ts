@@ -30,8 +30,8 @@ function row(over: Partial<AdminExamRow>): AdminExamRow {
     period: "P1",
     isFreeSample: false,
     createdAt: "2026-01-01T00:00:00.000Z",
+    createdById: null,
     published: 10,
-    drafts: 0,
     deleted: 0,
     cases: 0,
     ...over,
@@ -39,7 +39,7 @@ function row(over: Partial<AdminExamRow>): AdminExamRow {
 }
 
 const rows = [
-  row({ id: "a", examYear: 2024, period: "P2", published: 18, drafts: 2, createdAt: "2026-03-01T00:00:00.000Z" }),
+  row({ id: "a", examYear: 2024, period: "P2", published: 18, createdAt: "2026-03-01T00:00:00.000Z" }),
   row({ id: "b", examYear: 2023, period: "P1", published: 20, createdAt: "2026-02-01T00:00:00.000Z" }),
   row({ id: "c", moduleId: "pedia", moduleName: "Pédiatrie", examYear: 2024, period: "RATTRAPAGE", published: 0, kind: "RESIDANAT" }),
   row({ id: "d", moduleId: "anat", moduleName: "Anatomie", facultyYearId: "y1", studyYearName: "1ère année", studyYearSlug: "1a", studyYearOrder: 1, published: 5 }),
@@ -54,9 +54,8 @@ describe("labels", () => {
   });
 
   it("gives the content state", () => {
-    expect(examContent({ published: 0, drafts: 0 })).toBe("empty");
-    expect(examContent({ published: 3, drafts: 1 })).toBe("drafts");
-    expect(examContent({ published: 3, drafts: 0 })).toBe("complete");
+    expect(examContent({ published: 0 })).toBe("empty");
+    expect(examContent({ published: 3 })).toBe("filled");
   });
 
   it("shortens statements on one line", () => {
@@ -84,12 +83,12 @@ describe("queryExams", () => {
   });
 
   it("filters (OR inside, AND between) and counts each option under the other filters", () => {
-    const page = queryExams(rows, state({ examYear: "2024", content: "drafts,empty" }));
-    expect(page.rows.map((r) => r.id).sort()).toEqual(["a", "c"]);
+    const page = queryExams(rows, state({ examYear: "2024", content: "empty" }));
+    expect(page.rows.map((r) => r.id)).toEqual(["c"]);
     const year2023 = page.options.examYear.find((o) => o.value === "2023");
-    expect(year2023?.count).toBe(0); // b is complete
-    const complete = page.options.content.find((o) => o.value === "complete");
-    expect(complete?.count).toBe(1); // d (2024, complete)
+    expect(year2023?.count).toBe(0); // b has questions
+    const filled = page.options.content.find((o) => o.value === "filled");
+    expect(filled?.count).toBe(2); // a and d (2024)
   });
 
   it("limits module options to the chosen study years", () => {
@@ -118,9 +117,9 @@ describe("queryExams", () => {
 describe("coverage", () => {
   const now = new Date("2026-12-03T00:00:00Z");
   const exams = [
-    { id: "x", kind: "EXTERNAT" as const, examYear: 2024, period: "P2" as const, published: 18, drafts: 0 },
-    { id: "y", kind: "EXTERNAT" as const, examYear: 2018, period: "P1" as const, published: 5, drafts: 2 },
-    { id: "z", kind: "RESIDANAT" as const, examYear: 2025, period: "P5" as const, published: 3, drafts: 0 },
+    { id: "x", kind: "EXTERNAT" as const, examYear: 2024, period: "P2" as const, published: 18 },
+    { id: "y", kind: "EXTERNAT" as const, examYear: 2018, period: "P1" as const, published: 5 },
+    { id: "z", kind: "RESIDANAT" as const, examYear: 2025, period: "P5" as const, published: 3 },
   ];
 
   it("shows the years from this year down to the oldest exam, base periods plus the ones used", () => {

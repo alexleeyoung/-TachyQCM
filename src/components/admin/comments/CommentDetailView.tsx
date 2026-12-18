@@ -5,7 +5,6 @@ import { Ban, EyeOff, ShieldAlert, ThumbsUp } from "lucide-react";
 
 import { CommentStatusBadge } from "@/components/admin/comments/CommentStatusBadge";
 import { RelativeTime } from "@/components/admin/kit/RelativeTime";
-import { StatusBadge } from "@/components/admin/kit/StatusBadge";
 import { QuestionTypeBadge } from "@/components/admin/questions/BankBadges";
 import { StudentPreview } from "@/components/questions/editor/StudentPreview";
 import { useWorkPaths } from "@/components/work/WorkPathsProvider";
@@ -82,7 +81,6 @@ export function CommentDetailView({ detail, now }: { detail: CommentDetail; now:
         <h3 className="eyebrow flex flex-wrap items-center gap-2">
           <QuestionTypeBadge type={detail.question.values.type} inCase={detail.question.clinicalCase !== null} />
           {detail.question.examAdminLabel} · Q{detail.question.number}
-          {detail.question.status === "DRAFT" && <StatusBadge status="draft" />}
         </h3>
         <StudentPreview
           values={detail.question.values}

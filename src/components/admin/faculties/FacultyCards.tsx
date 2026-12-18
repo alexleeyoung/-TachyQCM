@@ -4,7 +4,6 @@ import {
   BookOpenCheck,
   Building2,
   CreditCard,
-  FilePenLine,
   Flag,
   LayoutDashboard,
   Layers,
@@ -95,7 +94,6 @@ function FacultyCardLink({ faculty }: { faculty: FacultyCardData }) {
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
         <Stat icon={BookOpenCheck} label={["question publiée", "questions publiées"]} value={faculty.published} />
-        <Stat icon={FilePenLine} label={["brouillon", "brouillons"]} value={faculty.drafts} />
         <Stat icon={Users} label={["abonné actif", "abonnés actifs"]} value={faculty.activeSubscribers} />
         <Stat
           icon={CreditCard}
@@ -140,7 +138,7 @@ function FacultyCardLink({ faculty }: { faculty: FacultyCardData }) {
 
 interface StatProps {
   icon: LucideIcon;
-  /** [singular, plural]: "1 brouillon", "3 brouillons" (same rule as `plural` in format.ts). */
+  /** [singular, plural]: "1 abonné actif", "3 abonnés actifs" (same rule as `plural` in format.ts). */
   label: readonly [string, string];
   value: number;
   className?: string;

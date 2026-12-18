@@ -9,7 +9,7 @@ export interface ImportExamOption {
   studyYearName: string;
   moduleId: string;
   moduleName: string;
-  /** Live questions (published + drafts): the import appends after them. */
+  /** Live questions: the import appends after them. */
   questionsCount: number;
 }
 
@@ -41,14 +41,10 @@ export interface CommitImportResult {
   examId: string;
   questions: number;
   cases: number;
-  published: boolean;
-  /** Sub admin drafts sent to the review queue. */
-  sentToReview: boolean;
 }
 
 export interface UndoImportResult {
   questions: number;
-  wasPublished: boolean;
 }
 
 export interface ImportHistoryRow {
@@ -62,7 +58,6 @@ export interface ImportHistoryRow {
   questions: number;
   cases: number;
   skipped: number;
-  published: boolean;
   authorName: string | null;
   /** Still within the 24 h and not undone. */
   canUndo: boolean;

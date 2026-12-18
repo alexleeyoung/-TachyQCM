@@ -36,10 +36,6 @@ interface WorkSidebarProps {
   counts: Record<WorkBadge, number> & {
     /** Open reports per faculty slug (sub admins: their own questions); inside a faculty its badge counts only its own. */
     reportsByFaculty: Record<string, number>;
-    /** Sub admins: their sent-back drafts per faculty slug ("Mes questions" of that faculty). */
-    sentBackByFaculty: Record<string, number>;
-    /** Admins: open content requests per faculty slug ("Équipe" of that faculty). */
-    requestsByFaculty: Record<string, number>;
     /** Comments with open alerts per faculty slug (sub admins: their own questions). */
     commentsByFaculty: Record<string, number>;
   };
@@ -62,8 +58,6 @@ export function WorkSidebar({ area, role, counts, faculties }: WorkSidebarProps)
   const badges: Record<WorkBadge, number> = {
     receipts: counts.receipts,
     reports: faculty ? (counts.reportsByFaculty[faculty.slug] ?? 0) : counts.reports,
-    sentBack: faculty ? (counts.sentBackByFaculty[faculty.slug] ?? 0) : counts.sentBack,
-    requests: faculty ? (counts.requestsByFaculty[faculty.slug] ?? 0) : counts.requests,
     comments: faculty ? (counts.commentsByFaculty[faculty.slug] ?? 0) : counts.comments,
   };
 

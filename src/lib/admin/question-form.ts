@@ -3,7 +3,6 @@
 import { nameKey } from "@/lib/admin/courses";
 
 export type EditorQuestionType = "QCM" | "QCS" | "QROC";
-export type EditorStatus = "DRAFT" | "PUBLISHED";
 
 export const QUESTION_TYPES: readonly EditorQuestionType[] = ["QCM", "QCS", "QROC"];
 export const OPTION_LABELS = ["A", "B", "C", "D", "E"] as const;
@@ -17,7 +16,7 @@ export const ANSWER_MAX = 2000;
 export const EXPLANATION_MAX = 8000;
 
 /** One option row of the form: its label is its place (A = first row). */
-export interface OptionDraft {
+export interface OptionRow {
   text: string;
   isCorrect: boolean;
 }
@@ -27,10 +26,9 @@ export interface QuestionFormValues {
   courseId: string;
   statement: string;
   /** Kept while the type is QROC, so switching back restores them; ignored on save. */
-  options: OptionDraft[];
+  options: OptionRow[];
   answerText: string;
   explanation: string;
-  status: EditorStatus;
   /** Public URL of the image ("" = none). */
   imageUrl: string;
   /** Screen-reader text of the image (optional). */
@@ -47,12 +45,12 @@ export function labelAt(index: number): string {
   return OPTION_LABELS[index] ?? "?";
 }
 
-export function emptyOptions(count = MAX_OPTIONS): OptionDraft[] {
+export function emptyOptions(count = MAX_OPTIONS): OptionRow[] {
   return Array.from({ length: count }, () => ({ text: "", isCorrect: false }));
 }
 
-/** A new form; `keep` carries the type, course and status of the previous question ("Enregistrer et suivante"). */
-export function emptyForm(keep: Partial<Pick<QuestionFormValues, "type" | "courseId" | "status">> = {}): QuestionFormValues {
+/** A new form; `keep` carries the type and course of the previous question ("Publier et suivante"). */
+export function emptyForm(keep: Partial<Pick<QuestionFormValues, "type" | "courseId">> = {}): QuestionFormValues {
   return {
     type: keep.type ?? "QCM",
     courseId: keep.courseId ?? "",
@@ -60,14 +58,40 @@ export function emptyForm(keep: Partial<Pick<QuestionFormValues, "type" | "cours
     options: emptyOptions(),
     answerText: "",
     explanation: "",
-    status: keep.status ?? "DRAFT",
     imageUrl: "",
     imageAlt: "",
   };
 }
 
+/**
+ * The autosaved form of this device, or null when it isn't one. Older autosaves load too:
+ * without image fields (before admin part 6), or with a `status` (before direct publish).
+ */
+export function formFromAutosave(stored: unknown): QuestionFormValues | null {
+  if (!stored || typeof stored !== "object") return null;
+  const f = stored as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  const valid =
+    QUESTION_TYPES.includes(f.type as EditorQuestionType) &&
+    [f.courseId, f.statement, f.answerText, f.explanation].every((v) => typeof v === "string") &&
+    Array.isArray(f.options) &&
+    f.options.length <= MAX_OPTIONS &&
+    f.options.every((o) => o && typeof o.text === "string" && typeof o.isCorrect === "boolean");
+  if (!valid) return null;
+  return {
+    type: f.type as EditorQuestionType,
+    courseId: text(f.courseId),
+    statement: text(f.statement),
+    options: (f.options as OptionRow[]).map(({ text, isCorrect }) => ({ text, isCorrect })),
+    answerText: text(f.answerText),
+    explanation: text(f.explanation),
+    imageUrl: text(f.imageUrl),
+    imageAlt: text(f.imageAlt),
+  };
+}
+
 /** Trimmed options, empty rows at the end dropped, labels A… in order (rows in the middle are kept for the checks). */
-export function normalizeOptions(options: readonly OptionDraft[]): SavedOption[] {
+export function normalizeOptions(options: readonly OptionRow[]): SavedOption[] {
   const trimmed = options.map((o) => ({ text: o.text.trim(), isCorrect: o.isCorrect }));
   let end = trimmed.length;
   while (end > 0 && trimmed[end - 1].text === "" && !trimmed[end - 1].isCorrect) end--;
@@ -89,7 +113,7 @@ export interface OptionIssue {
 }
 
 /** Everything wrong with the options of a QCM / QCS (empty list = valid). */
-export function optionIssues(type: EditorQuestionType, options: readonly OptionDraft[]): OptionIssue[] {
+export function optionIssues(type: EditorQuestionType, options: readonly OptionRow[]): OptionIssue[] {
   if (type === "QROC") return [];
   const rows = normalizeOptions(options);
   const issues: OptionIssue[] = [];
@@ -252,7 +276,6 @@ export function formFromSaved(q: {
   options: readonly SavedOption[];
   answerText: string | null;
   explanation: string | null;
-  status: EditorStatus;
   imageUrl?: string | null;
   imageAlt?: string | null;
 }): QuestionFormValues {
@@ -265,18 +288,17 @@ export function formFromSaved(q: {
     options: padded,
     answerText: q.answerText ?? "",
     explanation: q.explanation ?? "",
-    status: q.status,
     imageUrl: q.imageUrl ?? "",
     imageAlt: q.imageAlt ?? "",
   };
 }
 
-/** Same content (local draft restore, unsaved-changes check). */
+/** Same content (autosave restore, unsaved-changes check). */
 export function sameForm(a: QuestionFormValues, b: QuestionFormValues): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Nothing typed yet (an empty new form is never kept as a local draft). */
+/** Nothing typed yet (an empty new form is never autosaved). */
 export function isBlankForm(v: QuestionFormValues): boolean {
   return (
     v.statement.trim() === "" &&

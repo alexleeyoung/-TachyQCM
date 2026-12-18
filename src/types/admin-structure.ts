@@ -22,7 +22,6 @@ export interface AdminCourse {
   name: string;
   sortOrder: number;
   published: number;
-  drafts: number;
   /** Every question pointing to it, soft-deleted ones included (they block a delete or a move). */
   questionsTotal: number;
   /** Distinct exams of its non-deleted questions. */

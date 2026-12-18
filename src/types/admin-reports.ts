@@ -78,7 +78,6 @@ export interface ReportClosure {
 /** The detail pane: the question as stored, its option statistics and every report. */
 export interface ReportGroupDetail {
   questionId: string;
-  status: "DRAFT" | "PUBLISHED";
   values: QuestionFormValues;
   number: number;
   total: number;

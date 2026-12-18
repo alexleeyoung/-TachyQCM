@@ -36,7 +36,6 @@ export function shapeFacultyCards(rows: readonly FacultyCardRow[]): FacultyCards
         levelsLabel: levelsSummary(open),
         hiddenLevels: levels.length - open.length,
         published: n(row.published),
-        drafts: n(row.drafts),
         activeSubscribers: n(row.activeSubscribers),
         pendingReceipts: n(row.pendingReceipts),
         interested: open.length === 0 ? n(row.interested) : null,

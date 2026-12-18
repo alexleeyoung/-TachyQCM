@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 
-import { StatusBadge } from "@/components/admin/kit/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { SimilarQuestion } from "@/types/admin-questions";
@@ -32,10 +31,7 @@ export function SimilarQuestions({ similar, questionHref }: SimilarQuestionsProp
             <li key={q.id} className="grid gap-1 px-3 py-2.5">
               <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span className="truncate">{q.examLabel}</span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <span className="tabular-nums">{Math.round(q.score * 100)} %</span>
-                  <StatusBadge status={q.status === "PUBLISHED" ? "published" : "draft"} />
-                </span>
+                <span className="shrink-0 tabular-nums">{Math.round(q.score * 100)} %</span>
               </div>
               <p className="line-clamp-3 text-sm">{q.excerpt}</p>
               <Link href={questionHref(q.id)} target="_blank" className="text-xs font-medium text-primary hover:underline">

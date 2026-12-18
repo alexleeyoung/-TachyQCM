@@ -25,14 +25,14 @@ vi.mock("@/server/staff-faculties", () => ({
 
 const { requirePermission } = await import("@/server/auth");
 
-const SUB_ADMIN_ALLOWED: Permission[] = ["editor.access", "question.create", "question.editOwn", "question.importOwn", "reports.handleOwn", "comments.moderateOwn"];
+const SUB_ADMIN_ALLOWED: Permission[] = ["editor.access", "exam.manage", "course.create", "question.create", "question.editOwn", "question.importOwn", "reports.handleOwn", "comments.moderateOwn"];
 
 describe("can", () => {
   it("lets admins do everything", () => {
     for (const p of PERMISSIONS) expect(can("ADMIN", p)).toBe(true);
   });
 
-  it("limits sub admins to their own questions and reports", () => {
+  it("lets sub admins type exams and courses, never the structure", () => {
     for (const p of PERMISSIONS) expect(can("SUB_ADMIN", p)).toBe(SUB_ADMIN_ALLOWED.includes(p));
   });
 
@@ -196,7 +196,7 @@ describe("work navigation", () => {
     expect(labels("editor", "SUB_ADMIN")).toEqual(["Mes facultés"]);
     const nav = workNavFor("editor", "SUB_ADMIN", "oran");
     expect(nav.flatMap((s) => s.items.map((i) => i.label))).toEqual(["Accueil", "Examens", "Mes questions", "Import", "Signalements", "Commentaires"]);
-    // Workspace part 4: sub admins import (drafts only), the admin import stays admin only
+    // Sub admins import into their faculties; the admin import stays admin only
     expect(nav[0].items.find((i) => i.label === "Import")).toMatchObject({ href: "/redaction/oran/import", ready: true, permission: "question.importOwn" });
     expect(can("SUB_ADMIN", "question.importOwn") && !can("SUB_ADMIN", "question.import") && !can("USER", "question.importOwn")).toBe(true);
     expect(nav[0].items[0]).toMatchObject({ href: "/redaction/oran", exact: true });

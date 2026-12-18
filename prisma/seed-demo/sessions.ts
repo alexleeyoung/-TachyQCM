@@ -53,7 +53,7 @@ function matchesType(q: BuiltQuestion, filters: TypeFilter[] | undefined) {
 
 export function selectQuestions(content: Content, f: SessionFilter): BuiltQuestion[] {
   const keepDeleted = new Set(f.keepDeletedIds ?? []);
-  const pool = content.questions.filter((q) => q.status === "PUBLISHED" && (!q.deletedAt || keepDeleted.has(q.id)));
+  const pool = content.questions.filter((q) => (!q.deletedAt || keepDeleted.has(q.id)));
 
   let matched: BuiltQuestion[];
   if (f.mode === "BY_EXAM") {

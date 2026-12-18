@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, EllipsisVertical, History, Lock, MessageSquareWarning, Trash2 } from "lucide-react";
+import { ArrowLeft, EllipsisVertical, History, Lock, Trash2 } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -18,7 +18,6 @@ import { toast } from "sonner";
 
 import { deleteCaseAction } from "@/actions/admin/cases";
 import { createQuestionAction, deleteQuestionAction, updateQuestionAction } from "@/actions/admin/questions";
-import { MixedCaseWarning } from "@/components/admin/cases/MixedCaseWarning";
 import { ConfirmDialog } from "@/components/admin/kit/ConfirmDialog";
 import { CoursePicker } from "@/components/questions/editor/CoursePicker";
 import { EditorFooter } from "@/components/questions/editor/EditorFooter";
@@ -30,8 +29,7 @@ import { StaffCommentsCard } from "@/components/admin/comments/StaffCommentsCard
 import { pastedImage, useImageUpload } from "@/components/questions/editor/use-image-upload";
 import { useSimilarQuestions } from "@/components/questions/editor/use-similar-questions";
 import { ClinicalCaseCard } from "@/components/sessions/player/ClinicalCaseCard";
-import { RelativeTime } from "@/components/admin/kit/RelativeTime";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -82,7 +80,7 @@ export interface EditorPaths {
   questionBase: string;
   /** The case page, for a case question. */
   clinicalCase?: string;
-  /** Where the editor was opened from (the review queue): first in the breadcrumb, and where a save returns. */
+  /** Where the editor was opened from ("Mes questions", the reports inbox): first in the breadcrumb, and where a save returns. */
   back?: { href: string; label: string };
 }
 
@@ -156,10 +154,10 @@ export function QuestionEditorSkeleton() {
   );
 }
 
-type Pending = { next: boolean; answers: number; send: boolean };
+type Pending = { next: boolean; answers: number };
 
 function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorProps) {
-  const { exam, question, canEdit, canPublish, clinicalCase } = data;
+  const { exam, question, canEdit, clinicalCase } = data;
   const router = useRouter();
   // A new question of a case keeps its own local draft (not the exam's new standalone one)
   const draftKey = localDraftKey(exam.id, question?.id ?? (clinicalCase ? `new-in-${clinicalCase.id}` : null));
@@ -264,34 +262,26 @@ function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorP
     }
   }
 
-  function savedMessage(result: Extract<SaveQuestionResult, { ok: true }>, sent: boolean): string {
-    if (result.published && !result.wasPublished) return question ? "Question publiée." : `Question ${number} publiée.`;
-    // A sent-back draft answered: it goes back to the admin
-    if (result.wasSentBack && !result.published) return "Corrigée · elle retourne dans la file de relecture.";
-    if (sent && result.ready) return question ? "Question envoyée en relecture." : `Question ${number} envoyée en relecture.`;
-    return question ? "Question enregistrée." : `Question ${number} enregistrée.`;
-  }
-
-  function afterSaved(result: Extract<SaveQuestionResult, { ok: true }>, next: boolean, sent: boolean) {
+  function afterSaved(result: Extract<SaveQuestionResult, { ok: true }>, next: boolean) {
     clearLocalDraft(draftKey);
     setRestored(false);
-    toast.success(savedMessage(result, sent));
+    toast.success(question ? "Question enregistrée." : `Question ${number} publiée.`);
     if (question) {
       // Same question: the page refreshes with the new version (the editor remounts on it)
       if (next) router.push(question.nextQuestionId ? questionHref(question.nextQuestionId) : paths.newQuestion);
-      // Opened from a list (review queue, "Mes questions"): back to it
+      // Opened from a list ("Mes questions", reports): back to it
       else if (paths.back) router.push(paths.back.href);
       return;
     }
     if (!next) return router.push(questionHref(result.id));
-    // Fast entry: same type, course and status; focus back on the statement
-    setValues(emptyForm({ type: values.type, courseId: values.courseId, status: values.status }));
+    // Fast entry: same type and course; focus back on the statement
+    setValues(emptyForm({ type: values.type, courseId: values.courseId }));
     setShowErrors(false);
     window.requestAnimationFrame(() => statement.current?.focus());
   }
 
-  /** `send`: "Enregistrer et envoyer en relecture" (sub admins' drafts reach the admin queue then). */
-  function save(next: boolean, confirmCorrection = false, send = false) {
+  /** Saving publishes: students get the question (or its new version) at once. */
+  function save(next: boolean, confirmCorrection = false) {
     if (!canEdit || saving) return;
     if (!questionFieldsSchema.safeParse(values).success) {
       setShowErrors(true);
@@ -300,12 +290,12 @@ function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorP
     }
     startSave(async () => {
       const res = question
-        ? await updateQuestionAction({ faculty, id: question.id, values, expectedUpdatedAt: question.updatedAt, confirmCorrection, sendToReview: send })
-        : await createQuestionAction({ faculty, examId: exam.id, caseId: clinicalCase?.id, values, sendToReview: send });
+        ? await updateQuestionAction({ faculty, id: question.id, values, expectedUpdatedAt: question.updatedAt, confirmCorrection })
+        : await createQuestionAction({ faculty, examId: exam.id, caseId: clinicalCase?.id, values });
       if (!res.success) return void toast.error(res.error);
       const result = res.data;
-      if (result.ok) return afterSaved(result, next, send);
-      if (result.reason === "confirm-correction") return setConfirm({ next, answers: result.answers, send });
+      if (result.ok) return afterSaved(result, next);
+      if (result.reason === "confirm-correction") return setConfirm({ next, answers: result.answers });
       toast.error("Modifiée par quelqu'un d'autre entre-temps.", {
         description: "Recharge pour voir sa version (ta saisie reste sur cet appareil jusqu'au rechargement).",
         duration: Infinity,
@@ -347,25 +337,20 @@ function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorP
       <EditorHeader data={data} number={number} paths={paths} onDelete={() => setDeleting(true)} />
 
       {clinicalCase && caseInfo && (
-        <div className="grid gap-2">
-          <ClinicalCaseCard
-            statement={clinicalCase.statement}
-            imageUrl={clinicalCase.imageUrl}
-            imageAlt={clinicalCase.imageAlt}
-            info={caseInfo}
-            textClass="text-sm"
-          />
-          {clinicalCase.mixed && <MixedCaseWarning />}
-        </div>
+        <ClinicalCaseCard
+          statement={clinicalCase.statement}
+          imageUrl={clinicalCase.imageUrl}
+          imageAlt={clinicalCase.imageAlt}
+          info={caseInfo}
+          textClass="text-sm"
+        />
       )}
-
-      {question?.sentBack && <SentBackBanner sentBack={question.sentBack} />}
 
       {restored && (
         <Alert>
           <History aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center gap-x-3">
-            Brouillon local restauré
+            Saisie non enregistrée restaurée
             <Button
               variant="link"
               size="sm"
@@ -526,26 +511,20 @@ function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorP
             examLabel={exam.studentLabel}
             clinicalCase={clinicalCase && caseInfo ? { ...clinicalCase, info: caseInfo } : null}
           />
-          {question && (question.status === "PUBLISHED" || question.comments.total > 0) && <StaffCommentsCard summary={question.comments} />}
+          {question && <StaffCommentsCard summary={question.comments} />}
         </aside>
       </div>
 
       <EditorFooter
         similar={similar}
         questionHref={questionHref}
-        status={values.status}
-        canPublish={canPublish}
         canEdit={canEdit}
-        savedStatus={question?.status ?? null}
-        ready={question?.ready ?? false}
-        sentBack={question?.sentBack != null}
+        existing={question !== null}
         answersCount={question?.answersCount ?? 0}
         pending={saving}
-        nextLabel={question && !question.nextQuestionId ? "Enregistrer et nouvelle" : "Enregistrer et suivante"}
-        onStatus={(status) => update({ status })}
+        nextLabel={!question ? "Publier et suivante" : question.nextQuestionId ? "Enregistrer et suivante" : "Enregistrer et nouvelle"}
         onSave={() => save(false)}
         onSaveNext={() => save(true)}
-        onSaveSend={() => save(false, false, true)}
       />
 
       <ChooseCorrectDialog
@@ -570,9 +549,8 @@ function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorP
         pending={saving}
         onConfirm={() => {
           const next = confirm?.next ?? false;
-          const send = confirm?.send ?? false;
           setConfirm(null);
-          save(next, true, send);
+          save(next, true);
         }}
       />
       {question && (
@@ -618,25 +596,6 @@ function QuestionEditor({ data, faculty, paths, imagesEnabled }: QuestionEditorP
         </AlertDialogContent>
       </AlertDialog>
     </div>
-  );
-}
-
-/** "Renvoyée par Sara K. il y a 2 j : « … »": saving answers it (the comment is cleared). */
-function SentBackBanner({ sentBack }: { sentBack: NonNullable<NonNullable<QuestionEditorData["question"]>["sentBack"]> }) {
-  // The editor renders in the browser only: the clock is read once, at mount
-  const [now] = useState(() => Date.now());
-  return (
-    <Alert variant="destructive" className="border-wrong/30 bg-wrong/5">
-      <MessageSquareWarning aria-hidden="true" />
-      <AlertTitle className="flex flex-wrap items-center gap-x-1.5 font-normal text-foreground">
-        Renvoyée par <span className="font-semibold">{sentBack.byName ?? "un admin"}</span>
-        {sentBack.at && <RelativeTime iso={sentBack.at} now={now} />}
-      </AlertTitle>
-      <AlertDescription className="text-foreground">
-        <blockquote className="whitespace-pre-line">« {sentBack.note} »</blockquote>
-        <p className="text-xs text-muted-foreground">Corrige la question puis enregistre : elle retournera dans la file de relecture.</p>
-      </AlertDescription>
-    </Alert>
   );
 }
 

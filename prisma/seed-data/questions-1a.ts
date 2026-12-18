@@ -141,8 +141,7 @@ const biochimie: SeedModuleContent = {
       "Un acide gras saturé n'a aucune double liaison carbone-carbone, comme l'acide palmitique."),
     qcs(LIP, "Les phospholipides sont des molécules :",
       ["Amphiphiles", "Strictement hydrophobes", "Strictement hydrophiles", "Glucidiques", "Protéiques"], "A",
-      "Les phospholipides ont une tête polaire hydrophile et des queues hydrophobes, ce qui leur permet de former des bicouches.",
-      { draft: true }),
+      "Les phospholipides ont une tête polaire hydrophile et des queues hydrophobes, ce qui leur permet de former des bicouches."),
 
     qcs(ENZ, "Une enzyme :",
       ["Abaisse l'énergie d'activation de la réaction", "Modifie la constante d'équilibre", "Est consommée par la réaction",

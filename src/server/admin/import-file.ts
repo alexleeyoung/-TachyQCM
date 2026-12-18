@@ -96,7 +96,7 @@ function readmeRows(): string[][] {
     [""],
     ["Une ligne par question, sous les en-têtes de la feuille « Questions ». Les colonnes peuvent être dans n'importe quel ordre."],
     [`Colonnes obligatoires : ${REQUIRED_COLUMNS.join(", ")}. Au plus ${MAX_IMPORT_ROWS} questions et 2 Mo par fichier.`],
-    ["Les questions s'ajoutent à la fin de l'examen choisi sur la page d'import, en brouillon (ou publiées)."],
+    ["Les questions s'ajoutent à la fin de l'examen choisi sur la page d'import, et les étudiants les voient tout de suite."],
     ["Les images s'ajoutent ensuite dans l'éditeur de question."],
     [""],
     ["Colonne", "Contenu"],

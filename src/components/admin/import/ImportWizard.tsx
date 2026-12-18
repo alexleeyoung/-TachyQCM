@@ -13,17 +13,13 @@ import type { ExamFormOptions } from "@/types/admin-exams";
 
 interface ImportWizardProps {
   exams: ImportExamOption[];
-  /** The "Nouvel examen" form's options; null: existing exams only (sub admins). */
-  formOptions: ExamFormOptions | null;
+  /** Of the "Nouvel examen" form. */
+  formOptions: ExamFormOptions;
   initialExamId: string | null;
-  /** "Importer et publier" (admins); otherwise drafts, optionally sent to review. */
-  canPublish: boolean;
-  /** "Créer le cours" on unknown courses (admins); otherwise "Demande-le à un admin". */
-  canCreateCourse: boolean;
 }
 
 /** ① Examen → ② Fichier → ③ Vérification → Importé ✓. Nothing is saved before the last button. */
-export function ImportWizard({ exams, formOptions, initialExamId, canPublish, canCreateCourse }: ImportWizardProps) {
+export function ImportWizard({ exams, formOptions, initialExamId }: ImportWizardProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [examId, setExamId] = useState<string | null>(initialExamId);
@@ -56,13 +52,11 @@ export function ImportWizard({ exams, formOptions, initialExamId, canPublish, ca
           key={`${preview.fileName}-${preview.examId}`}
           initial={preview}
           exam={exam}
-          canPublish={canPublish}
-          canCreateCourse={canCreateCourse}
           onCancel={restart}
           onDone={setDone}
         />
       )}
-      {done && <ImportDone result={done} exam={exam} canPublish={canPublish} onAnother={restart} />}
+      {done && <ImportDone result={done} exam={exam} onAnother={restart} />}
     </section>
   );
 }

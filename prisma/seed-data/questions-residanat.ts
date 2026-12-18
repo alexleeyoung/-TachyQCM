@@ -43,8 +43,7 @@ const urgences: SeedModuleContent = {
       ["La noradrénaline", "La dobutamine", "L'isoprénaline", "L'adrénaline par voie IM", "L'atropine"], "A",
       "La noradrénaline restaure la pression artérielle moyenne, avec un objectif ≥ 65 mmHg."),
     qroc(CHOC, "Quel marqueur biologique d'hypoperfusion tissulaire est dosé dans tout état de choc ?", "Le lactate (lactatémie)",
-      "L'élévation du lactate reflète le métabolisme anaérobie ; sa décroissance témoigne de l'efficacité du traitement.",
-      { draft: true }),
+      "L'élévation du lactate reflète le métabolisme anaérobie ; sa décroissance témoigne de l'efficacité du traitement."),
 
     qcs(COMA, "Le score de Glasgow varie de :", ["3 à 15", "0 à 10", "1 à 20", "0 à 15", "5 à 25"], "A",
       "Le score minimal est 3 (aucune réponse) et le maximal 15 (patient normal)."),

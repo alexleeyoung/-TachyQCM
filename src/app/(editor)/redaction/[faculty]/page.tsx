@@ -1,20 +1,18 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CircleCheck, FilePenLine, FilePlus2, Flag, MessageSquareWarning, MessagesSquare, NotebookPen, Plus } from "lucide-react";
+import { CircleCheck, FilePlus2, Flag, MessagesSquare, NotebookPen, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { CountCard, WorkHomeHeader, WorkSection } from "@/components/work/WorkHome";
 import { WorkHomeSkeleton } from "@/components/work/WorkSkeletons";
-import { MyRequestsList } from "@/components/work/requests/MyRequestsList";
 import { examAdminLabel } from "@/lib/admin/exams";
 import { commentsPath } from "@/lib/comments/moderation";
 import { editorFacultyPath } from "@/lib/faculty/paths";
 import { plural } from "@/lib/format";
 import { kindLabel } from "@/lib/sessions/filters";
 import { listAssignedExams } from "@/server/admin/exams";
-import { listMyRequests } from "@/server/admin/team";
 import { requireFacultyAccess, requireStaffUser } from "@/server/auth";
 import { getFacultyBySlug } from "@/server/faculties";
 import { getEditorHomeData, type EditorLastExam } from "@/server/staff";
@@ -39,11 +37,10 @@ export default function EditorFacultyHomePage({ params }: PageProps<"/redaction/
 /** The workspace home of one faculty: the staff member's own questions there. */
 async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) {
   const { user: session, faculty } = await requireFacultyAccess("editor.access", (await params).faculty);
-  const [user, data, assigned, requests] = await Promise.all([
+  const [user, data, assigned] = await Promise.all([
     requireStaffUser(session.id),
     getEditorHomeData(session.id, faculty.id),
     listAssignedExams(faculty.id, session.id),
-    listMyRequests(session.id, faculty.id),
   ]);
   const toType = assigned.filter((e) => !e.assignee?.doneAt);
 
@@ -54,29 +51,12 @@ async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) 
       <WorkSection title="Mes questions">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <CountCard
-            icon={MessageSquareWarning}
-            // Red only when something waits for them
-            tone={data.sentBack > 0 ? "bg-wrong/10 text-wrong" : "bg-muted text-muted-foreground"}
-            count={data.sentBack}
-            label={data.sentBack === 1 ? "question renvoyée" : "questions renvoyées"}
-            emptyText="Aucune question renvoyée"
-            className={data.sentBack > 0 ? "border-wrong/40" : undefined}
-            action={data.sentBack > 0 ? { href: editorFacultyPath(faculty.slug, "/questions?tab=sentBack"), label: "Corriger" } : undefined}
-          />
-          <CountCard
-            icon={FilePenLine}
-            tone="bg-qroc/10 text-qroc"
-            count={data.drafts}
-            label={data.drafts === 1 ? "brouillon" : "brouillons"}
-            emptyText="Aucun brouillon"
-            action={{ href: editorFacultyPath(faculty.slug, "/questions?status=draft%2Creview%2CsentBack"), label: "Mes questions" }}
-          />
-          <CountCard
             icon={CircleCheck}
             tone="bg-correct/10 text-correct"
             count={data.published}
             label={data.published === 1 ? "question publiée" : "questions publiées"}
             emptyText="Aucune question publiée"
+            action={{ href: editorFacultyPath(faculty.slug, "/questions"), label: "Mes questions" }}
           />
           <CountCard
             icon={Flag}
@@ -124,12 +104,6 @@ async function EditorHome({ params }: { params: Promise<{ faculty: string }> }) 
       <WorkSection title="Continuer la saisie">
         <LastExamCard exam={data.lastExam} slug={faculty.slug} />
       </WorkSection>
-
-      {requests.open.length + requests.handled.length > 0 && (
-        <WorkSection title="Mes demandes">
-          <MyRequestsList slug={faculty.slug} requests={requests} />
-        </WorkSection>
-      )}
 
       <WorkSection title="Raccourcis">
         <div className="flex flex-wrap gap-2">

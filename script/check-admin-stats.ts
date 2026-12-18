@@ -153,12 +153,10 @@ async function checkHealth(facultyId: string, name: string, now: Date) {
       examYear: e.examYear,
       period: e.period,
       published: e.questions.filter((q) => q.status === "PUBLISHED").length,
-      drafts: e.questions.filter((q) => q.status === "DRAFT").length,
     }));
     expect(`${name} santé ${y.id}`, row && { ...row, label: undefined, hidden: undefined }, {
       facultyYearId: y.id,
       published: published.length,
-      drafts: questions.length - published.length,
       withoutExplanation: published.filter((q) => !q.explanation?.trim()).length,
       emptyExams: exams.filter((e) => e.questions.length === 0).length,
       openReports: questions.reduce((sum, q) => sum + q.reports.length, 0),

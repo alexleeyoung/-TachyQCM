@@ -1,10 +1,9 @@
-// Team follow-up (sub admin workspace part 5): assignments, requests and the team page.
+// Team follow-up (sub admin workspace part 5): assignments and the team page.
 // Pure: the services in src/server/admin/team.ts load the rows.
 
-import { adminFacultyPath, editorFacultyPath } from "@/lib/faculty/paths";
-import { examLabel } from "@/lib/sessions/exams";
+import { adminFacultyPath } from "@/lib/faculty/paths";
 import { algiersDay } from "@/lib/streak";
-import type { ContentRequestRow, ContentRequestStatus, ExamAssignee } from "@/types/admin-team";
+import type { ExamAssignee } from "@/types/admin-team";
 
 // ------------------------------------------------------------
 // Assignments (T1)
@@ -37,41 +36,8 @@ export function assignedToOther(assignee: ExamAssignee | null | undefined, viewe
 export const MAX_ASSIGN = 200;
 
 // ------------------------------------------------------------
-// Requests (T3)
-// ------------------------------------------------------------
-
-export const REQUEST_STATUS_LABELS: Record<ContentRequestStatus, string> = {
-  OPEN: "En attente",
-  DONE: "Traitée",
-  REJECTED: "Refusée",
-};
-
-/** Note of a request or of a refusal. */
-export const REQUEST_NOTE_MAX = 500;
-
-/** "Cardiologie 2024 · P2 · Externat" or "cours « Bronchiolite » (Pédiatrie)". */
-export function requestLabel(r: Pick<ContentRequestRow, "kind" | "moduleName" | "examKind" | "examYear" | "period" | "courseName">): string {
-  if (r.kind === "EXAM" && r.examYear !== null && r.period && r.examKind) {
-    return examLabel({ moduleName: r.moduleName, examYear: r.examYear, period: r.period, kind: r.examKind });
-  }
-  return `cours « ${r.courseName ?? "?"} » (${r.moduleName})`;
-}
-
-/** Handled requests shown on the team page and the requester's home. */
-export const HANDLED_REQUESTS_SHOWN = 20;
-/** The requester sees a handled request on their home for this many days. */
-export const REQUEST_NEWS_DAYS = 30;
-
-// ------------------------------------------------------------
 // Team page (T4)
 // ------------------------------------------------------------
-
-export const TEAM_TABS = ["team", "requests"] as const;
-export type TeamTab = (typeof TEAM_TABS)[number];
-
-export function teamTabFrom(raw: string | undefined): TeamTab {
-  return (TEAM_TABS as readonly string[]).includes(raw ?? "") ? (raw as TeamTab) : "team";
-}
 
 export const TEAM_WEEKS = 8;
 
@@ -105,23 +71,11 @@ export function fillWeeks(weeks: readonly string[], rows: readonly { week: strin
   return weeks.map((w) => byWeek.get(w) ?? 0);
 }
 
-/** "Taux accepté": published without ever being sent back, among reviewed questions (null: nothing reviewed yet). */
-export function acceptedRate(accepted: number, reviewed: number): number | null {
-  if (reviewed <= 0) return null;
-  return Math.round((Math.min(accepted, reviewed) / reviewed) * 100);
-}
-
 /** The admin question bank filtered on one author. */
 export function authorBankPath(slug: string, userId: string): string {
   return adminFacultyPath(slug, `/questions?author=${encodeURIComponent(userId)}`);
 }
 
-export function teamPath(slug: string, tab: TeamTab = "team"): string {
-  return adminFacultyPath(slug, tab === "team" ? "/team" : `/team?tab=${tab}`);
-}
-
-/** Where a handled request leads its author: the new exam, else the exam list. */
-export function requestResultPath(slug: string, r: Pick<ContentRequestRow, "kind" | "status" | "resultId">): string | null {
-  if (r.status !== "DONE") return null;
-  return r.kind === "EXAM" && r.resultId ? editorFacultyPath(slug, `/exams/${r.resultId}`) : null;
+export function teamPath(slug: string): string {
+  return adminFacultyPath(slug, "/team");
 }

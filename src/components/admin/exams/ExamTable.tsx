@@ -22,7 +22,7 @@ interface ExamTableProps {
   /** Exams at all (not only the filtered ones): picks the empty-state text. */
   totalAll: number;
   now: number;
-  /** Admin panel: ⋮ Modifier / Supprimer. Left out in the workspace (read-only list). */
+  /** Admin panel: ⋮ Modifier / Supprimer. Left out in the workspace (their own exams: on the exam page). */
   manage?: { onEdit: (exam: AdminExamRow) => void; onDelete: (exam: AdminExamRow) => void };
   /** Workspace: their own assignments read "Toi". */
   viewerId?: string;
@@ -66,11 +66,10 @@ export function ExamTable({ rows, totalAll, now, manage, viewerId }: ExamTablePr
       header: "Type",
       cell: (e) => <SourceKindBadge kind={e.kind} />,
     },
-    { key: "published", header: "Publiées", numeric: true, cell: (e) => <Count n={e.published} /> },
+    { key: "published", header: "Questions", numeric: true, cell: (e) => <Count n={e.published} /> },
     ...(showMine
       ? [{ key: "mine", header: "Mes qst", numeric: true, cell: (e: AdminExamRow) => <Count n={e.mine ?? 0} tone="font-medium text-primary" /> }]
       : []),
-    { key: "drafts", header: "Brouil.", numeric: true, cell: (e) => <Count n={e.drafts} tone="font-medium text-warning" /> },
     { key: "cases", header: "Cas", numeric: true, cell: (e) => <Count n={e.cases} /> },
     {
       key: "assignee",
@@ -91,9 +90,7 @@ export function ExamTable({ rows, totalAll, now, manage, viewerId }: ExamTablePr
         description:
           totalAll > 0
             ? "Change la recherche ou les filtres."
-            : manage
-              ? "Crée le premier examen pour y saisir ses questions."
-              : "Aucun examen dans cette faculté. Un admin doit d'abord créer les examens.",
+            : "Crée le premier examen pour y saisir ses questions.",
       }}
       mobileCard={(e) => ({
         title: title(e),
@@ -101,7 +98,7 @@ export function ExamTable({ rows, totalAll, now, manage, viewerId }: ExamTablePr
           <span key="kind" className="flex items-center gap-2">
             {kindLabel(e.kind)} · {e.studyYearName} {e.isFreeSample && <FreeTag />}
           </span>,
-          `${plural(e.published, "publiée")} · ${plural(e.drafts, "brouillon")} · ${e.cases} cas${e.mine !== undefined ? ` · ${e.mine} à moi` : ""}`,
+          `${plural(e.published, "question")} · ${e.cases} cas${e.mine !== undefined ? ` · ${e.mine} à moi` : ""}`,
           ...(e.assignee ? [<AssigneeChip key="assignee" assignee={e.assignee} you={e.assignee.id === viewerId} />] : []),
         ],
       })}

@@ -34,7 +34,6 @@ export interface BuiltQuestion {
   courseName: string;
   clinicalCaseId: string | null;
   type: QuestionType;
-  status: "DRAFT" | "PUBLISHED";
   deletedAt: Date | null;
   statement: string;
   explanation: string | null;
@@ -150,17 +149,16 @@ class ContentBuilder {
     const courseId = this.c.courseIds.get(`${moduleKey(m)}|${q.course}`);
     if (!courseId) throw new Error(`Unknown course "${q.course}" in ${m.name}`);
 
-    const draft = "draft" in q && q.draft === true;
     // Deleted 2 days ago: after the demo session that already contains it was created
     const deletedAt = "deleted" in q && q.deleted === true ? subDays(this.ctx.now, 2) : null;
-    const createdById = draft ? this.staff.subadmin : this.owners[this.ownerTurn++ % this.owners.length];
+    const createdById = this.owners[this.ownerTurn++ % this.owners.length];
     const createdAt = addMinutes(subDays(this.ctx.now, 390 - exam.order * 5), this.c.questions.length);
     const options = q.type === "QROC" ? [] : buildOptions(q);
     const id = newId();
 
     const built: BuiltQuestion = {
       id, moduleName: moduleKey(m), year: m.year, examId: exam.id, courseId, courseName: q.course, clinicalCaseId,
-      type: q.type, status: draft ? "DRAFT" : "PUBLISHED", deletedAt, statement: q.statement, explanation: q.explanation,
+      type: q.type, deletedAt, statement: q.statement, explanation: q.explanation,
       answerText: q.type === "QROC" ? q.answer : null, options: options.map(({ label, isCorrect }) => ({ label, isCorrect })),
       createdById, sortKey,
     };
@@ -168,7 +166,7 @@ class ContentBuilder {
     this.c.questionRows.push({
       id, examId: exam.id, courseId, clinicalCaseId, questionType: q.type,
       position: clinicalCaseId ? sortKey[2] : sortKey[1], statement: q.statement, imageUrl: q.imageUrl ?? null,
-      explanation: q.explanation, answerText: built.answerText, status: built.status, createdById,
+      explanation: q.explanation, answerText: built.answerText, createdById,
       updatedById: createdById, createdAt, updatedAt: createdAt, deletedAt,
     });
     options.forEach((o) => this.c.optionRows.push({ id: newId(), questionId: id, ...o }));
@@ -188,7 +186,7 @@ export function buildContent(ctx: SeedContext, staff: Record<NamedKey, string>):
  * demo@ (last visit 5 days ago) has something new.
  */
 function setPublishedAt(c: Content, ctx: SeedContext) {
-  const published = new Set(c.questions.filter((q) => q.status === "PUBLISHED").map((q) => q.examId));
+  const published = new Set(c.questions.map((q) => q.examId));
   const fresh = c.exams.find((e) => e.moduleName === "Cardiologie" && e.index === 3);
   for (const row of c.examRows) {
     if (!published.has(row.id!)) continue;

@@ -7,7 +7,6 @@ import { useEffect, useRef, useState, useTransition, type ClipboardEvent, type K
 import { toast } from "sonner";
 
 import { createCaseAction, deleteCaseAction, updateCaseAction } from "@/actions/admin/cases";
-import { MixedCaseWarning } from "@/components/admin/cases/MixedCaseWarning";
 import { MoveToPositionDialog } from "@/components/admin/cases/MoveToPositionDialog";
 import { useOrdering } from "@/components/admin/cases/use-ordering";
 import { CaseQuestionControls, QuestionRow } from "@/components/admin/exams/ExamOutline";
@@ -138,7 +137,7 @@ export function CaseEditor({ data, faculty, paths, imagesEnabled }: CaseEditorPr
           <h1 className="text-2xl font-bold tracking-tight">{clinicalCase ? `Cas clinique ${number}` : "Nouveau cas clinique"}</h1>
           <p className="text-sm text-muted-foreground tabular-nums">
             {clinicalCase
-              ? `${plural(clinicalCase.questions.length, "question")} · ${clinicalCase.published} publiée${clinicalCase.published > 1 ? "s" : ""} · ${plural(clinicalCase.drafts, "brouillon")}`
+              ? plural(clinicalCase.questions.length, "question")
               : `Il sera le cas clinique ${number}, à la fin de l'examen (déplaçable ensuite).`}
           </p>
         </div>
@@ -290,11 +289,6 @@ function CaseQuestions({ data, paths }: { data: CaseEditorData; paths: CasePaths
         )}
       </CardHeader>
       <CardContent className="grid gap-0 px-0">
-        {c.published > 0 && c.drafts > 0 && (
-          <div className="border-b px-4 py-2.5">
-            <MixedCaseWarning />
-          </div>
-        )}
         {c.questions.length === 0 ? (
           <Empty className="py-10">
             <EmptyHeader>
@@ -302,7 +296,7 @@ function CaseQuestions({ data, paths }: { data: CaseEditorData; paths: CasePaths
                 <FileQuestion aria-hidden="true" />
               </EmptyMedia>
               <EmptyTitle>Aucune question dans ce cas</EmptyTitle>
-              <EmptyDescription>Un cas sans question publiée n&apos;est pas proposé aux étudiants. Ajoute sa première question.</EmptyDescription>
+              <EmptyDescription>Un cas sans question n&apos;est pas proposé aux étudiants. Ajoute sa première question.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (

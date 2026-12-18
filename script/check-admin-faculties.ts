@@ -59,12 +59,11 @@ async function checkCards() {
 
   for (const card of cards) {
     const inFaculty = { exam: { module: { facultyYear: { facultyId: card.id } } }, deletedAt: null };
-    const [published, drafts, receipts, subscribers, open] = await Promise.all([
+    const [published, receipts, subscribers, open] = await Promise.all([
       prisma.question.count({ where: { ...inFaculty, status: "PUBLISHED" } }),
-      prisma.question.count({ where: { ...inFaculty, status: "DRAFT" } }),
       prisma.paymentProof.count({ where: { status: "PENDING", facultyYear: { facultyId: card.id } } }),
       prisma.subscription.findMany({
-        where: { facultyYear: { facultyId: card.id }, startsAt: { lte: now }, expiresAt: { gt: now } },
+        where: { facultyYear: { facultyId: card.id }, source: { not: "TRIAL" }, startsAt: { lte: now }, expiresAt: { gt: now } }, // trials are never subscribers
         distinct: ["userId"],
         select: { userId: true },
       }),
@@ -72,14 +71,13 @@ async function checkCards() {
     ]);
     const same =
       card.published === published &&
-      card.drafts === drafts &&
       card.pendingReceipts === receipts &&
       card.activeSubscribers === subscribers.length &&
       (open === 0) === (card.interested !== null);
     expect(
-      `${card.name}: counts match (${card.published} publiées, ${card.drafts} brouillons, ${card.activeSubscribers} abonnés, ${card.pendingReceipts} reçus)`,
+      `${card.name}: counts match (${card.published} questions, ${card.activeSubscribers} abonnés, ${card.pendingReceipts} reçus)`,
       same,
-      `direct: ${published} / ${drafts} / ${subscribers.length} / ${receipts}, open ${open}`,
+      `direct: ${published} / ${subscribers.length} / ${receipts}, open ${open}`,
     );
   }
   const totalPending = await prisma.paymentProof.count({ where: { status: "PENDING" } });

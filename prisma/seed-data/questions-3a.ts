@@ -266,8 +266,7 @@ const gastro: SeedModuleContent = {
       "Les biopsies d'un ulcère gastrique sont systématiques pour éliminer un cancer et rechercher H. pylori."),
     qcs(ULCERE, "Le test respiratoire à l'urée marquée permet de rechercher :",
       ["Helicobacter pylori", "Une cirrhose", "Une hépatite B", "Un cancer gastrique", "Une maladie cœliaque"], "A",
-      "L'uréase d'H. pylori libère du CO2 marqué dans l'air expiré ; le test sert notamment à contrôler l'éradication.",
-      { draft: true }),
+      "L'uréase d'H. pylori libère du CO2 marqué dans l'air expiré ; le test sert notamment à contrôler l'éradication."),
 
     qcm(CIRRH, "Les causes de cirrhose comprennent :",
       ["L'alcool", "L'hépatite B chronique", "L'hépatite C chronique", "La stéatohépatite métabolique", "L'hépatite A"], "ABCD",
@@ -289,8 +288,7 @@ const gastro: SeedModuleContent = {
       "Elle est retenue sur des polynucléaires neutrophiles > 250/mm³ dans le liquide d'ascite."),
     qcs(CIRRH, "Le dépistage du carcinome hépatocellulaire chez un patient cirrhotique repose sur :",
       ["Une échographie hépatique tous les 6 mois", "Un scanner tous les 5 ans", "Une IRM unique au diagnostic", "Une ponction-biopsie hépatique annuelle", "Aucun dépistage n'est utile"], "A",
-      "La cirrhose est le principal terrain du carcinome hépatocellulaire, d'où une échographie semestrielle.",
-      { draft: true }),
+      "La cirrhose est le principal terrain du carcinome hépatocellulaire, d'où une échographie semestrielle."),
 
     qcs(HEPAT, "Le virus de l'hépatite A se transmet principalement par voie :", ["Oro-fécale", "Sexuelle", "Sanguine", "Materno-fœtale", "Aérienne"], "A",
       "L'hépatite A se transmet par l'eau et les aliments contaminés."),

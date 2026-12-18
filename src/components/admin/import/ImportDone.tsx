@@ -14,19 +14,11 @@ import type { CommitImportResult, ImportExamOption } from "@/types/admin-import"
 interface ImportDoneProps {
   result: CommitImportResult;
   exam: ImportExamOption | null;
-  /** Admins review the drafts; sub admins find them in "Mes questions". */
-  canPublish: boolean;
   onAnother: () => void;
 }
 
-function statusText(result: CommitImportResult): string {
-  if (result.published) return "Publiées";
-  if (result.sentToReview) return "En relecture";
-  return "En brouillon";
-}
-
 /** Importé ✓: where the questions went, what to do next, and the 24 h undo. */
-export function ImportDone({ result, exam, canPublish, onAnother }: ImportDoneProps) {
+export function ImportDone({ result, exam, onAnother }: ImportDoneProps) {
   const { path } = useWorkPaths();
   const [undoing, setUndoing] = useState(false);
   const [undone, setUndone] = useState(false);
@@ -45,8 +37,7 @@ export function ImportDone({ result, exam, canPublish, onAnother }: ImportDonePr
             <p className="text-sm text-muted-foreground">
               {undone
                 ? "Les questions de cet import sont dans la corbeille."
-                : `${statusText(result)} à la fin de ${exam?.label ?? "l'examen"}. Ajoute les images dans l'éditeur.`}
-              {!undone && !canPublish && !result.sentToReview && " Envoie-les en relecture depuis « Mes questions » quand elles sont prêtes."}
+                : `Publiées à la fin de ${exam?.label ?? "l'examen"} : les étudiants les voient déjà. Ajoute les images dans l'éditeur.`}
             </p>
           </div>
         </div>
@@ -56,15 +47,6 @@ export function ImportDone({ result, exam, canPublish, onAnother }: ImportDonePr
               Ouvrir l&apos;examen <ArrowRight />
             </Link>
           </Button>
-          {!result.published && !undone && (
-            <Button variant="outline" asChild>
-              {canPublish ? (
-                <Link href={path("/questions?tab=review")}>Relire les brouillons</Link>
-              ) : (
-                <Link href={path("/questions")}>Mes questions</Link>
-              )}
-            </Button>
-          )}
           <Button variant="outline" onClick={onAnother}>
             <Upload /> Importer un autre fichier
           </Button>
@@ -76,7 +58,7 @@ export function ImportDone({ result, exam, canPublish, onAnother }: ImportDonePr
         </div>
       </CardContent>
       <UndoImportDialog
-        target={undoing ? { id: result.importId, questions: result.questions, published: result.published } : null}
+        target={undoing ? { id: result.importId, questions: result.questions } : null}
         onClose={() => setUndoing(false)}
         onUndone={() => setUndone(true)}
       />

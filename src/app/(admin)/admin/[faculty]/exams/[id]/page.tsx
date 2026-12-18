@@ -58,16 +58,12 @@ async function ExamContent({ params }: { params: Promise<{ faculty: string; id: 
           )}
         </span>
       }
-      actions={<ExamActions exam={exam} options={options} sessionsCount={outline.sessionsCount} />}
+      actions={<ExamActions exam={exam} options={options} sessionsCount={outline.sessionsCount} canEdit />}
     >
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <span className="inline-flex items-center gap-1.5 tabular-nums">
           <span className="size-2 rounded-full bg-success" aria-hidden="true" />
-          {exam.published} publiée{exam.published > 1 ? "s" : ""}
-        </span>
-        <span className="inline-flex items-center gap-1.5 tabular-nums">
-          <span className="size-2 rounded-full bg-warning" aria-hidden="true" />
-          {plural(exam.drafts, "brouillon")}
+          {plural(exam.published, "question")}
         </span>
         <span className="text-muted-foreground tabular-nums">
           {exam.cases} cas clinique{exam.cases > 1 ? "s" : ""}

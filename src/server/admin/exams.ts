@@ -9,7 +9,9 @@ import { buildCoverage, excerpt, orderExamContent, pickCoverageKind, queryExams,
 import { SOURCE_KINDS, type SourceKind } from "@/lib/sessions/filters";
 import { prisma } from "@/lib/prisma";
 import type { ExamFields, ExamKey } from "@/lib/validations/admin/exams";
-import { writeAudit, writeAudits } from "@/server/audit";
+import { canEditExam, can } from "@/lib/permissions";
+import { writeAudit } from "@/server/audit";
+import type { Actor } from "@/server/admin/questions";
 import { assertModuleIn, NOT_IN_FACULTY } from "@/server/admin/scope";
 import { CHANGED_MEANWHILE } from "@/server/admin/structure";
 import type {
@@ -76,9 +78,8 @@ async function loadExamRows(where: Prisma.Sql = Prisma.empty, authorId?: string)
            e.module_id AS "moduleId", m.name AS "moduleName",
            fy.id AS "facultyYearId", y.name AS "studyYearName", y.slug AS "studyYearSlug", y.sort_order AS "studyYearOrder",
            e.kind::text AS "kind",
-           e.exam_year AS "examYear", e.period::text AS "period", e.is_free_sample AS "isFreeSample", e.created_at AS "createdAt",
+           e.exam_year AS "examYear", e.period::text AS "period", e.is_free_sample AS "isFreeSample", e.created_at AS "createdAt", e.created_by_id AS "createdById",
            COALESCE(q.published, 0)::int AS "published",
-           COALESCE(q.drafts, 0)::int AS "drafts",
            COALESCE(q.deleted, 0)::int AS "deleted",
            (SELECT COUNT(*) FROM clinical_cases cc WHERE cc.exam_id = e.id AND cc.deleted_at IS NULL)::int AS "cases",
            ea.user_id AS "assigneeId", au.name AS "assigneeName", au.email AS "assigneeEmail",
@@ -91,8 +92,7 @@ async function loadExamRows(where: Prisma.Sql = Prisma.empty, authorId?: string)
     LEFT JOIN exam_assignments ea ON ea.exam_id = e.id
     LEFT JOIN users au ON au.id = ea.user_id
     LEFT JOIN LATERAL (
-      SELECT COUNT(*) FILTER (WHERE status = 'PUBLISHED' AND deleted_at IS NULL) AS published,
-             COUNT(*) FILTER (WHERE status = 'DRAFT' AND deleted_at IS NULL) AS drafts,
+      SELECT COUNT(*) FILTER (WHERE deleted_at IS NULL) AS published,
              COUNT(*) FILTER (WHERE deleted_at IS NOT NULL) AS deleted
       FROM questions WHERE exam_id = e.id
     ) q ON true
@@ -188,8 +188,7 @@ export async function getExamCoverage(
       kind: true,
       examYear: true,
       period: true,
-      _count: { select: { questions: { where: { deletedAt: null, status: "PUBLISHED" } } } },
-      questions: { where: { deletedAt: null, status: "DRAFT" }, select: { id: true } },
+      _count: { select: { questions: { where: { deletedAt: null } } } },
       assignment: { select: { userId: true, createdAt: true, doneAt: true, user: { select: { name: true, email: true } } } },
     },
   });
@@ -199,7 +198,6 @@ export async function getExamCoverage(
     examYear: e.examYear,
     period: e.period,
     published: e._count.questions,
-    drafts: e.questions.length,
     assignee: e.assignment
       ? {
           id: e.assignment.userId,
@@ -247,6 +245,8 @@ export async function findExamByKey(
   return found && found.id !== exceptId ? found.id : null;
 }
 
+export const NOT_YOUR_EXAM = "Tu ne peux modifier que les examens que tu as créés.";
+
 export type SaveExamResult = { ok: true; id: string } | { ok: false; existingId: string };
 
 /**
@@ -272,13 +272,21 @@ function keyOf(values: ExamFields): ExamKey {
   return { moduleId: values.moduleId, kind: values.kind, examYear: values.examYear, period: values.period };
 }
 
-export async function createExam(actorId: string, facultyId: string, values: ExamFields): Promise<SaveExamResult> {
+/** Free samples give an exam away: only admins set them (a sub admin's value is ignored). */
+function mayGiveFree(actor: Actor): boolean {
+  return can(actor.role, "structure.manage");
+}
+
+/** Admins and sub admins; the author may edit and delete it later (`canEditExam`). */
+export async function createExam(actor: Actor, facultyId: string, input: ExamFields): Promise<SaveExamResult> {
+  if (!can(actor.role, "exam.manage")) throw new AdminError(NOT_YOUR_EXAM);
+  const values = { ...input, isFreeSample: mayGiveFree(actor) && input.isFreeSample };
   try {
     // The module must be in this faculty; then the unique key and the foreign keys do the checks (see onDuplicate)
     return await prisma.$transaction(async (tx): Promise<SaveExamResult> => {
       await assertModuleIn(tx, facultyId, values.moduleId);
-      const created = await tx.exam.create({ data: values, select: { id: true } });
-      await writeAudit(tx, { actorId, action: "CREATE", entityType: "exam", entityId: created.id, facultyId, after: values });
+      const created = await tx.exam.create({ data: { ...values, createdById: actor.id }, select: { id: true } });
+      await writeAudit(tx, { actorId: actor.id, action: "CREATE", entityType: "exam", entityId: created.id, facultyId, after: values });
       return { ok: true, id: created.id };
     }, TX);
   } catch (error) {
@@ -289,22 +297,25 @@ export async function createExam(actorId: string, facultyId: string, values: Exa
 /**
  * Kind, year, period, free sample; the module only while the exam is empty
  * (its questions' courses belong to the module). Refused when the row no longer
- * has the values the form loaded.
+ * has the values the form loaded. Sub admins: the exams they created, free sample unchanged.
  */
 export async function updateExam(
-  actorId: string,
+  actor: Actor,
   facultyId: string,
   id: string,
-  values: ExamFields,
+  input: ExamFields,
   expected: ExamFields,
 ): Promise<SaveExamResult> {
   try {
     return await prisma.$transaction(async (tx): Promise<SaveExamResult> => {
-      const before = await tx.exam.findFirst({
+      const found = await tx.exam.findFirst({
         where: { id, ...examInFaculty(facultyId) },
-        select: { moduleId: true, kind: true, examYear: true, period: true, isFreeSample: true },
+        select: { moduleId: true, kind: true, examYear: true, period: true, isFreeSample: true, createdById: true },
       });
-      if (!before) throw new AdminError(NOT_IN_FACULTY);
+      if (!found) throw new AdminError(NOT_IN_FACULTY);
+      const { createdById, ...before } = found;
+      if (!canEditExam(actor, createdById)) throw new AdminError(NOT_YOUR_EXAM);
+      const values = mayGiveFree(actor) ? input : { ...input, isFreeSample: before.isFreeSample };
       if (values.moduleId !== before.moduleId) {
         await assertModuleIn(tx, facultyId, values.moduleId);
         const questions = await tx.question.count({ where: { examId: id } });
@@ -313,11 +324,11 @@ export async function updateExam(
       }
       const claimed = await tx.exam.updateMany({ where: { id, ...expected }, data: values });
       if (claimed.count !== 1) throw new AdminError(CHANGED_MEANWHILE);
-      await writeAudit(tx, { actorId, action: "UPDATE", entityType: "exam", entityId: id, facultyId, before, after: values });
+      await writeAudit(tx, { actorId: actor.id, action: "UPDATE", entityType: "exam", entityId: id, facultyId, before, after: values });
       return { ok: true, id };
     }, TX);
   } catch (error) {
-    return onDuplicate(error, facultyId, keyOf(values), id);
+    return onDuplicate(error, facultyId, keyOf(input), id);
   }
 }
 
@@ -329,67 +340,25 @@ export interface ExamUsage {
 
 export type DeleteExamResult = { ok: true } | ({ ok: false } & ExamUsage);
 
-/** Only an exam nothing points to: no question (soft-deleted ones included: they live in sessions), no case, no session. */
-export async function deleteExam(actorId: string, facultyId: string, id: string): Promise<DeleteExamResult> {
+/** Only an exam nothing points to: no question (soft-deleted ones included: they live in sessions), no case, no session. Sub admins: the exams they created. */
+export async function deleteExam(actor: Actor, facultyId: string, id: string): Promise<DeleteExamResult> {
   return prisma.$transaction(async (tx) => {
-    const exam = await tx.exam.findFirst({
+    const found = await tx.exam.findFirst({
       where: { id, ...examInFaculty(facultyId) },
-      select: { moduleId: true, kind: true, examYear: true, period: true, isFreeSample: true },
+      select: { moduleId: true, kind: true, examYear: true, period: true, isFreeSample: true, createdById: true },
     });
-    if (!exam) throw new AdminError(NOT_IN_FACULTY);
+    if (!found) throw new AdminError(NOT_IN_FACULTY);
+    const { createdById, ...exam } = found;
+    if (!canEditExam(actor, createdById)) throw new AdminError(NOT_YOUR_EXAM);
     // One at a time: an interactive transaction runs on a single connection
     const questions = await tx.question.count({ where: { examId: id } });
     const cases = await tx.clinicalCase.count({ where: { examId: id } });
     const sessions = await tx.sessionExam.count({ where: { examId: id } });
     if (questions > 0 || cases > 0 || sessions > 0) return { ok: false, questions, cases, sessions };
     await tx.exam.delete({ where: { id }, select: { id: true } });
-    await writeAudit(tx, { actorId, action: "DELETE", entityType: "exam", entityId: id, facultyId, before: exam });
+    await writeAudit(tx, { actorId: actor.id, action: "DELETE", entityType: "exam", entityId: id, facultyId, before: exam });
     return { ok: true };
   }, TX);
-}
-
-/**
- * Publishes every (non-deleted) draft of the exam, one `PUBLISH question` audit
- * row each, in one transaction. Refused when the number of drafts is no longer
- * the one the admin confirmed. The first publish also sets `Exam.publishedAt`
- * (students' "Nouveau à …" banner); later publishes keep it.
- */
-export async function publishExamDrafts(
-  actorId: string,
-  facultyId: string,
-  id: string,
-  expectedCount: number,
-  now: Date = new Date(),
-): Promise<{ published: number }> {
-  return prisma.$transaction(
-    async (tx) => {
-      const exam = await tx.exam.findFirst({ where: { id, ...examInFaculty(facultyId) }, select: { id: true } });
-      if (!exam) throw new AdminError(NOT_IN_FACULTY);
-      const drafts = await tx.question.findMany({ where: { examId: id, status: "DRAFT", deletedAt: null }, select: { id: true } });
-      if (drafts.length !== expectedCount) throw new AdminError(CHANGED_MEANWHILE);
-      const ids = drafts.map((q) => q.id);
-      const updated = await tx.question.updateMany({
-        where: { id: { in: ids }, status: "DRAFT", deletedAt: null },
-        data: { status: "PUBLISHED", updatedById: actorId, reviewNote: null, reviewedById: actorId, reviewedAt: now },
-      });
-      if (updated.count !== ids.length) throw new AdminError(CHANGED_MEANWHILE);
-      await tx.exam.updateMany({ where: { id, publishedAt: null }, data: { publishedAt: now } });
-      await writeAudits(
-        tx,
-        ids.map((questionId) => ({
-          actorId,
-          action: "PUBLISH" as const,
-          entityType: "question",
-          entityId: questionId,
-          facultyId,
-          before: { status: "DRAFT" },
-          after: { status: "PUBLISHED" },
-        })),
-      );
-      return { published: ids.length };
-    },
-    { timeout: 20_000 },
-  );
 }
 
 // ------------------------------------------------------------
@@ -408,7 +377,6 @@ export async function getExamOutline(facultyId: string, id: string): Promise<Exa
         position: true,
         questionType: true,
         statement: true,
-        status: true,
         explanation: true,
         clinicalCaseId: true,
         createdById: true,
@@ -435,7 +403,6 @@ export async function getExamOutline(facultyId: string, id: string): Promise<Exa
       type: q.questionType,
       excerpt: excerpt(q.statement),
       courseName: q.course.name,
-      status: q.status,
       noExplanation: !q.explanation?.trim(),
       openReports: q._count.reports,
       createdById: q.createdById,
@@ -488,7 +455,6 @@ export async function getExamPreview(facultyId: string, id: string): Promise<Exa
         statement: true,
         imageUrl: true,
         imageAlt: true,
-        status: true,
         clinicalCaseId: true,
         course: { select: { name: true } },
         // Label and text only: never isCorrect, explanation or answerText
@@ -507,7 +473,6 @@ export async function getExamPreview(facultyId: string, id: string): Promise<Exa
     imageUrl: q.imageUrl,
     imageAlt: q.imageAlt,
     courseName: q.course.name,
-    status: q.status,
     options: q.options,
   });
 

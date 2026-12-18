@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { authorName } from "@/lib/admin/authors";
-import { canEditCase, canEditQuestion } from "@/lib/permissions";
+import { can, canEditCase, canEditExam, canEditQuestion } from "@/lib/permissions";
 import { caseEditorPaths, editorExamPaths, examOutlinePaths, questionEditorPaths, workFacultyPath } from "@/lib/work/paths";
 
 const admin = { id: "a1", role: "ADMIN" as const };
@@ -23,6 +23,21 @@ describe("case ownership (canEditCase)", () => {
 
   it("never lets a student edit a case", () => {
     expect(canEditCase(student, "u1")).toBe(false);
+  });
+});
+
+describe("exam ownership (canEditExam, direct publish)", () => {
+  it("sub admins create exams and courses, and edit only the exams they created", () => {
+    expect(can("SUB_ADMIN", "exam.manage") && can("SUB_ADMIN", "course.create")).toBe(true);
+    expect(canEditExam(sub, "s1")).toBe(true);
+    expect(canEditExam(sub, "s2")).toBe(false);
+    // Created before exams had an author: admins only
+    expect(canEditExam(sub, null)).toBe(false);
+  });
+
+  it("admins edit every exam, students none", () => {
+    expect(canEditExam(admin, "s1") && canEditExam(admin, null)).toBe(true);
+    expect(canEditExam(student, "u1")).toBe(false);
   });
 });
 

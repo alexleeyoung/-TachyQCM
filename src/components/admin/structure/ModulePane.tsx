@@ -206,11 +206,10 @@ export function ModulePane({ module, courses, modules }: ModulePaneProps) {
         </div>
       )}
 
-      <div className="hidden grid-cols-[4.5rem_1fr_5rem_5rem_5rem_2.5rem] items-end gap-2 border-b bg-muted/60 px-2 py-2 text-xs font-medium text-muted-foreground md:grid">
+      <div className="hidden grid-cols-[4.5rem_1fr_5rem_5rem_2.5rem] items-end gap-2 border-b bg-muted/60 px-2 py-2 text-xs font-medium text-muted-foreground md:grid">
         <span className="pl-2">Ordre</span>
         <span>Cours</span>
         <span className="text-right">Publiées</span>
-        <span className="text-right">Brouillons</span>
         <span className="text-right">Examens</span>
         <span className="sr-only">Actions</span>
       </div>

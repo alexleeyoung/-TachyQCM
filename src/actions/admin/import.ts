@@ -1,7 +1,5 @@
 "use server";
 
-import { refresh } from "next/cache";
-
 import { facultyAction } from "@/actions/admin/action";
 import { contentChanged } from "@/actions/admin/revalidate";
 import { AdminError, type ActionResult } from "@/lib/admin/action-result";
@@ -15,8 +13,8 @@ import { findAdminFaculty } from "@/server/admin/resolve-faculty";
 import { assertStaffFaculty } from "@/server/staff-faculties";
 import type { ImportFilePreview } from "@/types/admin-import";
 
-// Bulk import (admin part 8), inside the faculty of the URL. Admins and, as drafts only,
-// sub admins in their assigned faculties (`question.importOwn`, workspace part 4).
+// Bulk import (admin part 8), inside the faculty of the URL. Admins, and sub admins
+// in their assigned faculties (`question.importOwn`). Imported questions are live at once.
 
 const IMPORT_LIMIT_REACHED = "10 imports par jour au plus : réessaie demain.";
 
@@ -54,14 +52,12 @@ export const commitImportAction = facultyAction("question.importOwn", commitImpo
   // Sub admins: 10 saved imports a day (admins aren't limited)
   if (!can(user.role, "question.import") && !(await rateLimit("import", user.id))) throw new AdminError(IMPORT_LIMIT_REACHED);
   const result = await commitImport(user, faculty.id, input);
-  if (result.published) contentChanged(faculty.id);
-  else refresh();
+  contentChanged(faculty.id);
   return result;
 });
 
 export const undoImportAction = facultyAction("question.importOwn", undoImportSchema, async (input, user, faculty) => {
   const result = await undoImport(user, faculty.id, input.id);
-  if (result.wasPublished) contentChanged(faculty.id);
-  else refresh();
+  contentChanged(faculty.id);
   return result;
 });

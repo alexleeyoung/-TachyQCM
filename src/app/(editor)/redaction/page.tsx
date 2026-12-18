@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, CircleCheck, FilePenLine, Flag, Library, type LucideIcon } from "lucide-react";
+import { ArrowRight, CircleCheck, Flag, Library, type LucideIcon } from "lucide-react";
 
 import { FacultyEmblem } from "@/components/faculty/FacultyEmblem";
 import { LinkPendingIcon } from "@/components/shared/LinkPending";
@@ -77,7 +77,6 @@ function EditorFacultyCardLink({ card }: { card: EditorFacultyCard }) {
         </div>
       </div>
       <dl className="grid gap-2 text-sm">
-        <Stat icon={FilePenLine} value={card.drafts} label={["brouillon", "brouillons"]} />
         <Stat icon={CircleCheck} value={card.published} label={["question publiée", "questions publiées"]} />
         <Stat icon={Flag} value={card.reports} label={["signalement ouvert", "signalements ouverts"]} className={card.reports > 0 ? "font-semibold text-wrong" : undefined} />
       </dl>
